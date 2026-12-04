@@ -76,12 +76,21 @@ namespace MiniGames.Knucklebones
         private int _throwIndex;
         private bool _leaving;
 
-        private const float SweetMin = 0.45f;
-        private const float SweetMax = 0.70f;
+        // Uyarlanır zorluk: her kayıpta ve üst üste ıskalamada oyun kolaylaşır; 3 kayıptan sonra kardeş pes eder.
+        private const int LossesBeforeConcession = 3;
+        private int _losses;
+        private int _missStreak;
+        private float _sweetMin = 0.45f;
+        private float _sweetMax = 0.70f;
+        private float _chargeSpeed = 0.75f;
+        private float _assistRadius = 0.30f;
+        private float _assistPull = 0.65f;
+        private float _siblingChanceScale = 1f;
 
         private void Start()
         {
             LoadWorld();
+            ConfigureLighting();
             SetupCamera();
             SetupAudio();
             SetupBonesAndAim();
@@ -89,11 +98,65 @@ namespace MiniGames.Knucklebones
 
             _hud = new KnucklebonesHud();
             _hud.Build();
+            ApplyAssist();
 
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
 
             StartCoroutine(MatchRoutine());
+        }
+
+        /// <summary>
+        /// Sahnede pişirilmiş ışık yok; Skybox ortam ışığı çalışma zamanında neredeyse siyah kalıyor ve
+        /// bahçe duvarlarının / ağaçların tam güçlü gölgeleri oyun alanını karartıyordu.
+        /// Aydınlık bir öğleden sonra: üç renkli ortam ışığı, yüksek güneş, yumuşak ve yarı saydam gölge, gölgesiz dolgu ışığı.
+        /// </summary>
+        private void ConfigureLighting()
+        {
+            RenderSettings.fog = false;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.78f, 0.80f, 0.84f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.62f, 0.58f, 0.50f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.36f, 0.32f, 0.26f, 1f);
+            RenderSettings.ambientIntensity = 1f;
+
+            Light sun = null;
+            Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i].type != LightType.Directional) continue;
+                if (sun == null) sun = lights[i];
+                else lights[i].enabled = false;
+            }
+            if (sun == null)
+            {
+                GameObject sunGo = new GameObject("KB_Sun");
+                sun = sunGo.AddComponent<Light>();
+                sun.type = LightType.Directional;
+            }
+
+            // Güneş oyuncunun arkasından-yanından, yüksekten: oyun alanı aydınlık, duvar gölgeleri kısa.
+            Vector3 toCenter = _center - _throwPoint;
+            toCenter.y = 0f;
+            float playYaw = toCenter.sqrMagnitude > 0.01f ? Mathf.Atan2(toCenter.x, toCenter.z) * Mathf.Rad2Deg : 0f;
+            sun.transform.rotation = Quaternion.Euler(62f, playYaw + 35f, 0f);
+            sun.color = new Color(1f, 0.95f, 0.86f, 1f);
+            sun.intensity = 1.35f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.55f;
+            sun.shadowBias = 0.05f;
+            sun.shadowNormalBias = 0.4f;
+            RenderSettings.sun = sun;
+
+            // Gölgede kalan yüzleri aydınlatan gölgesiz karşı ışık.
+            GameObject fillGo = new GameObject("KB_FillLight");
+            fillGo.transform.SetParent(transform, false);
+            fillGo.transform.rotation = Quaternion.Euler(35f, playYaw + 200f, 0f);
+            Light fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.color = new Color(0.78f, 0.84f, 1f, 1f);
+            fill.intensity = 0.35f;
+            fill.shadows = LightShadows.None;
         }
 
         private void OnDisable()
@@ -339,6 +402,11 @@ namespace MiniGames.Knucklebones
         private void HandlePlayerInput(Mouse mouse, Keyboard kb, float dt)
         {
             if (!_awaitingPlayerThrow || _playerReleased) return;
+            if (MissionBriefing.BlocksInput)
+            {
+                _charging = false;
+                return;
+            }
 
             bool pressed = false;
             bool released = false;
@@ -375,7 +443,7 @@ namespace MiniGames.Knucklebones
             if (_charging)
             {
                 _chargeTime += dt;
-                _power = Mathf.PingPong(_chargeTime * 0.75f, 1f);
+                _power = Mathf.PingPong(_chargeTime * _chargeSpeed, 1f);
                 if (_hud != null) _hud.SetPower(_power);
 
                 if (released)
@@ -414,9 +482,9 @@ namespace MiniGames.Knucklebones
             return p;
         }
 
-        private static float LandFactor(float power)
+        private float LandFactor(float power)
         {
-            float dev = power < SweetMin ? power - SweetMin : (power > SweetMax ? power - SweetMax : 0f);
+            float dev = power < _sweetMin ? power - _sweetMin : (power > _sweetMax ? power - _sweetMax : 0f);
             return 1f + dev * 1.1f;
         }
 
@@ -430,7 +498,7 @@ namespace MiniGames.Knucklebones
 
             // Küçük nişan yardımı: yakındaki bir aşığa hafifçe çeker.
             Rigidbody best = null;
-            float bestDist = 0.30f;
+            float bestDist = _assistRadius;
             for (int i = 0; i < _targets.Count; i++)
             {
                 if (_targets[i] == null) continue;
@@ -449,7 +517,7 @@ namespace MiniGames.Knucklebones
                 dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector3.forward;
                 Vector3 snap = best.position - dir * 0.10f;
                 snap.y = land.y;
-                land = Vector3.Lerp(land, snap, 0.65f);
+                land = Vector3.Lerp(land, snap, _assistPull);
             }
             return land;
         }
@@ -461,7 +529,7 @@ namespace MiniGames.Knucklebones
             if (_aimMarker.activeSelf != show) _aimMarker.SetActive(show);
             if (!show) return;
 
-            float p = _charging ? _power : 0.5f * (SweetMin + SweetMax);
+            float p = _charging ? _power : 0.5f * (_sweetMin + _sweetMax);
             Vector3 land = ComputeLanding(GetAimPoint(), p);
             _aimMarker.transform.position = new Vector3(land.x, _groundY + 0.03f, land.z);
         }
@@ -540,6 +608,7 @@ namespace MiniGames.Knucklebones
             yield return new WaitForSeconds(0.7f);
 
             float chance = _siblingScore > _playerScore ? siblingHitChance * 0.65f : siblingHitChance;
+            chance *= _siblingChanceScale;
             Vector3 from = _sibling.HandPosition;
             Vector3 dirFrom = _center - _siblingPos;
             dirFrom.y = 0f;
@@ -659,6 +728,11 @@ namespace MiniGames.Knucklebones
             if (thrown != null) collected.Add(thrown.gameObject);
 
             if (byPlayer) _playerScore += gain; else _siblingScore += gain;
+            if (byPlayer)
+            {
+                _missStreak = gain > 0 ? 0 : _missStreak + 1;
+                ApplyAssist();
+            }
             RefreshScoreText();
 
             if (gain > 0)
@@ -693,9 +767,60 @@ namespace MiniGames.Knucklebones
                           + "\nSen: " + _playerScore + "    Kardeşin: " + _siblingScore);
         }
 
+        private string ProgressDetail()
+        {
+            string turLabel = _tur > turCount ? "Eşitlik turu" : "Tur " + _tur + "/" + turCount;
+            return turLabel + "  •  Halkada " + _targets.Count + " aşık\nSen " + _playerScore + " – " + _siblingScore + " Kardeşin";
+        }
+
+        private void SetObjectivePlayerTurn()
+        {
+            string tip = GameInput.Hint(
+                "Sol tıkı basılı tut, çubuk <color=#7BE38A>yeşildeyken</color> bırak",
+                "RT'yi basılı tut, çubuk <color=#7BE38A>yeşildeyken</color> bırak");
+            ObjectiveHUD.Set("Sıra sende: aşıkları halkanın dışına vur",
+                tip + "\n" + ProgressDetail());
+        }
+
+        /// <summary>
+        /// Zorluğu kayıp sayısına ve üst üste ıskalamaya göre ayarlar: yeşil bölge genişler, güç çubuğu yavaşlar,
+        /// nişan yardımı güçlenir, kardeşin isabeti düşer.
+        /// </summary>
+        private void ApplyAssist()
+        {
+            float level = Mathf.Clamp(_losses + Mathf.Min(_missStreak, 3) * 0.5f, 0f, 4f);
+            float widen = level * 0.055f;
+            _sweetMin = Mathf.Max(0.18f, 0.45f - widen);
+            _sweetMax = Mathf.Min(0.94f, 0.70f + widen);
+            _chargeSpeed = Mathf.Max(0.42f, 0.75f * (1f - 0.11f * level));
+            _assistRadius = 0.30f + 0.12f * level;
+            _assistPull = Mathf.Min(0.95f, 0.65f + 0.08f * level);
+            _siblingChanceScale = Mathf.Max(0.15f, 1f - 0.28f * _losses);
+            if (_hud != null) _hud.SetSweetZone(_sweetMin, _sweetMax);
+        }
+
         private IEnumerator MatchRoutine()
         {
             yield return null;
+
+            ObjectiveHUD.Set("Kuralları oku", "Aşık Kemiği");
+            yield return MissionBriefing.ShowAndWait(
+                "AŞIK KEMİĞİ",
+                "Saray bahçesindesin. Kardeşin seni aşık oynamaya çağırdı.",
+                new[]
+                {
+                    "Ortadaki çizili halkanın içine aşıklar (küçük kemikler) dizilir.",
+                    "Fareyle nişan al: yerdeki <color=#F5C75C>sarı işaret</color>, atacağın aşığın düşeceği yeri gösterir.",
+                    "Sol tıkı basılı tut: alttaki GÜÇ çubuğu dolup boşalır. Çubuk <color=#7BE38A>yeşil bölgedeyken</color> bırak. "
+                        + "Yeşilin altında bırakırsan kısa, üstünde bırakırsan uzun düşer.",
+                    "Vurup <b>halkanın dışına çıkardığın her aşık 1 puan</b>. Kardeşinle sırayla atarsınız (her turda 3'er atış).",
+                    "3 turun sonunda puanın kardeşininkinden az değilse kazanırsın. Kaybedersen oyun bir sonraki sefere kolaylaşır."
+                },
+                GameInput.Hint(
+                    "Nişan: Fare   •   Fırlat: Sol tık / Space (basılı tut, bırak)   •   Kurallar: H   •   Çıkış: Tab",
+                    "Nişan: Sağ çubuk   •   Fırlat: RT / A (basılı tut, bırak)   •   Kurallar: Menu   •   Çıkış: View"));
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
 
             while (true)
             {
@@ -722,10 +847,12 @@ namespace MiniGames.Knucklebones
                         RefreshScoreText();
 
                         _hud.SetTurn("SIRA SENDE");
+                        SetObjectivePlayerTurn();
                         yield return PlayerThrow();
                         if (_targets.Count == 0) break;
 
                         _hud.SetTurn("SIRA KARDEŞİNDE");
+                        ObjectiveHUD.Set("Kardeşinin atışını izle", ProgressDetail());
                         yield return SiblingThrow();
                         if (_targets.Count == 0) break;
                     }
@@ -744,8 +871,31 @@ namespace MiniGames.Knucklebones
                     yield break;
                 }
 
+                _losses++;
+                _missStreak = 0;
+                ApplyAssist();
+
+                if (_losses >= LossesBeforeConcession)
+                {
+                    // Beceri yüzünden kimse burada takılı kalmasın: kardeş pes eder, hikâye devam eder.
+                    yield return ConcedeSequence();
+                    yield return WinSequence();
+                    yield break;
+                }
+
                 yield return LoseSequence();
             }
+        }
+
+        private IEnumerator ConcedeSequence()
+        {
+            _hud.SetTurn("");
+            ObjectiveHUD.Set("Kardeşini dinle", "");
+            _sibling.SetJoy(true);
+            _hud.ShowSubtitle("Kardeşin", "Peki peki, yoruldum! Bu sefer sen kazandın sayılır.");
+            yield return new WaitForSeconds(2.6f);
+            _sibling.SetJoy(false);
+            _hud.HideSubtitle();
         }
 
         private IEnumerator SpawnTargets()
@@ -789,6 +939,7 @@ namespace MiniGames.Knucklebones
         {
             _hud.SetTurn("");
             _hud.SetPowerVisible(false);
+            ObjectiveHUD.Set("Kazandın!", "Sen " + _playerScore + " – " + _siblingScore + " Kardeşin");
 
             // 1) Çocukça sevinç
             _hud.ShowBanner("Yendim! Yendim!", new Color(1f, 0.82f, 0.35f), 3.2f);
@@ -844,8 +995,12 @@ namespace MiniGames.Knucklebones
         private IEnumerator LoseSequence()
         {
             _hud.SetTurn("");
+            ObjectiveHUD.Set("Yeniden dene", "Bu sefer yeşil bölge daha geniş, nişan yardımı daha güçlü.");
             _hud.ShowBanner("Kaybettin...", new Color(0.85f, 0.85f, 0.9f), 2.0f);
-            _hud.ShowSubtitle("Lala", "Olmadı şehzadem. Bir daha.");
+            string line = _losses == 1
+                ? "Olmadı şehzadem. Acele etme; çubuk yeşildeyken bırak."
+                : "Bir daha. Sarı işareti aşıkların hemen önüne koy.";
+            _hud.ShowSubtitle("Lala", line);
             yield return new WaitForSeconds(3.0f);
             _hud.HideSubtitle();
         }

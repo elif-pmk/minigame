@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text;
 using TMPro;
 using Game.Core;
@@ -12,6 +13,7 @@ namespace MiniGames.BoarChase
     public class BoarChaseManager : MonoBehaviour
     {
         public const string ArcherySceneName = "ArcheryTraining_Scene";
+        public const string RescuedByBrotherPrefKey = "boarchase_rescued_by_brother";
 
         private static readonly string[] NearMissMessages =
         {
@@ -42,6 +44,13 @@ namespace MiniGames.BoarChase
         public ForestRunnerVisual runner;
         public WildBoarChaser boar;
         public Camera mainCamera;
+        [Tooltip("Boşsa çalışma zamanında otomatik eklenir. Zamanlama ayarları bu bileşenin üzerindedir.")]
+        public BoarChaseBrotherArcher brotherArcher;
+
+        [Header("Ağabeyin Kurtarışı (Bitiş Sahnesi)")]
+        [Tooltip("İsabetten kaç saniye sonra kamera yumuşakça ağabeye dönmeye başlar.")]
+        public float brotherCameraTurnDelay = 0.5f;
+        public float brotherCameraTurnSpeed = 2.4f;
 
         private AudioSource _sfxSource;
         private AudioSource _ambientSource;
@@ -63,6 +72,11 @@ namespace MiniGames.BoarChase
         private float _elapsed;
         private int _runSeed = 42;
         private int _nearMissCount;
+        private bool _brotherRescued;
+        private float _rescueOutroTimer;
+        private float _rescueElapsed;
+        private float _initialShelterDist = 1f;
+        private Vector3 _lastMoveDir;
 
         // Oyuncu 3D FPS Fiziği (Tamamen Manuel WASD / Yön Tuşları)
         private Vector3 _playerPos;
@@ -96,14 +110,72 @@ namespace MiniGames.BoarChase
         private float _breathTimer;
         private float _feedbackTimer;
 
-        private void Start()
+        // Zorlanan oyuncu için kademeli kolaylaştırma (0 = yok, 3 = en kolay).
+        // Kovalamaca kaybedilemez (domuz yakalayamaz, ağabey kurtarır); kolaylık, oyuncunun kuleye
+        // kendi başına ulaşabilmesi içindir. Ağabeyin zamanlaması (anlatı) değiştirilmez.
+        private const int MaxAssistLevel = 3;
+        private static readonly float[] BoarSpeedByLevel = { 1f, 0.9f, 0.8f, 0.7f };
+        private static readonly float[] StaminaDrainByLevel = { 1f, 0.7f, 0.45f, 0.25f };
+        private int _assistLevel;
+        private bool _hasChased;
+        private bool _gameStarted;
+        private int _objectiveState = -1;
+        private string _lastObjectiveDetail;
+
+        private IEnumerator Start()
         {
             ConfigureMorningForestAtmosphere();
             BuildSceneHierarchyIfNeeded();
             SetupFpsCamera();
             SetupAudio();
             BuildChaseHUD();
+            SetupBrotherArcher();
+            ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
             StartNewChase();
+            UpdateFpsCamera(0f); // kart açıkken arka planda doğru açı görünsün
+            UpdateHUD(0f);
+
+            yield return MissionBriefing.ShowAndWait(
+                "YABAN DOMUZU KOVALAMACASI",
+                "Sabah ormanında öfkeli bir yaban domuzu peşinde. Kaçman gerek!",
+                new[]
+                {
+                    "Ağaçların arasından ahşap kuleye doğru koş. Kulenin yönü sol üstteki GÖREV panelinde ve alttaki çubukta yazar.",
+                    "Domuz yaklaşınca depar at; nefes çubuğu bitince yavaşlarsın, koşmayı bırakınca dolar.",
+                    "Devrilmiş kütüklerin üstünden zıpla, yoksa takılıp sendelersin.",
+                    "Domuzun ne kadar yakın olduğunu görmek için arkana bakabilirsin."
+                },
+                GameInput.Hint(
+                    "Koş: WASD  •  Bak: Fare (ekrana tıkla)  •  Depar: Shift  •  Zıpla: Space  •  Arkana bak: Sağ tık  •  Yeniden: R  •  Çıkış: Tab",
+                    "Koş: Sol çubuk  •  Bak: Sağ çubuk  •  Depar: L3 ya da B  •  Zıpla: A  •  Arkana bak: LT  •  Yeniden: Y  •  Çıkış: View"));
+
+            _gameStarted = true;
+            if (!GameInput.UsingGamepad)
+            {
+                // Devam Et'e basınca doğrudan fareyle bakılabilsin
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+
+        private void SetupBrotherArcher()
+        {
+            if (brotherArcher == null)
+            {
+                brotherArcher = FindFirstObjectByType<BoarChaseBrotherArcher>();
+            }
+            if (brotherArcher == null)
+            {
+                GameObject brotherGo = new GameObject("BrotherArcher");
+                brotherGo.transform.SetParent(transform, false);
+                brotherArcher = brotherGo.AddComponent<BoarChaseBrotherArcher>();
+            }
+            brotherArcher.Init(
+                this,
+                _hud != null ? _hud.RootRect : null,
+                forestTrack,
+                boar,
+                mainCamera != null ? mainCamera.transform : null);
         }
 
         private void ConfigureMorningForestAtmosphere()
@@ -233,8 +305,8 @@ namespace MiniGames.BoarChase
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "VAHŞİ ORMANDA YABAN DOMUZU KOVALAMACASI (FPS)",
-                "WASD / Yön Tuşları: Serbest Koş  •  Fare (Ekrana Tıkla) / Q-E: Etrafa Bak  •  Sağ Tık / F: Arkaya Bak  •  Shift: Depar  •  Space: Zıpla  •  R: Yeniden  •  Tab: Ana Dünya",
-                "Ana Dünyaya Dön [Tab]",
+                "WASD / Sol Çubuk: Koş  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Depar  •  Space / A: Zıpla  •  Sağ Tık / LT: Arkana Bak  •  R / Y: Yeniden  •  Tab / View: Çıkış",
+                "Ana Dünyaya Dön [Tab / View]",
                 StartNewChase,
                 ReturnToMainWorld);
 
@@ -271,7 +343,7 @@ namespace MiniGames.BoarChase
             _statusCueText = TrainingHUDBuilder.CreateText(
                 "StatusCue",
                 bottomWidget,
-                "Ekrana tıkla: Fare ile etrafa bak (Esc: Çık)  •  Sağ Tık / F: Arkaya bak",
+                "Ekrana tıkla: Fare ile etrafa bak (Esc: Çık)  •  Sağ Tık / LT: Arkana bak",
                 16f,
                 FontStyles.Italic,
                 new Color(0.92f, 0.90f, 0.78f, 0.95f),
@@ -306,7 +378,7 @@ namespace MiniGames.BoarChase
             TrainingHUDBuilder.CreateText(
                 "StaminaLabel",
                 stamBg,
-                "DEPAR NEFESİ [Shift]",
+                "DEPAR NEFESİ [Shift / L3]",
                 14f,
                 FontStyles.Bold,
                 Color.white,
@@ -337,13 +409,26 @@ namespace MiniGames.BoarChase
 
         public void StartNewChase()
         {
+            // Önceki denemede kuleye kendi başına ulaşamadıysan (ağabey kurtardı ya da yarıda yeniden
+            // başlattın) bir sonraki kovalamaca kolaylaşır: domuz yavaşlar, depar nefesi daha geç biter.
+            if (_hasChased && !_escapedToShelter && (_brotherRescued || _elapsed > 3f))
+            {
+                _assistLevel = Mathf.Min(MaxAssistLevel, _assistLevel + 1);
+            }
+            _hasChased = true;
+            _objectiveState = -1;
+
             forestTrack.ResetRunObstacles();
             boar.ClearDustPuffs();
 
             _escapedToShelter = false;
+            _brotherRescued = false;
+            _rescueOutroTimer = 0f;
+            _rescueElapsed = 0f;
             _elapsed = 0f;
             _nearMissCount = 0;
             _introGruntPlayed = false;
+            _lastMoveDir = Vector3.zero;
 
             // Oyuncu açık ormanın ortasında başlar — ilk andan itibaren tam manuel WASD kontrolü!
             _playerPos = Vector3.zero;
@@ -366,12 +451,27 @@ namespace MiniGames.BoarChase
             _nearMissRecoilTimer = 0f;
             _nearMissCooldown = 0f;
 
+            Vector3 shelterStart = forestTrack.SafeShelterPosition;
+            _initialShelterDist = Mathf.Max(1f, Vector2.Distance(
+                new Vector2(_playerPos.x, _playerPos.z),
+                new Vector2(shelterStart.x, shelterStart.z)));
+
+            boar.ReviveForNewChase();
+            if (brotherArcher != null) brotherArcher.ResetForNewChase();
+
             SyncBoarTransform(0.01f);
+
+            // Kovalama sesleri (bir önceki kurtarış sahnesinde kısılmış olabilir)
+            if (_ambientSource != null)
+            {
+                _ambientSource.volume = 0.36f;
+                if (_ambientSource.clip != null && !_ambientSource.isPlaying) _ambientSource.Play();
+            }
 
             if (_hud != null)
             {
                 _hud.SummaryPanel.SetActive(false);
-                ShowFeedback("ARKANDAN HIRILTI GELİYOR!", "WASD veya Yön Tuşlarıyla ağaçların arasına doğru kaç! (Ahşap kuleye sığınabilirsin)", new Color(1f, 0.78f, 0.30f), 3.4f);
+                ShowFeedback("ARKANDAN HIRILTI GELİYOR!", "WASD / Sol Çubuk ile ağaçların arasına doğru kaç! (Ahşap kuleye sığınabilirsin)", new Color(1f, 0.78f, 0.30f), 3.4f);
             }
             if (_bottomWidget != null)
             {
@@ -383,6 +483,9 @@ namespace MiniGames.BoarChase
 
         private void Update()
         {
+            // Görev kartı açıkken (ya da kapandığı karede) oyun ilerlemez ve girdi işlenmez.
+            if (!_gameStarted || MissionBriefing.BlocksInput) return;
+
             HandleGlobalShortcutsAndCursor();
             UpdateFeedbackFade();
 
@@ -396,11 +499,19 @@ namespace MiniGames.BoarChase
                 _cameraShake = 0.22f;
             }
 
-            if (!_escapedToShelter)
+            if (_brotherRescued)
+            {
+                UpdateBrotherRescueOutro(dt);
+            }
+            else if (!_escapedToShelter)
             {
                 UpdateManualFpsPlayer(dt);
                 UpdateOpenForestBoarAI(dt);
-                CheckShelterArrival();
+                UpdateBrotherDuringChase();
+                if (!_brotherRescued)
+                {
+                    CheckShelterArrival();
+                }
             }
             else
             {
@@ -413,29 +524,27 @@ namespace MiniGames.BoarChase
 
         private void HandleGlobalShortcutsAndCursor()
         {
-            Keyboard kb = Keyboard.current;
-            Mouse mouse = Mouse.current;
-
-            if (kb != null)
+            // Ortak girdi düzeni (Game.Core.GameInput): R / Y yeniden, Tab / View çıkış
+            if (GameInput.RetryPressed)
             {
-                if (kb.rKey.wasPressedThisFrame)
-                {
-                    StartNewChase();
-                    return;
-                }
-                if (kb.tabKey.wasPressedThisFrame)
-                {
-                    UnlockCursor();
-                    ReturnToMainWorld();
-                    return;
-                }
-                if (kb.escapeKey.wasPressedThisFrame)
-                {
-                    UnlockCursor();
-                }
+                StartNewChase();
+                return;
+            }
+            if (GameInput.ExitPressed)
+            {
+                UnlockCursor();
+                ReturnToMainWorld();
+                return;
             }
 
-            if (!_escapedToShelter && mouse != null && mouse.leftButton.wasPressedThisFrame)
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            {
+                UnlockCursor();
+            }
+
+            // Sol tık / RT ya da A: fareyi kilitle (kovalamaca sürerken)
+            if (!_escapedToShelter && !_brotherRescued && GameInput.AttackPressed)
             {
                 bool overUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
                 if (!overUI)
@@ -463,59 +572,49 @@ namespace MiniGames.BoarChase
             if (_adrenalineTimer > 0f) _adrenalineTimer = Mathf.Max(0f, _adrenalineTimer - dt);
             if (_nearMissCooldown > 0f) _nearMissCooldown = Mathf.Max(0f, _nearMissCooldown - dt);
 
-            Keyboard kb = Keyboard.current;
+            // Bakış: fare (kilitliyken) + sağ çubuk (derece/sn). Q/E ile dönüş kaldırıldı
+            // (keyboardTurnSpeed alanı yalnızca Inspector uyumluluğu için duruyor).
             Mouse mouse = Mouse.current;
-
-            bool lookBackHeld = false;
-            if (mouse != null)
+            if (mouse != null && Cursor.lockState == CursorLockMode.Locked)
             {
-                if (Cursor.lockState == CursorLockMode.Locked)
-                {
-                    Vector2 delta = mouse.delta.ReadValue();
-                    _playerYaw += delta.x * mouseSensitivity;
-                    _playerPitch = Mathf.Clamp(_playerPitch - delta.y * mouseSensitivity, -45f, 50f);
-                }
-                lookBackHeld = mouse.rightButton.isPressed;
+                Vector2 delta = mouse.delta.ReadValue();
+                _playerYaw += delta.x * mouseSensitivity;
+                _playerPitch = Mathf.Clamp(_playerPitch - delta.y * mouseSensitivity, -45f, 50f);
             }
+            Vector2 padLook = GameInput.GamepadLook;
+            _playerYaw += padLook.x * dt;
+            _playerPitch = Mathf.Clamp(_playerPitch - padLook.y * 0.7f * dt, -45f, 50f);
 
-            float forwardIn = 0f;
-            float strafeIn = 0f;
-            bool jumpPressed = false;
-            bool sprintHeld = false;
+            // Arkaya bakma: sağ fare / LT
+            bool lookBackHeld = GameInput.SecondaryHeld;
 
-            if (kb != null)
-            {
-                // Tam manuel WASD ve Yön Tuşları hareketi (otomatik koşma YOK!)
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) forwardIn += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) forwardIn -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) strafeIn += 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) strafeIn -= 1f;
-
-                if (kb.qKey.isPressed) _playerYaw -= keyboardTurnSpeed * dt;
-                if (kb.eKey.isPressed) _playerYaw += keyboardTurnSpeed * dt;
-
-                jumpPressed = kb.spaceKey.wasPressedThisFrame;
-                sprintHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                if (kb.fKey.isPressed) lookBackHeld = true;
-            }
+            // Tam manuel hareket (otomatik koşma YOK!): WASD / yön tuşları / sol çubuk
+            Vector2 moveIn = GameInput.Move;
+            float forwardIn = moveIn.y;
+            float strafeIn = moveIn.x;
+            bool jumpPressed = GameInput.JumpPressed;
+            bool sprintHeld = GameInput.SprintHeld;
 
             _glanceBlend = Mathf.MoveTowards(_glanceBlend, lookBackHeld ? 1f : 0f, dt * 8f);
 
             Quaternion yawRot = Quaternion.Euler(0f, _playerYaw, 0f);
             Vector3 moveDir = (yawRot * Vector3.forward) * forwardIn + (yawRot * Vector3.right) * strafeIn;
+            float moveInputMagnitude = Mathf.Clamp01(moveDir.magnitude);
             bool isMoving = moveDir.sqrMagnitude > 0.01f;
+            if (isMoving) _lastMoveDir = moveDir.normalized;
 
             bool isSprinting = isMoving && sprintHeld && _stamina > 0.05f && _stumbleTimer <= 0f;
             if (isSprinting)
             {
-                _stamina = Mathf.Max(0f, _stamina - dt * 0.25f);
+                _stamina = Mathf.Max(0f, _stamina - dt * 0.25f
+                    * StaminaDrainByLevel[Mathf.Clamp(_assistLevel, 0, StaminaDrainByLevel.Length - 1)]);
             }
             else
             {
                 _stamina = Mathf.Min(1f, _stamina + dt * 0.22f);
             }
 
-            float targetSpeed = isMoving ? (isSprinting ? sprintSpeed : walkSpeed) : 0f;
+            float targetSpeed = isMoving ? (isSprinting ? sprintSpeed : walkSpeed) * Mathf.Max(0.35f, moveInputMagnitude) : 0f;
             if (_adrenalineTimer > 0f && isMoving) targetSpeed += 2.2f;
             if (_stumbleTimer > 0f) targetSpeed *= 0.50f;
 
@@ -550,6 +649,7 @@ namespace MiniGames.BoarChase
 
             // Ağaç gövdeleri, kayalar ve dış orman sınırı
             _playerPos = ResolveSolidCollisions(_playerPos, 0.42f);
+            if (brotherArcher != null) _playerPos = brotherArcher.ResolveMoundCollision(_playerPos, 0.42f);
             ClampInsideForestRadius(ref _playerPos, forestTrack.forestRadius - 1.2f);
 
             // Devrilmiş kütük kontrolleri (Space ile zıplanabilir)
@@ -612,11 +712,11 @@ namespace MiniGames.BoarChase
                 if (_playerPos.y >= o.JumpClearHeight) continue;
 
                 o.CooldownTimer = 1.4f;
-                _stumbleTimer = 0.65f;
+                _stumbleTimer = 0.65f * (1f - 0.2f * _assistLevel);
                 _cameraShake = Mathf.Max(_cameraShake, 0.30f);
                 PlaySfx("stumble", 0.85f);
                 PlaySfx("boar_grunt", 0.80f);
-                ShowFeedback("Devrilmiş Kütüğe Takıldın!", "Kütüklerin üstünden [Space] ile zıplayabilirsin!", new Color(1f, 0.56f, 0.28f), 1.8f);
+                ShowFeedback("Devrilmiş Kütüğe Takıldın!", "Kütüklerin üstünden [Space / A] ile zıplayabilirsin!", new Color(1f, 0.56f, 0.28f), 1.8f);
             }
         }
 
@@ -650,7 +750,8 @@ namespace MiniGames.BoarChase
 
             // Çok uzak kalırsa hızlanıp ormanda arayı kapatır
             float catchUpBoost = distToPlayer > 9f ? 3.4f : (distToPlayer > 5f ? 1.4f : 0f);
-            float desiredSpeed = boarBaseSpeed + catchUpBoost + (_lungeActiveTimer > 0f ? boarLungeBonusSpeed : 0f);
+            float desiredSpeed = (boarBaseSpeed + catchUpBoost + (_lungeActiveTimer > 0f ? boarLungeBonusSpeed : 0f))
+                * BoarSpeedByLevel[Mathf.Clamp(_assistLevel, 0, BoarSpeedByLevel.Length - 1)];
 
             if (_nearMissRecoilTimer > 0f)
             {
@@ -663,6 +764,7 @@ namespace MiniGames.BoarChase
 
             // Domuz da ağaç gövdelerinden ve kayalardan sıyrılır
             _boarPos = ResolveSolidCollisions(_boarPos, 0.56f);
+            if (brotherArcher != null) _boarPos = brotherArcher.ResolveMoundCollision(_boarPos, 0.56f);
             ClampInsideForestRadius(ref _boarPos, forestTrack.forestRadius - 1.0f);
 
             // ASLA YAKALAYAMAZ KURALI:
@@ -679,6 +781,11 @@ namespace MiniGames.BoarChase
                 {
                     TriggerNearMissScare(away);
                 }
+            }
+            else if (boarCanCatchPlayer && postDist < boarCatchFloorDistance)
+            {
+                // Yakalanma anı: oyun kaybedilmez, ağabeyin isabetli oku hemen gelir
+                RequestBrotherRescueShot(true);
             }
 
             bool lungingVisual = _lungeActiveTimer > 0f || postDist < 2.8f;
@@ -704,6 +811,133 @@ namespace MiniGames.BoarChase
 
             string msg = NearMissMessages[Random.Range(0, NearMissMessages.Length)];
             ShowFeedback("KIL PAYI KURTULDUN!", msg, new Color(1f, 0.32f, 0.24f), 2.0f);
+
+            // Yakalanmak üzereydin: ağabey sahnedeyse (ya da yeterince kaçtıysan) isabetli ok hemen gelir
+            RequestBrotherRescueShot(false);
+        }
+
+        private void RequestBrotherRescueShot(bool caught)
+        {
+            if (brotherArcher == null || _brotherRescued || _escapedToShelter) return;
+            if (caught || brotherArcher.HasAppeared || _elapsed >= brotherArcher.emergencyRescueMinSeconds)
+            {
+                brotherArcher.RequestImmediateHit(_playerPos, _boarPos);
+            }
+        }
+
+        private void UpdateBrotherDuringChase()
+        {
+            if (brotherArcher == null || _brotherRescued) return;
+            Vector3 shelter = forestTrack.SafeShelterPosition;
+            float shelterDist = Vector2.Distance(new Vector2(_playerPos.x, _playerPos.z), new Vector2(shelter.x, shelter.z));
+            float progress = Mathf.Clamp01(1f - shelterDist / _initialShelterDist);
+            brotherArcher.TickChase(_elapsed, progress, _playerPos, _boarPos);
+        }
+
+        /// <summary>Ağabey yükseltide belirdi (BoarChaseBrotherArcher çağırır).</summary>
+        public void OnBrotherAppeared()
+        {
+            if (_brotherRescued || _escapedToShelter) return;
+            ShowFeedback("AĞABEYİN!", "Ağaçların arasında, yükseltide yayını geriyor...", new Color(0.96f, 0.82f, 0.48f), 2.4f);
+        }
+
+        /// <summary>Ağabeyin oku domuzu vurdu: kovalamaca biter, bitiş sahnesi başlar.</summary>
+        public void OnBrotherArrowHitBoar()
+        {
+            if (_brotherRescued || _escapedToShelter) return;
+
+            _brotherRescued = true;
+            _rescueOutroTimer = 0f;
+            _rescueElapsed = _elapsed;
+            _cameraShake = Mathf.Max(_cameraShake, 0.25f);
+            _dangerFlashAlpha = 0f;
+            _adrenalineTimer = 0f;
+            _stumbleTimer = 0f;
+            _lungeActiveTimer = 0f;
+            _boarSpeed = 0f;
+
+            // Kovalama gerilimi (kalp atışı, nefes, toynaklar) kesilir
+            if (_heartbeatSource != null) _heartbeatSource.Stop();
+            if (_sfxSource != null) _sfxSource.Stop();
+
+            if (_hud != null && _hud.FeedbackGroup != null)
+            {
+                _hud.FeedbackGroup.alpha = 0f;
+                _feedbackTimer = 0f;
+            }
+            if (_bottomWidget != null) _bottomWidget.SetActive(false);
+
+            PlayerPrefs.SetInt(RescuedByBrotherPrefKey, 1);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>Altyazılar bitti: mevcut sonuç paneliyle kapanış.</summary>
+        public void OnBrotherRescueSequenceFinished()
+        {
+            if (!_brotherRescued) return;
+            UnlockCursor();
+
+            if (_hud != null)
+            {
+                if (_bottomWidget != null) _bottomWidget.SetActive(false);
+                _hud.SummaryTitleText.text = "Ağabeyin seni kurtardı.";
+                _hud.SummaryTitleText.color = new Color(0.92f, 0.78f, 0.52f);
+                _hud.SummaryScoreText.text = _rescueElapsed.ToString("0.0") + " Saniye Kaçabildin";
+
+                StringBuilder sb = new StringBuilder();
+                sb.Append("Kıl Payı Kurtuluş: ").Append(_nearMissCount).Append("\n\n")
+                  .Append("Sığınağa sen ulaşamadın; domuzu onun oku durdurdu.\n")
+                  .Append("Artık ona bir teşekkür borçlusun. Ve bunu söyleyemedin.");
+                _hud.SummaryDetailsText.text = sb.ToString();
+                _hud.SummaryPanel.SetActive(true);
+            }
+        }
+
+        private void UpdateBrotherRescueOutro(float dt)
+        {
+            _rescueOutroTimer += dt;
+            _glanceBlend = Mathf.MoveTowards(_glanceBlend, 0f, dt * 4f);
+
+            // Oyuncunun kontrolü elinden alınır: kalan hızla birkaç adım sürüklenip durur
+            _playerMoveSpeed = Mathf.Lerp(_playerMoveSpeed, 0f, dt * 3.2f);
+            if (_playerMoveSpeed > 0.05f && _lastMoveDir.sqrMagnitude > 0.01f)
+            {
+                _playerPos += _lastMoveDir * (_playerMoveSpeed * dt);
+                _playerPos = ResolveSolidCollisions(_playerPos, 0.42f);
+                if (brotherArcher != null) _playerPos = brotherArcher.ResolveMoundCollision(_playerPos, 0.42f);
+                ClampInsideForestRadius(ref _playerPos, forestTrack.forestRadius - 1.2f);
+            }
+            if (_playerPos.y > 0f || _playerVelY > 0f)
+            {
+                _playerPos.y += _playerVelY * dt;
+                _playerVelY -= gravity * dt;
+                if (_playerPos.y <= 0f)
+                {
+                    _playerPos.y = 0f;
+                    _playerVelY = 0f;
+                }
+            }
+
+            // Kamera yumuşakça ağabeye döner
+            if (brotherArcher != null && _rescueOutroTimer >= brotherCameraTurnDelay)
+            {
+                Vector3 to = brotherArcher.HeadWorldPosition - (_playerPos + Vector3.up * eyeHeight);
+                float horiz = new Vector2(to.x, to.z).magnitude;
+                if (horiz > 0.05f)
+                {
+                    float targetYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
+                    float targetPitch = Mathf.Clamp(-Mathf.Atan2(to.y, horiz) * Mathf.Rad2Deg, -45f, 50f);
+                    float k = 1f - Mathf.Exp(-dt * brotherCameraTurnSpeed);
+                    _playerYaw = Mathf.LerpAngle(_playerYaw, targetYaw, k);
+                    _playerPitch = Mathf.Lerp(_playerPitch, targetPitch, k);
+                }
+            }
+
+            // Orman uğultusu (kovalama gerilim sesi) kısılır
+            if (_ambientSource != null)
+            {
+                _ambientSource.volume = Mathf.MoveTowards(_ambientSource.volume, 0.08f, dt * 0.35f);
+            }
         }
 
         private void CheckShelterArrival()
@@ -714,6 +948,11 @@ namespace MiniGames.BoarChase
             {
                 _escapedToShelter = true;
                 UnlockCursor();
+
+                // Ağabey tutturmadan önce kendi başına kaçtın: ağabey yayını indirir
+                if (brotherArcher != null) brotherArcher.StandDown();
+                PlayerPrefs.SetInt(RescuedByBrotherPrefKey, 0);
+                PlayerPrefs.Save();
                 PlaySfx("victory", 0.85f);
                 PlaySfx("boar_grunt", 0.70f);
                 ShowFeedback("ORMAN KULESİNE SIĞINDIN!", "Yaban domuzu ahşap kulenin dışında hırlayarak durdu!", new Color(0.45f, 0.96f, 0.56f), 3.6f);
@@ -838,7 +1077,9 @@ namespace MiniGames.BoarChase
 
             float glanceAngle = Mathf.Lerp(0f, 170f, Mathf.SmoothStep(0f, 1f, _glanceBlend));
             float pitch = Mathf.Lerp(_playerPitch, 6f, _glanceBlend);
-            float roll = stumbleTilt + Mathf.Sin(_headBobPhase) * 1.4f * speedNorm;
+            // Yana yatma, yana sallanma (bobX) ile aynı fazda: baş sağa kayarken sağa yatar
+            // (FirstPersonController'daki yürüme efektiyle aynı his).
+            float roll = stumbleTilt - Mathf.Cos(_headBobPhase) * 1.4f * speedNorm;
             mainCamera.transform.rotation = Quaternion.Euler(pitch, _playerYaw + glanceAngle, roll);
 
             float targetFov = 68f + (speedNorm * 6.5f) + (_adrenalineTimer > 0f ? 5f : 0f) - (_glanceBlend * 4f);
@@ -858,16 +1099,24 @@ namespace MiniGames.BoarChase
                 forestTrack.SafeShelterPosition);
 
             _hud.ScoreText.text = "Ahşap Kule: " + Mathf.CeilToInt(shelterDist) + " m";
-            string warn = boarDist < 2.6f ? " — TAM ENSENDE!" : (boarDist < 4.5f ? " — YAKLAŞIYOR!" : "");
-            _hud.AttemptsText.text = "Domuz Mesafesi: " + boarDist.ToString("0.0") + " m" + warn;
-            _hud.AttemptsText.color = boarDist < 2.6f
-                ? new Color(1f, 0.28f, 0.24f, 1f)
-                : (boarDist < 4.5f ? new Color(1f, 0.74f, 0.30f, 1f) : new Color(0.84f, 0.90f, 0.86f, 1f));
+            if (_brotherRescued)
+            {
+                _hud.AttemptsText.text = "Yaban Domuzu: Yere Serildi";
+                _hud.AttemptsText.color = new Color(0.80f, 0.80f, 0.74f, 1f);
+            }
+            else
+            {
+                string warn = boarDist < 2.6f ? " — TAM ENSENDE!" : (boarDist < 4.5f ? " — YAKLAŞIYOR!" : "");
+                _hud.AttemptsText.text = "Domuz Mesafesi: " + boarDist.ToString("0.0") + " m" + warn;
+                _hud.AttemptsText.color = boarDist < 2.6f
+                    ? new Color(1f, 0.28f, 0.24f, 1f)
+                    : (boarDist < 4.5f ? new Color(1f, 0.74f, 0.30f, 1f) : new Color(0.84f, 0.90f, 0.86f, 1f));
+            }
 
             _hud.HistoryText.text = "Süre: " + _elapsed.ToString("0.0") + " sn   •   Kıl Payı: " + _nearMissCount
                 + (Cursor.lockState == CursorLockMode.Locked ? "   •   [Fare Kilitli — Esc]" : "   •   [Fare için ekrana tıkla]");
 
-            if (_statusCueText != null && !_escapedToShelter)
+            if (_statusCueText != null && !_escapedToShelter && !_brotherRescued)
             {
                 if (_glanceBlend > 0.5f)
                 {
@@ -876,19 +1125,12 @@ namespace MiniGames.BoarChase
                 }
                 else
                 {
-                    Vector3 toShelter = (forestTrack.SafeShelterPosition - _playerPos);
-                    toShelter.y = 0f;
-                    Vector3 look = Quaternion.Euler(0f, _playerYaw, 0f) * Vector3.forward;
-                    float crossY = Vector3.Cross(look, toShelter.normalized).y;
-                    float dot = Vector3.Dot(look, toShelter.normalized);
-
-                    string dirHint = dot > 0.75f
-                        ? "Ahşap kule tam ileride"
-                        : (crossY > 0f ? "Ahşap kule sağ tarafta →" : "← Ahşap kule sol tarafta");
-                    _statusCueText.text = dirHint + "  •  Ağaçların arasında serbestçe koş (Sağ Tık / F: Arkaya Bak)";
+                    _statusCueText.text = GetShelterDirectionHint() + "  •  Ağaçların arasında serbestçe koş (Sağ Tık / LT: Arkana Bak)";
                     _statusCueText.color = new Color(0.90f, 0.92f, 0.84f, 0.92f);
                 }
             }
+
+            UpdateObjective(shelterDist);
 
             if (_staminaFill != null)
             {
@@ -898,7 +1140,7 @@ namespace MiniGames.BoarChase
                     : new Color(0.95f, 0.42f, 0.22f, 1f);
             }
 
-            float prox = !_escapedToShelter
+            float prox = (!_escapedToShelter && !_brotherRescued)
                 ? (1f - Mathf.Clamp01((boarDist - boarCatchFloorDistance) / 4.4f))
                 : 0f;
             float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 13f);
@@ -916,6 +1158,73 @@ namespace MiniGames.BoarChase
             {
                 _dangerFlashAlpha = Mathf.MoveTowards(_dangerFlashAlpha, 0f, dt * 1.1f);
                 _dangerFlashOverlay.color = new Color(0.75f, 0.04f, 0.04f, _dangerFlashAlpha);
+            }
+        }
+
+        private string GetShelterDirectionHint()
+        {
+            Vector3 toShelter = (forestTrack.SafeShelterPosition - _playerPos);
+            toShelter.y = 0f;
+            Vector3 look = Quaternion.Euler(0f, _playerYaw, 0f) * Vector3.forward;
+            float crossY = Vector3.Cross(look, toShelter.normalized).y;
+            float dot = Vector3.Dot(look, toShelter.normalized);
+
+            return dot > 0.75f
+                ? "Ahşap kule tam ileride"
+                : (crossY > 0f ? "Ahşap kule sağ tarafta →" : "← Ahşap kule sol tarafta");
+        }
+
+        /// <summary>Sol üstteki GÖREV panelini kovalamacanın durumuna göre günceller.</summary>
+        private void UpdateObjective(float shelterDist)
+        {
+            // 0: kaç, 1: ağabey belirdi, 2: ağabey vurdu (izle), 3: kurtarış bitti, 4: kuleye ulaştın
+            int state;
+            if (_escapedToShelter) state = 4;
+            else if (_brotherRescued) state = (_hud != null && _hud.SummaryPanel.activeSelf) ? 3 : 2;
+            else if (brotherArcher != null && brotherArcher.HasAppeared) state = 1;
+            else state = 0;
+
+            string endHint = GameInput.Hint("[R] Tekrar dene  •  [Tab] Ana dünyaya dön", "[Y] Tekrar dene  •  [View] Ana dünyaya dön");
+            string detail;
+            switch (state)
+            {
+                case 0:
+                case 1:
+                    detail = GetShelterDirectionHint() + ": " + Mathf.CeilToInt(shelterDist) + " m";
+                    if (state == 1) detail = "Ağabeyin domuza nişan alıyor\n" + detail;
+                    if (_assistLevel > 0) detail += "\nKolaylık " + _assistLevel + ". seviye: domuz daha yavaş, nefesin daha uzun";
+                    break;
+                case 2:
+                    detail = "Olanları izle...";
+                    break;
+                default:
+                    detail = endHint;
+                    if (state == 3 && _assistLevel < MaxAssistLevel)
+                    {
+                        detail += "\nYeni denemede domuz daha yavaş olacak; kuleye kendin ulaşmayı dene.";
+                    }
+                    break;
+            }
+
+            if (state != _objectiveState)
+            {
+                _objectiveState = state;
+                _lastObjectiveDetail = detail;
+                string objective;
+                switch (state)
+                {
+                    case 0: objective = "Domuzdan kaç: ahşap kuleye koş!"; break;
+                    case 1: objective = "Kaçmaya devam et!"; break;
+                    case 2: objective = "Ağabeyin domuzu vurdu"; break;
+                    case 3: objective = "Kovalamaca bitti"; break;
+                    default: objective = "Kuleye sığındın!"; break;
+                }
+                ObjectiveHUD.Set(objective, detail);
+            }
+            else if (detail != _lastObjectiveDetail)
+            {
+                _lastObjectiveDetail = detail;
+                ObjectiveHUD.SetDetail(detail);
             }
         }
 

@@ -34,7 +34,54 @@ namespace MiniGames.BoarChase
             public float MaxLife;
         }
 
+        // Ölüm (ağabeyin oku) durumu
+        private bool _isDead;
+        private float _deathTimer;
+        private float _deathFallSide = 1f;
+        private Vector3 _deathSlideVelocity;
+
         public bool IsLunging => _isLunging;
+        public bool IsDead => _isDead;
+        public Transform BodyPivot => _bodyPivot;
+
+        /// <summary>
+        /// Ok isabet edince çağrılır: domuz tökezler, yana devrilip kayar ve bir daha kalkmaz.
+        /// Bu çağrıdan sonra yönetici domuzun transform'unu artık sürmemelidir.
+        /// </summary>
+        public void KillByArrow(Vector3 slideVelocity, float fallSide)
+        {
+            BuildVisualsIfNeeded();
+            _isDead = true;
+            _deathTimer = 0f;
+            _deathFallSide = fallSide >= 0f ? 1f : -1f;
+            slideVelocity.y = 0f;
+            _deathSlideVelocity = slideVelocity;
+            _isChargingActive = false;
+            _isLunging = false;
+            _currentSpeed = 0f;
+            _swipeTimer = 0f;
+            for (int i = 0; i < 6; i++)
+            {
+                SpawnDustPuff();
+            }
+        }
+
+        /// <summary>Yeni kovalamaca için domuzu ayağa kaldırır ve pozunu sıfırlar.</summary>
+        public void ReviveForNewChase()
+        {
+            _isDead = false;
+            _deathTimer = 0f;
+            _deathSlideVelocity = Vector3.zero;
+            if (_bodyPivot == null) return;
+            _bodyPivot.localPosition = new Vector3(0f, 0.72f, 0f);
+            _bodyPivot.localRotation = Quaternion.identity;
+            if (_headPivot != null) _headPivot.localRotation = Quaternion.identity;
+            if (_tailPivot != null) _tailPivot.localRotation = Quaternion.identity;
+            if (_legFL != null) _legFL.localRotation = Quaternion.identity;
+            if (_legFR != null) _legFR.localRotation = Quaternion.identity;
+            if (_legBL != null) _legBL.localRotation = Quaternion.identity;
+            if (_legBR != null) _legBR.localRotation = Quaternion.identity;
+        }
 
         public void BuildVisualsIfNeeded()
         {
@@ -160,6 +207,7 @@ namespace MiniGames.BoarChase
 
         public void SetMotionState(float forwardSpeed, bool activeChase, bool lunging)
         {
+            if (_isDead) return;
             _currentSpeed = forwardSpeed;
             _isChargingActive = activeChase;
             _isLunging = lunging;
@@ -189,6 +237,14 @@ namespace MiniGames.BoarChase
             if (_bodyPivot == null) return;
 
             float dt = Time.deltaTime;
+
+            if (_isDead)
+            {
+                UpdateDeathPose(dt);
+                UpdateDustPuffs(dt);
+                return;
+            }
+
             float speedNorm = Mathf.Clamp01(_currentSpeed / 12f);
 
             if (_isChargingActive && _currentSpeed > 0.2f)
@@ -254,6 +310,61 @@ namespace MiniGames.BoarChase
             }
 
             UpdateDustPuffs(dt);
+        }
+
+        private void UpdateDeathPose(float dt)
+        {
+            _deathTimer += dt;
+
+            // Koşu hızıyla öne/yana kayma (sürtünmeyle yavaşlar)
+            if (_deathSlideVelocity.sqrMagnitude > 0.0001f)
+            {
+                Vector3 p = transform.position + _deathSlideVelocity * dt;
+                p.y = 0f;
+                transform.position = p;
+                _deathSlideVelocity = Vector3.MoveTowards(_deathSlideVelocity, Vector3.zero, dt * 7.5f);
+
+                _dustSpawnTimer -= dt;
+                if (_dustSpawnTimer <= 0f && _deathSlideVelocity.magnitude > 0.8f)
+                {
+                    _dustSpawnTimer = 0.07f;
+                    SpawnDustPuff();
+                }
+            }
+
+            // 1) Tökezleme: burun yere çakılır  2) Yana devrilme
+            float stagger = Mathf.Clamp01(_deathTimer / 0.30f);
+            float staggerWave = Mathf.Sin(stagger * Mathf.PI);
+            float fall = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_deathTimer - 0.22f) / 0.55f));
+
+            float pitch = staggerWave * 22f * (1f - fall) + 4f * fall;
+            float roll = 86f * _deathFallSide * fall;
+            float bodyY = Mathf.Lerp(0.72f, 0.46f, fall) - staggerWave * 0.10f * (1f - fall);
+            _bodyPivot.localPosition = new Vector3(0f, bodyY, 0f);
+            _bodyPivot.localRotation = Quaternion.Euler(pitch, 0f, roll);
+
+            // Son tekmeler, sonra hareketsiz
+            float kick = 0f;
+            if (_deathTimer > 0.8f && _deathTimer < 2.6f)
+            {
+                float fade = 1f - (_deathTimer - 0.8f) / 1.8f;
+                kick = Mathf.Sin(_deathTimer * 17f) * 24f * fade;
+            }
+            float splay = 18f * fall;
+            if (_legFL != null) _legFL.localRotation = Quaternion.Euler(splay + kick, 0f, 0f);
+            if (_legFR != null) _legFR.localRotation = Quaternion.Euler(splay - kick * 0.7f, 0f, 0f);
+            if (_legBL != null) _legBL.localRotation = Quaternion.Euler(-splay - kick * 0.8f, 0f, 0f);
+            if (_legBR != null) _legBR.localRotation = Quaternion.Euler(-splay + kick * 0.6f, 0f, 0f);
+
+            if (_headPivot != null)
+            {
+                float headPitch = -staggerWave * 18f + 10f * fall;
+                _headPivot.localRotation = Quaternion.Euler(headPitch, staggerWave * 14f * _deathFallSide, 0f);
+            }
+            if (_tailPivot != null)
+            {
+                _tailPivot.localRotation = Quaternion.Slerp(_tailPivot.localRotation, Quaternion.identity, dt * 4f);
+            }
         }
 
         private void SpawnDustPuff()

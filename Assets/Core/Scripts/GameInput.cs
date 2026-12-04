@@ -1,11 +1,11 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace Game.Locations
+namespace Game.Core
 {
     /// <summary>
     /// Klavye/fare ve oyun kolu (gamepad) girdisini tek yerden okuyan ortak yardımcı.
-    /// Yalın'ın mini oyunları (Aşık Kemiği, Saklambaç, Tambur ve Gazel, iki kabus) bunu kullanır;
+    /// Hub sahneleri ve tüm mini oyunlar girdiyi buradan okur;
     /// böylece hepsi aynı tuş düzenini paylaşır.
     ///
     /// Tuş düzeni (klavye / Xbox kolu adlarıyla):
@@ -14,6 +14,7 @@ namespace Game.Locations
     ///   Koş         : Shift               / sol çubuğa basma (L3) ya da B
     ///   Etkileşim   : F                   / X
     ///   Saldır/Fırlat: sol fare, Space    / RT ya da A
+    ///   İkincil     : sağ fare            / LT
     ///   Onayla      : Enter               / A
     ///   Yeniden     : R                   / Y
     ///   Çıkış       : Tab                 / View (Back/Select)
@@ -194,6 +195,30 @@ namespace Game.Locations
             {
                 Mouse mouse = Mouse.current;
                 return (mouse != null && mouse.leftButton.wasReleasedThisFrame) || GamepadAttackReleased;
+            }
+        }
+
+        /// <summary>İkincil eylem basılı mı (ör. arkaya bakma, nişan): sağ fare / LT.</summary>
+        public static bool SecondaryHeld
+        {
+            get
+            {
+                Mouse mouse = Mouse.current;
+                Gamepad pad = Gamepad.current;
+                return (mouse != null && mouse.rightButton.isPressed)
+                    || (pad != null && pad.leftTrigger.isPressed);
+            }
+        }
+
+        /// <summary>Saldırı basılı tutuluyor mu: sol fare / RT ya da A.</summary>
+        public static bool AttackHeld
+        {
+            get
+            {
+                Mouse mouse = Mouse.current;
+                Gamepad pad = Gamepad.current;
+                return (mouse != null && mouse.leftButton.isPressed)
+                    || (pad != null && (pad.rightTrigger.isPressed || pad.buttonSouth.isPressed));
             }
         }
 

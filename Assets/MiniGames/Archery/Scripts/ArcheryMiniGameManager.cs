@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -68,13 +69,36 @@ namespace MiniGames.Archery
         private float _zoomFov = 42f;
         private bool _useMouseAim = true;
 
-        private void Start()
+        // Zorlanan oyuncu için kademeli kolaylaştırma (0 = yok, 3 = en güçlü nişan desteği)
+        private const int MaxAssistLevel = 3;
+        private static readonly float[] AimPullByLevel = { 0f, 0.35f, 0.6f, 0.8f };
+        private int _assistLevel;
+        private bool _gameStarted;
+
+        private IEnumerator Start()
         {
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndBow();
             SetupAudio();
             BuildArcheryHUD();
+            ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
             StartNewRound();
+
+            yield return MissionBriefing.ShowAndWait(
+                "OKÇULUK İDMANI",
+                "Talim alanındasın: yayını ger ve oklarını hedef tahtasına at.",
+                new[]
+                {
+                    "Nişangâhı hedef tahtasının ortasına getir; altın merkez en çok puanı verir.",
+                    "Yayı germek için atış tuşunu basılı tut, alttaki gerilim çubuğu dolunca bırak.",
+                    "Elindeki " + arrowsPerRound + " okun hepsini at; tur bitince toplam puanını görürsün.",
+                    "Zorlanırsan dert etme: her yeni denemede nişan desteği artar."
+                },
+                GameInput.Hint(
+                    "Nişan: Fare / WASD  •  At: Sol tık ya da Space (basılı tut, bırak)  •  Yeniden: R  •  Çıkış: Tab",
+                    "Nişan: Sol / Sağ çubuk  •  At: RT ya da A (basılı tut, bırak)  •  Yeniden: Y  •  Çıkış: View"));
+
+            _gameStarted = true;
         }
 
         /// <summary>
@@ -210,7 +234,7 @@ namespace MiniGames.Archery
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "OKÇULUK İDMANI",
-                "Fare / WASD: Nişan Al  •  Sol Tık veya Space (Basılı Tut & Bırak): Yay Ger & At  •  R: Yeniden  •  Tab: Ana Dünyaya Dön",
+                "Fare / WASD / Çubuk: Nişan Al  •  Sol Tık / Space / RT (Basılı Tut & Bırak): Yay Ger & At  •  R / Y: Yeniden  •  Tab / View: Ana Dünyaya Dön",
                 "Ana Dünyaya Dön [Tab]",
                 StartNewRound,
                 ReturnToMainWorld);
@@ -298,6 +322,12 @@ namespace MiniGames.Archery
 
         public void StartNewRound()
         {
+            // Önceki deneme zayıf geçtiyse bir sonraki tur kolaylaşır.
+            if (LastRoundWasStruggle())
+            {
+                _assistLevel = Mathf.Min(MaxAssistLevel, _assistLevel + 1);
+            }
+
             _roundId++;
             if (_activeFlyingArrow != null)
             {
@@ -335,8 +365,62 @@ namespace MiniGames.Archery
             UpdateScoreUI();
         }
 
+        /// <summary>
+        /// Atılan oklarda, ulaşılabilir puanın %60'ının altında kalındıysa (ya da tur yarıda bırakıldıysa
+        /// ve o ana kadar zayıf gidildiyse) deneme "zorlandı" sayılır.
+        /// </summary>
+        private bool LastRoundWasStruggle()
+        {
+            int shots = _shotScores.Count;
+            if (shots == 0) return false;
+            float perShotGoal = _missEvaluator.AbsoluteScoreCeiling / (float)Mathf.Max(1, arrowsPerRound);
+            return _totalScore < perShotGoal * shots * 0.6f;
+        }
+
+        /// <summary>Kolaylaştırma seviyesine göre okun düştüğü noktayı merkeze çeker.</summary>
+        private Vector2 ApplyAimAssist(Vector2 localHit)
+        {
+            if (_assistLevel <= 0 || target == null) return localHit;
+
+            float pull = AimPullByLevel[Mathf.Clamp(_assistLevel, 0, AimPullByLevel.Length - 1)];
+            Vector2 assisted = localHit * (1f - pull);
+
+            // Seviye 2: tahtanın dışına gidecek ok tahtaya çekilir. Seviye 3: her ok iç halkalara düşer.
+            float maxRadius = float.MaxValue;
+            if (_assistLevel >= 3) maxRadius = target.outerRadius * 0.55f;
+            else if (_assistLevel >= 2) maxRadius = target.outerRadius * 0.9f;
+
+            if (assisted.magnitude > maxRadius)
+            {
+                assisted = assisted.normalized * maxRadius;
+            }
+            return assisted;
+        }
+
+        private void UpdateObjective()
+        {
+            if (_roundFinished) return;
+            string detail = "Kalan ok: " + _arrowsRemaining + " / " + arrowsPerRound + "  •  Puan: " + _totalScore;
+            if (_assistLevel > 0)
+            {
+                detail += "\nNişan desteği " + _assistLevel + ". seviye: oklar merkeze doğru çekilir";
+            }
+            ObjectiveHUD.Set("Oklarını hedef tahtasına at", detail);
+        }
+
         private void Update()
         {
+            // Görev kartı açıkken (ya da kapandığı karede) oyun girdisi işlenmez.
+            if (!_gameStarted || MissionBriefing.BlocksInput)
+            {
+                if (_isDrawing)
+                {
+                    _isDrawing = false;
+                    _drawProgress = 0f;
+                }
+                return;
+            }
+
             HandleGlobalShortcuts();
             UpdateFeedbackFade();
 
@@ -361,14 +445,11 @@ namespace MiniGames.Archery
 
         private void HandleGlobalShortcuts()
         {
-            Keyboard kb = Keyboard.current;
-            if (kb == null) return;
-
-            if (kb.rKey.wasPressedThisFrame)
+            if (GameInput.RetryPressed)
             {
                 StartNewRound();
             }
-            else if (kb.tabKey.wasPressedThisFrame)
+            else if (GameInput.ExitPressed)
             {
                 ReturnToMainWorld();
             }
@@ -377,7 +458,6 @@ namespace MiniGames.Archery
         private void UpdateAimPoint()
         {
             Mouse mouse = Mouse.current;
-            Keyboard kb = Keyboard.current;
 
             if (mouse != null)
             {
@@ -388,19 +468,27 @@ namespace MiniGames.Archery
                 }
             }
 
-            Vector2 kbMove = Vector2.zero;
-            if (kb != null)
+            // Klavye (WASD/yön tuşları) + sol çubuk: GameInput.Move; ayrıca sağ çubuk
+            Vector2 kbMove = GameInput.Move;
+            Gamepad pad = Gamepad.current;
+            if (pad != null)
             {
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) kbMove.x -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) kbMove.x += 1f;
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) kbMove.y += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) kbMove.y -= 1f;
+                Vector2 rightStick = pad.rightStick.ReadValue();
+                if (rightStick.magnitude > GameInput.StickDeadzone)
+                {
+                    kbMove = Vector2.ClampMagnitude(kbMove + rightStick, 1f);
+                }
             }
 
             if (kbMove.sqrMagnitude > 0.01f)
             {
+                if (_useMouseAim && mouse != null)
+                {
+                    // Fareden klavye/çubuğa geçerken nişan zıplamasın: mevcut konumdan devam et
+                    _keyboardAimOffset = _currentAimScreenPos - new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+                }
                 _useMouseAim = false;
-                _keyboardAimOffset += kbMove.normalized * (320f * Time.deltaTime);
+                _keyboardAimOffset += kbMove * (320f * Time.deltaTime);
                 _keyboardAimOffset.x = Mathf.Clamp(_keyboardAimOffset.x, -Screen.width * 0.35f, Screen.width * 0.35f);
                 _keyboardAimOffset.y = Mathf.Clamp(_keyboardAimOffset.y, -Screen.height * 0.35f, Screen.height * 0.35f);
             }
@@ -417,7 +505,7 @@ namespace MiniGames.Archery
             // Tam gerilmede çok hafif doğal nefes salınımı
             if (_isDrawing && _drawProgress > 0.35f)
             {
-                float swayPx = Mathf.Lerp(2f, 9f, _drawProgress);
+                float swayPx = Mathf.Lerp(2f, 9f, _drawProgress) * (1f - 0.25f * _assistLevel);
                 _currentAimScreenPos.x += Mathf.Sin(Time.time * 3.1f) * swayPx * Time.deltaTime * 10f;
                 _currentAimScreenPos.y += Mathf.Cos(Time.time * 2.4f) * swayPx * Time.deltaTime * 10f;
             }
@@ -435,14 +523,19 @@ namespace MiniGames.Archery
 
             bool pointerOverUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
 
+            Gamepad pad = Gamepad.current;
+
             bool startPressed = (!pointerOverUI && mouse != null && mouse.leftButton.wasPressedThisFrame)
-                                || (kb != null && kb.spaceKey.wasPressedThisFrame);
+                                || (kb != null && kb.spaceKey.wasPressedThisFrame)
+                                || GameInput.GamepadAttackPressed;
 
             bool held = (!pointerOverUI && mouse != null && mouse.leftButton.isPressed)
-                        || (kb != null && kb.spaceKey.isPressed);
+                        || (kb != null && kb.spaceKey.isPressed)
+                        || (pad != null && (pad.rightTrigger.isPressed || pad.buttonSouth.isPressed));
 
             bool released = (mouse != null && mouse.leftButton.wasReleasedThisFrame)
-                            || (kb != null && kb.spaceKey.wasReleasedThisFrame);
+                            || (kb != null && kb.spaceKey.wasReleasedThisFrame)
+                            || GameInput.GamepadAttackReleased;
 
             if (!_isDrawing && startPressed)
             {
@@ -472,8 +565,11 @@ namespace MiniGames.Archery
             Vector2 rawLocalHit = target.WorldToTargetFaceLocal(aimedWorldOnTargetPlane);
 
             // Yetersiz gerilme durumunda doğal dikey düşüş
-            float underDrawDrop = (1f - Mathf.Clamp01(power)) * 0.72f;
+            float underDrawDrop = (1f - Mathf.Clamp01(power)) * 0.72f * (1f - 0.3f * _assistLevel);
             rawLocalHit.y -= underDrawDrop;
+
+            // Zorlanan oyuncuya kademeli nişan desteği (kasıtlı ıskalama kararı bundan sonra yine uygulanır)
+            rawLocalHit = ApplyAimAssist(rawLocalHit);
 
             // 2) Ham skor değerlendirmesi
             int rawScore = target.EvaluateLocalHitScore(rawLocalHit);
@@ -633,6 +729,13 @@ namespace MiniGames.Archery
 
             _hud.SummaryDetailsText.text = sb.ToString();
             _hud.SummaryPanel.SetActive(true);
+
+            string retryLine = GameInput.Hint("[R] Tekrar dene  •  [Tab] Ana dünyaya dön", "[Y] Tekrar dene  •  [View] Ana dünyaya dön");
+            if (LastRoundWasStruggle() && _assistLevel < MaxAssistLevel)
+            {
+                retryLine += "\nYeni denemede nişan desteği artacak.";
+            }
+            ObjectiveHUD.Set("İdman bitti: tekrar dene ya da dön", "Toplam puan: " + _totalScore + "\n" + retryLine);
         }
 
         private void UpdateCrosshairAndDrawUI()
@@ -715,6 +818,8 @@ namespace MiniGames.Archery
                 }
                 _hud.HistoryText.text = sb.ToString();
             }
+
+            UpdateObjective();
         }
 
         private void ShowFeedback(string title, string subtitle, Color color)

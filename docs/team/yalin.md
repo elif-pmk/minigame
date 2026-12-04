@@ -10,7 +10,7 @@
 | Saklambaç | `Assets/MiniGames/HideAndSeek/` | `HideAndSeek_Scene` | `MainWorld` | `(-36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Tambur ve Gazel | `Assets/MiniGames/TamburGazel/` | `TamburGazel_Scene` | `MainWorld` | `(36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Kabus — Ahırdaki Karabasan | `Assets/MiniGames/NightmareStable/` | `NightmareStable_Scene` | `DreamWorld` | `(-14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
-| Kabus — Kardeşleri Topla | `Assets/MiniGames/NightmarePalace/` | `NightmarePalace_Scene` | `DreamWorld` | `(14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
+| Kabus — Kardeşleri Topla (sıcak-soğuk çubuklu) | `Assets/MiniGames/NightmarePalace/` | `NightmarePalace_Scene` | `DreamWorld` | `(14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 
 ## Kısa Hatırlatma (Conflict Önleme)
 - Kendi mini-game'lerini mutlaka `Assets/MiniGames/<MiniGameAdi>/` klasörü altında geliştir.
@@ -36,21 +36,32 @@ Her mekân `Assets/Locations/<Mekan>/Resources/Locations/<Mekan>.fbx` olarak dur
 | `NightmarePalace` | Kabus 2 (haremin bozulmuş hali + örümcek) | Kabus — Kardeşleri Topla |
 
 ## Ortak Tuş Düzeni (klavye / oyun kolu)
-Beş oyun da girdiyi `Game.Locations.GameInput` üzerinden okur; yürüyüşlü olanlar `Game.Locations.IndoorFirstPersonController` kullanır
-(Core'daki `FirstPersonController`'ın kol destekli, Q/E dönüşsüz kopyası — Core'a dokunmamak için kendi klasörümde).
+Tüm proje (hub sahneleri ve sekiz mini oyun) girdiyi `Game.Core.GameInput` üzerinden okur (`Assets/Core/Scripts/GameInput.cs`).
+`FirstPersonController` oyun kolu desteği aldı; Q/E ile dönüş kaldırıldı, etkileşim tuşu her yerde `F` oldu.
+**Elif'le koordine edilecek (onun alanlarında değişiklik):** `Assets/Core/Scripts/FirstPersonController.cs`, `MainWorldManager.cs`,
+`DreamWorldManager.cs`, `Assets/MiniGames/Archery`, `SwordTraining`, `BoarChase` (BoarChase'e ayrıca "ağabey domuzu oklar ve kurtarır" bitişi eklendi:
+`BoarChaseBrotherArcher.cs`).
 
 | Eylem | Klavye / Fare | Oyun kolu (Xbox adlarıyla) |
 |---|---|---|
 | Yürü / Bak | WASD / Fare | Sol çubuk / Sağ çubuk |
 | Koş | Shift | L3 ya da B |
 | Etkileşim | F | X |
-| Saldır / Fırlat | Sol tık (Aşık'ta Space de) | RT ya da A |
+| Saldır / Fırlat | Sol tık (Aşık ve Okçuluk'ta Space de) | RT ya da A |
+| İkincil (arkaya bak) | Sağ tık | LT |
 | Ritim şeritleri | D F J K | LT LB RB RT |
 | Kelime seçenekleri 1-4 | 1 2 3 4 / Fare | Yön tuşları: Yukarı, Sağ, Aşağı, Sol |
 | Onayla / Yeniden | Enter / R | A / Y |
 | Çıkış | Tab | View (Back) |
 
+## Ortak Oyun Arayüzü (bütün oyunlar)
+- **Görev paneli (sol üst):** `Game.Core.ObjectiveHUD.Set("görev", "ayrıntı")`. Üstte tam genişlikte bir çubuk varsa `ObjectiveHUD.TopOffset = 100f` (sahne değişince kendiliğinden 0'a döner).
+- **Nasıl oynanır kartı:** `yield return Game.Core.MissionBriefing.ShowAndWait(başlık, giriş, adımlar[], kontroller)`. Oyun kart açıkken durur, "Devam Et" (Enter / A) ile kapanır, oyunda H / Menu ile tekrar açılır. Oyunun kendi girdisi `MissionBriefing.BlocksInput` ile korunur.
+- **Zorluk düşer, kimse takılı kalmaz:** her oyunda başarısız / zayıf denemeden sonra bir sonraki deneme kolaylaşır; birkaç başarısızlıktan sonra oyun ilerlemeyi garanti eder (Aşık Kemiği: 3 kayıpta kardeş pes eder; Tambur: 3. kopuşta Lala devam ettirir; Gazel puansız ve tamamen isteğe bağlı).
+- **Yürüme efekti:** `FirstPersonController` artık adım ritminde yana sallanma + hafif yatma yapıyor (`headSwayAmount`, `headBobAmount`, `headRollDegrees`).
+- **Elif'le koordine edilecek:** Okçuluk, Kılıç ve Domuz Kovalamacası'na da görev paneli, kart ve kolaylaşan zorluk eklendi.
+
 ## Çalışma Günlüğü / Notlar
 - Senaryo metni: `docs/senaryo.md` (yetişkinlik/lordluk kısmı henüz yazılmadı).
-- Elif'e not (Core): `FirstPersonController` duvarlarla çarpışmıyor ve `Q`/`E` tuşlarını dönüş için kullanıyor; bu yüzden kendi oyunlarımda `IndoorFirstPersonController` + oyun içi çarpışma düzeltmesi kullanılıyor. İstersen kol desteği ve çarpışma Core'a taşınabilir.
+- `FirstPersonController` duvarlarla çarpışmıyor; iç mekânlı oyunlarım çarpışmayı kendi manager'larında çözüyor (`ResolvePlayerCollision`). İstenirse Core'a taşınabilir.
 - 

@@ -62,6 +62,8 @@ namespace MiniGames.HideAndSeek
                 TextAlignmentOptions.TopLeft,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(30f, -24f), new Vector2(700f, 100f));
+            // Tur / bulunan bilgisi artık ortak sol üst görev panelinde (Game.Core.ObjectiveHUD) gösteriliyor.
+            _roundText.gameObject.SetActive(false);
 
             // Süre (üst orta)
             _timerText = TrainingHUDBuilder.CreateText(
@@ -83,7 +85,7 @@ namespace MiniGames.HideAndSeek
             // Kontrol ipucu
             TrainingHUDBuilder.CreateText(
                 "ControlsHint", root,
-                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  F / X: Bak, Bul  •  Tab / View: Çıkış",
+                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  F / X: Bak, Bul  •  H / Menu: Kurallar  •  Tab / View: Çıkış",
                 22f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.82f),
                 TextAlignmentOptions.Bottom,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
