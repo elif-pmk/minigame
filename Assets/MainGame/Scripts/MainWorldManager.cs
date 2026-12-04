@@ -154,7 +154,7 @@ namespace Game.MainGame
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "ANA DÜNYA (BOŞ ARAZİ — FPS)",
-                "WASD / Yön Tuşları: Yürü  •  Fare (Ekrana Tıkla) / Q-E: Etrafa Bak  •  Shift: Koş  •  Space: Zıpla  •  E: Mini-Game'e Gir  •  Tab: Rüya Alemi",
+                "WASD / Sol Çubuk: Yürü  •  Fare (Ekrana Tıkla) / Sağ Çubuk: Etrafa Bak  •  Shift / L3: Koş  •  Space / A: Zıpla  •  F / X: Mini-Game'e Gir  •  Tab / View: Rüya Alemi",
                 "Rüya Alemi [Tab]",
                 () => _player.Initialize(mainCamera, Vector3.zero, 0f),
                 () => MiniGameSession.TravelToRealm(MiniGameSession.DreamWorldSceneName));
@@ -171,14 +171,15 @@ namespace Game.MainGame
                 new Color(1f, 1f, 1f, 0.8f));
             dot.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
 
-            // Sol üst keşfedilen lokasyonlar listesi
+            // Sağ üst keşfedilen lokasyonlar listesi (sol üst ortak görev panelinin)
+            ObjectiveHUD.TopOffset = 100f;
             RectTransform listPanel = TrainingHUDBuilder.CreatePanel(
                 "LocationsListPanel",
                 _hud.RootRect,
-                new Vector2(0f, 1f),
-                new Vector2(0f, 1f),
-                new Vector2(0f, 1f),
-                new Vector2(22f, -118f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(-22f, -118f),
                 new Vector2(360f, 220f),
                 new Color(0.06f, 0.08f, 0.11f, 0.72f));
 
@@ -212,7 +213,7 @@ namespace Game.MainGame
             _interactPromptText = TrainingHUDBuilder.CreateText(
                 "InteractTitle",
                 banner,
-                "[E] Mini-Game'e Gir",
+                "[F / X] Mini-Game'e Gir",
                 26f,
                 FontStyles.Bold,
                 new Color(1f, 0.86f, 0.38f, 1f),
@@ -243,7 +244,7 @@ namespace Game.MainGame
             if (_player == null) return;
 
             Keyboard kb = Keyboard.current;
-            if (kb != null && kb.tabKey.wasPressedThisFrame)
+            if (GameInput.ExitPressed)
             {
                 MiniGameSession.TravelToRealm(MiniGameSession.DreamWorldSceneName);
                 return;
@@ -252,7 +253,7 @@ namespace Game.MainGame
             UpdateNearestPortal();
             UpdateHubHUD();
 
-            if (_nearestInteractable != null && kb != null && kb.eKey.wasPressedThisFrame)
+            if (_nearestInteractable != null && GameInput.InteractPressed)
             {
                 ActivatePortal(_nearestInteractable);
             }
@@ -296,6 +297,35 @@ namespace Game.MainGame
             }
         }
 
+        private void UpdateObjective()
+        {
+            if (_nearestInteractable != null)
+            {
+                ObjectiveHUD.Set(GameInput.Hint("[F] ", "[X] ") + _nearestInteractable.DisplayName + " — gir",
+                    _nearestInteractable.Description);
+                return;
+            }
+
+            WorldLocationPortal closest = null;
+            float best = float.MaxValue;
+            Vector3 pPos = _player.WorldPosition;
+            for (int i = 0; i < _portals.Count; i++)
+            {
+                WorldLocationPortal p = _portals[i];
+                if (p.IsRealmTransition) continue;
+                float d = Vector2.Distance(new Vector2(pPos.x, pPos.z), new Vector2(p.transform.position.x, p.transform.position.z));
+                if (d < best)
+                {
+                    best = d;
+                    closest = p;
+                }
+            }
+            ObjectiveHUD.Set("Bir mekâna yürü ve içine gir",
+                closest != null
+                    ? "En yakın: " + closest.DisplayName + " (" + Mathf.RoundToInt(best) + " m)\nParlayan işaretlere yaklaş."
+                    : "Parlayan işaretlere yaklaş.");
+        }
+
         private void UpdateHubHUD()
         {
             if (_hud == null) return;
@@ -320,13 +350,15 @@ namespace Game.MainGame
                 _locationsListText.text = sb.ToString();
             }
 
+            UpdateObjective();
+
             if (_interactBanner != null)
             {
                 bool show = _nearestInteractable != null;
                 _interactBanner.SetActive(show);
                 if (show)
                 {
-                    _interactPromptText.text = "[E] " + _nearestInteractable.DisplayName;
+                    _interactPromptText.text = "[F / X] " + _nearestInteractable.DisplayName;
                     _interactDescText.text = _nearestInteractable.Description + "  (" + _nearestInteractable.OwnerName + ")";
                 }
             }

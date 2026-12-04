@@ -10,24 +10,27 @@ using UnityEngine.UI;
 namespace MiniGames.TamburGazel
 {
     /// <summary>
-    /// PERDE 2 — Gazel kâğıdı. Her beyitteki boşluk için kelime seçtirir (1-4 tuşları veya fare).
-    /// Kafiyeyi bozan seçenekte WrongRhyme olayı tetiklenir ve aynı beyit yeniden seçtirilir.
+    /// PERDE 2 — Gazel kâğıdı (tamamen isteğe bağlı). Her beyitteki boşluk için kelime seçtirir (1-4 tuşları, fare ya da yön tuşları).
+    /// Puan yoktur, yanlış kelime yoktur: seçilen her kelime kâğıda yazılır, yalnızca Lala'nın yorumu değişir.
+    /// Oyuncu istediği an "Gazeli Geç" (G / kolda B) diyerek perdeyi bitirebilir.
     /// </summary>
     public class GazelPanel : MonoBehaviour
     {
         private const float AdvanceDelay = 0.9f;
-        private const float WrongFlashDuration = 1.3f;
 
         private static readonly Color InkColor = new Color(0.13f, 0.09f, 0.07f, 1f);
 
-        public event Action<GazelOption> WrongRhyme;
+        /// <summary>Bir kelime yazıldı (beyit sırası, seçenek).</summary>
         public event Action<int, GazelOption> Chosen;
-        public event Action<List<GazelMood>> Completed;
+
+        /// <summary>Gazel bitti: seçilen ruh halleri + oyuncu geçti mi?</summary>
+        public event Action<List<GazelMood>, bool> Completed;
 
         private RectTransform _root;
-        private Vector2 _rootBasePos;
         private TextMeshProUGUI _poemText;
         private TextMeshProUGUI _promptText;
+        private TextMeshProUGUI _skipLabel;
+        private Button _skipButton;
         private readonly Button[] _buttons = new Button[4];
         private readonly TextMeshProUGUI[] _buttonLabels = new TextMeshProUGUI[4];
 
@@ -37,26 +40,23 @@ namespace MiniGames.TamburGazel
         private bool _active;
         private float _lockTimer;
         private bool _pendingAdvance;
-        private string _wrongWord;
-        private float _wrongTimer;
-        private float _shakeTimer;
+        private bool _lastHintGamepad;
 
         public bool IsActive => _active;
         public IReadOnlyList<GazelOption> ChosenOptions => _chosenOptions;
 
         public void Initialize(RectTransform hudRoot)
         {
-            // Ahşap çerçeve
+            // Ahşap çerçeve (sol üstteki GÖREV paneliyle çakışmasın diye biraz sağa kaydırıldı)
             _root = TrainingHUDBuilder.CreatePanel(
                 "GazelPaperFrame",
                 hudRoot,
                 new Vector2(0.5f, 0.5f),
                 new Vector2(0.5f, 0.5f),
                 new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -14f),
-                new Vector2(1060f, 800f),
+                new Vector2(50f, -14f),
+                new Vector2(1020f, 800f),
                 new Color(0.33f, 0.21f, 0.12f, 0.96f));
-            _rootBasePos = _root.anchoredPosition;
             _root.GetComponent<Image>().raycastTarget = false;
 
             // Kâğıt
@@ -83,7 +83,7 @@ namespace MiniGames.TamburGazel
                 new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f),
                 new Vector2(0f, -22f),
-                new Vector2(600f, 54f));
+                new Vector2(500f, 54f));
 
             _poemText = TrainingHUDBuilder.CreateText(
                 "GazelPoem",
@@ -97,7 +97,7 @@ namespace MiniGames.TamburGazel
                 new Vector2(0.5f, 1f),
                 new Vector2(0.5f, 1f),
                 new Vector2(0f, -88f),
-                new Vector2(960f, 480f));
+                new Vector2(940f, 480f));
 
             _promptText = TrainingHUDBuilder.CreateText(
                 "GazelPrompt",
@@ -111,7 +111,7 @@ namespace MiniGames.TamburGazel
                 new Vector2(0.5f, 0f),
                 new Vector2(0.5f, 0f),
                 new Vector2(0f, 100f),
-                new Vector2(980f, 64f));
+                new Vector2(960f, 64f));
 
             for (int i = 0; i < 4; i++)
             {
@@ -136,6 +136,24 @@ namespace MiniGames.TamburGazel
                 }
             }
 
+            // "Gazeli Geç" — kâğıdın sağ üst köşesinde, her zaman görünür
+            _skipButton = TrainingHUDBuilder.CreateButton(
+                "GazelSkipBtn",
+                paper,
+                "",
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(-16f, -16f),
+                new Vector2(210f, 50f),
+                new Color(0.42f, 0.30f, 0.20f, 1f),
+                Skip);
+            _skipLabel = _skipButton.GetComponentInChildren<TextMeshProUGUI>();
+            if (_skipLabel != null)
+            {
+                _skipLabel.fontSize = 21f;
+            }
+
             SetVisible(false);
         }
 
@@ -154,11 +172,9 @@ namespace MiniGames.TamburGazel
             _current = 0;
             _lockTimer = 0f;
             _pendingAdvance = false;
-            _wrongWord = null;
-            _wrongTimer = 0f;
-            _shakeTimer = 0f;
             _active = true;
             SetVisible(true);
+            if (_skipButton != null) _skipButton.gameObject.SetActive(true);
             RefreshButtons();
             RefreshPoem();
         }
@@ -168,23 +184,26 @@ namespace MiniGames.TamburGazel
             _active = false;
         }
 
+        /// <summary>Gazeli olduğu yerde bitirir (yazılan kelimeler korunur). Hiçbir ceza yoktur.</summary>
+        public void Skip()
+        {
+            if (!_active) return;
+            _pendingAdvance = false;
+            _lockTimer = 0f;
+            Finish(true);
+        }
+
         private void Update()
         {
-            if (_root == null) return;
+            if (_root == null || !_active) return;
 
-            UpdateShake();
-
-            if (_wrongTimer > 0f)
+            // Aygıt değişince (klavye <-> kol) ipuçlarını tazele
+            bool pad = Game.Core.GameInput.UsingGamepad;
+            if (pad != _lastHintGamepad)
             {
-                _wrongTimer -= Time.deltaTime;
-                if (_wrongTimer <= 0f)
-                {
-                    _wrongWord = null;
-                    RefreshPoem();
-                }
+                _lastHintGamepad = pad;
+                RefreshHints();
             }
-
-            if (!_active) return;
 
             if (_lockTimer > 0f)
             {
@@ -197,34 +216,40 @@ namespace MiniGames.TamburGazel
                 return;
             }
 
-            if (Game.Locations.GameInput.OptionPressed(0)) OnOptionPressed(0);
-            else if (Game.Locations.GameInput.OptionPressed(1)) OnOptionPressed(1);
-            else if (Game.Locations.GameInput.OptionPressed(2)) OnOptionPressed(2);
-            else if (Game.Locations.GameInput.OptionPressed(3)) OnOptionPressed(3);
+            if (MissionBriefing.BlocksInput) return;
+
+            if (SkipPressed())
+            {
+                Skip();
+                return;
+            }
+
+            if (Game.Core.GameInput.OptionPressed(0)) OnOptionPressed(0);
+            else if (Game.Core.GameInput.OptionPressed(1)) OnOptionPressed(1);
+            else if (Game.Core.GameInput.OptionPressed(2)) OnOptionPressed(2);
+            else if (Game.Core.GameInput.OptionPressed(3)) OnOptionPressed(3);
+        }
+
+        /// <summary>Gazeli geç: klavyede G, kolda B.</summary>
+        private static bool SkipPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            Gamepad pad = Gamepad.current;
+            return (kb != null && kb.gKey.wasPressedThisFrame)
+                || (pad != null && pad.buttonEast.wasPressedThisFrame);
         }
 
         private void OnOptionPressed(int index)
         {
             if (!_active || _lockTimer > 0f) return;
+            if (MissionBriefing.BlocksInput) return;
             if (_current < 0 || _current >= GazelData.Beyits.Length) return;
 
             GazelOption[] options = GazelData.Beyits[_current].Options;
             if (index < 0 || index >= options.Length) return;
 
+            // Kafiyeye oturmayan kelime de kabul edilir; yalnızca Lala farklı yorum yapar.
             GazelOption option = options[index];
-            if (option.BreaksRhyme)
-            {
-                _wrongWord = option.Word;
-                _wrongTimer = WrongFlashDuration;
-                _shakeTimer = 0.45f;
-                _lockTimer = 0.6f;
-                RefreshPoem();
-                WrongRhyme?.Invoke(option);
-                return;
-            }
-
-            _wrongWord = null;
-            _wrongTimer = 0f;
             _choices.Add(option.Mood);
             _chosenOptions.Add(option);
             RefreshPoem();
@@ -240,16 +265,22 @@ namespace MiniGames.TamburGazel
             _current++;
             if (_current >= GazelData.Beyits.Length)
             {
-                _active = false;
-                _promptText.text = "Mürekkep kuruyor...";
-                SetButtonsVisible(false);
-                RefreshPoem();
-                Completed?.Invoke(new List<GazelMood>(_choices));
+                Finish(false);
                 return;
             }
 
             RefreshButtons();
             RefreshPoem();
+        }
+
+        private void Finish(bool skipped)
+        {
+            _active = false;
+            _promptText.text = skipped && _chosenOptions.Count == 0 ? "Kâğıt boş kaldı... Bazen sükût da bir şiirdir." : "Mürekkep kuruyor...";
+            SetButtonsVisible(false);
+            if (_skipButton != null) _skipButton.gameObject.SetActive(false);
+            RefreshPoem();
+            Completed?.Invoke(new List<GazelMood>(_choices), skipped);
         }
 
         private void RefreshButtons()
@@ -261,16 +292,37 @@ namespace MiniGames.TamburGazel
             {
                 bool has = i < options.Length;
                 _buttons[i].gameObject.SetActive(has);
-                if (has && _buttonLabels[i] != null)
-                {
-                    _buttonLabels[i].text = "<size=72%><color=#E8C98A>" + (i + 1) + "</color></size>   " + options[i].Word;
-                }
             }
             SetButtonsInteractable(true);
+            RefreshHints();
+        }
+
+        /// <summary>Buton etiketleri, alt yönerge ve "Geç" etiketi — aktif aygıta göre.</summary>
+        private void RefreshHints()
+        {
+            _lastHintGamepad = Game.Core.GameInput.UsingGamepad;
+
+            if (_skipLabel != null)
+            {
+                _skipLabel.text = Game.Core.GameInput.Hint("Gazeli Geç  [G]", "Gazeli Geç  [B]");
+            }
+
+            if (!_active || _current >= GazelData.Beyits.Length) return;
+
+            string[] padLabels = { "Yukarı", "Sağ", "Aşağı", "Sol" };
+            GazelOption[] options = GazelData.Beyits[_current].Options;
+            for (int i = 0; i < _buttons.Length && i < options.Length; i++)
+            {
+                if (_buttonLabels[i] == null) continue;
+                string key = _lastHintGamepad ? padLabels[i] : (i + 1).ToString();
+                _buttonLabels[i].text = "<size=72%><color=#E8C98A>" + key + "</color></size>   " + options[i].Word;
+            }
 
             _promptText.text = "Beyit " + (_current + 1) + " / " + GazelData.Beyits.Length
-                             + "  —  Boşluğa hangi kelime düşsün?  [1-4], tıkla ya da kolda yön tuşları (Yukarı, Sağ, Aşağı, Sol)\n"
-                             + "<size=85%>Her kelime gönülden bir hal taşır: hüzün, özlem ya da gizli öfke.</size>";
+                             + "  —  Boşluğa hangi kelime düşsün? "
+                             + Game.Core.GameInput.Hint("[1-4] ya da tıkla", "Yön tuşları (Yukarı, Sağ, Aşağı, Sol)")
+                             + "\n<size=85%>Doğru ya da yanlış yok; gönlüne göre seç. İstemezsen "
+                             + Game.Core.GameInput.Hint("[G]", "[B]") + " ile geçebilirsin.</size>";
         }
 
         private void SetButtonsInteractable(bool interactable)
@@ -302,13 +354,13 @@ namespace MiniGames.TamburGazel
                 if (i < _chosenOptions.Count)
                 {
                     GazelOption chosen = _chosenOptions[i];
-                    blank = "<color=" + GazelData.MoodColorHex(chosen.Mood) + "><b>" + chosen.Word + "</b></color>";
+                    blank = chosen.BreaksRhyme
+                        ? "<color=" + GazelData.MoodColorHex(chosen.Mood) + "><i>" + chosen.Word + "</i></color>"
+                        : "<color=" + GazelData.MoodColorHex(chosen.Mood) + "><b>" + chosen.Word + "</b></color>";
                 }
                 else if (i == _current && _active)
                 {
-                    blank = !string.IsNullOrEmpty(_wrongWord)
-                        ? "<color=#8C7F73><s>" + _wrongWord + "</s></color>"
-                        : "<color=#7A2E1A><b>______</b></color>";
+                    blank = "<color=#7A2E1A><b>______</b></color>";
                 }
                 else
                 {
@@ -324,20 +376,6 @@ namespace MiniGames.TamburGazel
             }
 
             _poemText.text = sb.ToString();
-        }
-
-        private void UpdateShake()
-        {
-            if (_shakeTimer > 0f)
-            {
-                _shakeTimer -= Time.deltaTime;
-                float amp = 9f * Mathf.Clamp01(_shakeTimer / 0.45f);
-                _root.anchoredPosition = _rootBasePos + new Vector2(Mathf.Sin(Time.time * 55f) * amp, 0f);
-                if (_shakeTimer <= 0f)
-                {
-                    _root.anchoredPosition = _rootBasePos;
-                }
-            }
         }
     }
 }

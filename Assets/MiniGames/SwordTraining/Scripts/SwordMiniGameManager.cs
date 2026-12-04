@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -73,13 +74,46 @@ namespace MiniGames.SwordTraining
         private float _cursorSlipFrom;
         private float _cursorSlipTo;
 
-        private void Start()
+        // Zorlanan oyuncu için kademeli kolaylaştırma (0 = yok, 3 = en kolay)
+        private const int MaxAssistLevel = 3;
+        private static readonly float[] CursorSpeedByLevel = { 1f, 0.78f, 0.6f, 0.45f };
+        private int _assistLevel;
+        private bool _gameStarted;
+        private RectTransform _bandGoodRect;
+        private RectTransform _bandWeakRect;
+        private const float TrackWidth = 680f;
+
+        /// <summary>Kolaylaştırma seviyesiyle genişleyen yeşil (İyi) bölge.</summary>
+        private float EffectiveGoodHalfWidth => Mathf.Min(0.62f, goodHalfWidth * (1f + 0.2f * _assistLevel));
+
+        /// <summary>Kolaylaştırma seviyesiyle genişleyen sarı (Sıyırdı) bölge.</summary>
+        private float EffectiveWeakHalfWidth => Mathf.Min(0.86f,
+            Mathf.Max(EffectiveGoodHalfWidth + 0.08f, weakHalfWidth * (1f + 0.17f * _assistLevel)));
+
+        private IEnumerator Start()
         {
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndSword();
             SetupAudio();
             BuildSwordHUD();
+            ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
             StartNewRound();
+
+            yield return MissionBriefing.ShowAndWait(
+                "KILIÇ İDMANI",
+                "Talim avlusunda kuklaya kılıç darbeleri vuruyorsun.",
+                new[]
+                {
+                    "Kuklada parlayan bölgeye bak: SOL, ÜST ya da SAĞ (sol üstteki GÖREV panelinde de yazar).",
+                    "Alttaki çubukta beyaz imleç gidip gelir; yeşil ya da altın bölgeye geldiğinde o yöne vur.",
+                    "Doğru yöne ve doğru anda vurursan daha çok puan alırsın. " + strikesPerRound + " darbeden sonra tur biter.",
+                    "Zorlanırsan dert etme: her yeni denemede imleç yavaşlar, bölgeler genişler."
+                },
+                GameInput.Hint(
+                    "Sol: A  •  Üst: W  •  Sağ: D  (Space / Sol tık: istenen yöne vurur)  •  Yeniden: R  •  Çıkış: Tab",
+                    "Sol: X  •  Üst: Y  •  Sağ: B  (A: istenen yöne vurur)  •  Yeniden (tur bitince): Y  •  Çıkış: View"));
+
+            _gameStarted = true;
         }
 
         /// <summary>
@@ -234,7 +268,7 @@ namespace MiniGames.SwordTraining
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "KILIÇ İDMANI",
-                "A (Sol) / W (Üst) / D (Sağ)  veya  Space / Sol Tık: Zamanlama Çubuğu Altın Bölgedeyken Vur  •  R: Yeniden  •  Tab: Ana Dünyaya Dön",
+                "A (Sol) / W (Üst) / D (Sağ) / Yön Tuşları / X-Y-B  veya  Space / Sol Tık / A: Zamanlama Çubuğu Altın Bölgedeyken Vur  •  R / Y (tur bitince): Yeniden  •  Tab / View: Ana Dünyaya Dön",
                 "Ana Dünyaya Dön [Tab]",
                 StartNewRound,
                 ReturnToMainWorld);
@@ -254,7 +288,7 @@ namespace MiniGames.SwordTraining
             _directionPromptText = TrainingHUDBuilder.CreateText(
                 "DirectionPrompt",
                 container,
-                "HEDEF BÖLGE: ÜST [W]  (veya Space / Sol Tık)",
+                "HEDEF BÖLGE: ÜST [W]  (veya Space / Sol Tık / A)",
                 25f,
                 FontStyles.Bold,
                 new Color(1f, 0.86f, 0.36f, 1f),
@@ -276,10 +310,10 @@ namespace MiniGames.SwordTraining
                 new Vector2(680f, 40f),
                 new Color(0.68f, 0.17f, 0.18f, 0.95f));
 
-            float trackWidth = 680f;
+            float trackWidth = TrackWidth;
 
             // Zayıf Bölge (Sarı - 4 Puan)
-            TrainingHUDBuilder.CreatePanel(
+            _bandWeakRect = TrainingHUDBuilder.CreatePanel(
                 "Band_Weak",
                 _timingTrackRect,
                 new Vector2(0.5f, 0.5f),
@@ -290,7 +324,7 @@ namespace MiniGames.SwordTraining
                 new Color(0.86f, 0.64f, 0.14f, 0.96f));
 
             // İyi Bölge (Yeşil - 7 Puan)
-            TrainingHUDBuilder.CreatePanel(
+            _bandGoodRect = TrainingHUDBuilder.CreatePanel(
                 "Band_Good",
                 _timingTrackRect,
                 new Vector2(0.5f, 0.5f),
@@ -353,6 +387,13 @@ namespace MiniGames.SwordTraining
 
         public void StartNewRound()
         {
+            // Önceki deneme zayıf geçtiyse bir sonraki tur kolaylaşır.
+            if (LastRoundWasStruggle())
+            {
+                _assistLevel = Mathf.Min(MaxAssistLevel, _assistLevel + 1);
+            }
+            ApplyBandWidths();
+
             _roundId++;
             _totalScore = 0;
             _strikesRemaining = Mathf.Max(1, strikesPerRound);
@@ -377,6 +418,57 @@ namespace MiniGames.SwordTraining
             UpdateScoreUI();
         }
 
+        /// <summary>
+        /// Vurulan darbelerde ulaşılabilir puanın %60'ının altında kalındıysa deneme "zorlandı" sayılır
+        /// (tur yarıda yeniden başlatıldıysa o ana kadarki darbelere bakılır).
+        /// </summary>
+        private bool LastRoundWasStruggle()
+        {
+            int strikes = _strikeScores.Count;
+            if (strikes == 0) return false;
+            float perStrikeGoal = _missEvaluator.AbsoluteScoreCeiling / (float)Mathf.Max(1, strikesPerRound);
+            return _totalScore < perStrikeGoal * strikes * 0.6f;
+        }
+
+        private void ApplyBandWidths()
+        {
+            if (_bandGoodRect != null) _bandGoodRect.sizeDelta = new Vector2(TrackWidth * EffectiveGoodHalfWidth, 40f);
+            if (_bandWeakRect != null) _bandWeakRect.sizeDelta = new Vector2(TrackWidth * EffectiveWeakHalfWidth, 40f);
+        }
+
+        private static string GetDirectionWord(SwordStrikeDirection dir)
+        {
+            switch (dir)
+            {
+                case SwordStrikeDirection.Left: return "SOL";
+                case SwordStrikeDirection.Right: return "SAĞ";
+                default: return "ÜST";
+            }
+        }
+
+        private static string GetDirectionKeyHint(SwordStrikeDirection dir)
+        {
+            switch (dir)
+            {
+                case SwordStrikeDirection.Left: return GameInput.Hint("[A] (ya da Space / Sol tık)", "[X] (ya da A)");
+                case SwordStrikeDirection.Right: return GameInput.Hint("[D] (ya da Space / Sol tık)", "[B] (ya da A)");
+                default: return GameInput.Hint("[W] (ya da Space / Sol tık)", "[Y] (ya da A)");
+            }
+        }
+
+        private void UpdateObjective()
+        {
+            if (_roundFinished) return;
+            string detail = "İmleç yeşil ya da altın bölgedeyken bas: " + GetDirectionKeyHint(_targetDirection)
+                + "\nKalan darbe: " + _strikesRemaining + " / " + strikesPerRound + "  •  Puan: " + _totalScore;
+            if (_assistLevel > 0)
+            {
+                detail += "\nKolaylık " + _assistLevel + ". seviye: imleç daha yavaş, bölgeler daha geniş";
+                if (_assistLevel >= 2) detail += ", yanlış yön affedilir";
+            }
+            ObjectiveHUD.Set("Kuklanın " + GetDirectionWord(_targetDirection) + " bölgesine vur", detail);
+        }
+
         private void PrepareNextStrike()
         {
             if (_strikesRemaining <= 0)
@@ -395,7 +487,8 @@ namespace MiniGames.SwordTraining
 
             _cursorPos = Random.value < 0.5f ? -0.92f : 0.92f;
             _cursorDir = _cursorPos < 0f ? 1f : -1f;
-            _cursorSpeed = baseCursorSpeed + _strikeIndex * speedIncreasePerStrike;
+            _cursorSpeed = (baseCursorSpeed + _strikeIndex * speedIncreasePerStrike)
+                * CursorSpeedByLevel[Mathf.Clamp(_assistLevel, 0, CursorSpeedByLevel.Length - 1)];
             _waitingForStrike = true;
             _cursorSlipLerpTimer = 0f;
 
@@ -410,14 +503,18 @@ namespace MiniGames.SwordTraining
             if (_directionPromptText != null)
             {
                 _directionPromptText.text = "HEDEF BÖLGE: " + TrainingDummyVisual.GetDirectionLabel(_targetDirection)
-                    + "   (veya Space / Sol Tık)";
+                    + "   (veya Space / Sol Tık / A)";
             }
 
             UpdateCursorVisual(_cursorPos);
+            UpdateObjective();
         }
 
         private void Update()
         {
+            // Görev kartı açıkken (ya da kapandığı karede) oyun girdisi işlenmez.
+            if (!_gameStarted || MissionBriefing.BlocksInput) return;
+
             HandleGlobalShortcuts();
             UpdateFeedbackFade();
 
@@ -453,14 +550,18 @@ namespace MiniGames.SwordTraining
 
         private void HandleGlobalShortcuts()
         {
+            // Y (buttonNorth) oyun sürerken üst vuruş; yalnızca tur bitince "yeniden".
+            // Oyun sürerken klavye R her zaman yeniden başlatır.
             Keyboard kb = Keyboard.current;
-            if (kb == null) return;
+            bool retry = _roundFinished
+                ? GameInput.RetryPressed
+                : (kb != null && kb.rKey.wasPressedThisFrame);
 
-            if (kb.rKey.wasPressedThisFrame)
+            if (retry)
             {
                 StartNewRound();
             }
-            else if (kb.tabKey.wasPressedThisFrame)
+            else if (GameInput.ExitPressed)
             {
                 ReturnToMainWorld();
             }
@@ -501,6 +602,31 @@ namespace MiniGames.SwordTraining
                 }
             }
 
+            Gamepad pad = Gamepad.current;
+            if (!triggered && pad != null)
+            {
+                if (pad.dpad.left.wasPressedThisFrame || pad.buttonWest.wasPressedThisFrame)
+                {
+                    triggered = true;
+                    chosenDir = SwordStrikeDirection.Left;
+                }
+                else if (pad.dpad.up.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame)
+                {
+                    triggered = true;
+                    chosenDir = SwordStrikeDirection.Overhead;
+                }
+                else if (pad.dpad.right.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame)
+                {
+                    triggered = true;
+                    chosenDir = SwordStrikeDirection.Right;
+                }
+                else if (pad.buttonSouth.wasPressedThisFrame)
+                {
+                    triggered = true;
+                    chosenDir = _targetDirection;
+                }
+            }
+
             if (!triggered && !pointerOverUI && mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 triggered = true;
@@ -519,17 +645,29 @@ namespace MiniGames.SwordTraining
             _strikesRemaining--;
             _strikeIndex++;
 
+            // Kolaylık 2+: yanlış yöne basılsa da istenen yöne vurulur.
+            if (_assistLevel >= 2 && chosenDir != _targetDirection)
+            {
+                chosenDir = _targetDirection;
+            }
+
             bool wrongDirection = chosenDir != _targetDirection;
             float rawPos = _cursorPos;
             float absErr = Mathf.Abs(rawPos);
+            float effGood = EffectiveGoodHalfWidth;
+            float effWeak = EffectiveWeakHalfWidth;
 
             int rawScore = 0;
             if (!wrongDirection)
             {
                 if (absErr <= perfectHalfWidth) rawScore = 10;
-                else if (absErr <= goodHalfWidth) rawScore = 7;
-                else if (absErr <= weakHalfWidth) rawScore = 4;
+                else if (absErr <= effGood) rawScore = 7;
+                else if (absErr <= effWeak) rawScore = 4;
                 else rawScore = 0;
+
+                // Kolaylık 3: zamanlama tamamen kaçsa bile darbe en azından kuklayı sıyırır
+                // (kasıtlı ıskalama kararı bundan sonra yine uygulanır).
+                if (_assistLevel >= MaxAssistLevel && rawScore == 0) rawScore = 4;
             }
 
             // Kasıtlı Iskalama / En Yüksek Puan Engelleme Değerlendirmesi
@@ -546,8 +684,8 @@ namespace MiniGames.SwordTraining
                     rawPos,
                     decision.SabotageType,
                     perfectHalfWidth,
-                    goodHalfWidth,
-                    weakHalfWidth);
+                    effGood,
+                    effWeak);
 
                 if (_ghostPressedMarkerRect != null && _timingTrackRect != null)
                 {
@@ -708,6 +846,13 @@ namespace MiniGames.SwordTraining
 
             _hud.SummaryDetailsText.text = sb.ToString();
             _hud.SummaryPanel.SetActive(true);
+
+            string retryLine = GameInput.Hint("[R] Tekrar dene  •  [Tab] Ana dünyaya dön", "[Y] Tekrar dene  •  [View] Ana dünyaya dön");
+            if (LastRoundWasStruggle() && _assistLevel < MaxAssistLevel)
+            {
+                retryLine += "\nYeni denemede imleç yavaşlayacak, bölgeler genişleyecek.";
+            }
+            ObjectiveHUD.Set("İdman bitti: tekrar dene ya da dön", "Toplam puan: " + _totalScore + "\n" + retryLine);
         }
 
         private void UpdateCursorVisual(float normalizedPos)
@@ -740,6 +885,8 @@ namespace MiniGames.SwordTraining
                 }
                 _hud.HistoryText.text = sb.ToString();
             }
+
+            UpdateObjective();
         }
 
         private void ShowFeedback(string title, string subtitle, Color color)

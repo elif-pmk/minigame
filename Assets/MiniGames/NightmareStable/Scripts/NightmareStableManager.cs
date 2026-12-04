@@ -53,6 +53,7 @@ namespace MiniGames.NightmareStable
             public AudioSource Audio;
             public float BreathTimer;
             public float Seed;
+            public bool Warned;
         }
 
         private class FilthData
@@ -112,7 +113,7 @@ namespace MiniGames.NightmareStable
         private Light _moon;
 
         // Oyuncu
-        private IndoorFirstPersonController _player;
+        private FirstPersonController _player;
         private Vector3 _lastPlayerPos;
         private const float PlayerRadius = 0.3f;
         private const float PlayerProbeHeight = 0.9f;
@@ -173,6 +174,14 @@ namespace MiniGames.NightmareStable
         private bool _horsesSilenced;
         private bool _leaving;
 
+        // Kolaylaşan zorluk: her yığılan at (başarısızlık) sonraki kovmayı kolaylaştırır;
+        // ~3 başarısızlıktan sonra karabasan neredeyse zararsızdır (kalan atlar yığılmaz).
+        private int _failures;
+        private int _missStreak;
+        private float _detailTimer;
+        private string _lastDetail;
+        private const int FailuresForMercy = 3;
+
         // ------------------------------------------------------------------
         // Kurulum
         // ------------------------------------------------------------------
@@ -195,7 +204,8 @@ namespace MiniGames.NightmareStable
             _hud.Build(labels);
             _hud.SetFadeImmediate(1f);
             _hud.SetVignetteTarget(0.4f);
-            UpdateCounters();
+            // Panel statik; önceki sahneden kalan ofseti sıfırla (bu oyunda sol üstte başka öğe yok).
+            ObjectiveHUD.TopOffset = 0f;
             UpdateObjective();
 
             Cursor.lockState = CursorLockMode.Locked;
@@ -313,7 +323,7 @@ namespace MiniGames.NightmareStable
         private void SetupPlayer()
         {
             GameObject playerGo = new GameObject("NS_Player");
-            _player = playerGo.AddComponent<IndoorFirstPersonController>();
+            _player = playerGo.AddComponent<FirstPersonController>();
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
@@ -540,6 +550,26 @@ namespace MiniGames.NightmareStable
         private IEnumerator IntroRoutine()
         {
             _state = GameState.Intro;
+
+            // Nasıl oynanır kartı: kapanana kadar oyun durur (timeScale 0), hiçbir şey ilerlemez.
+            yield return MissionBriefing.ShowAndWait(
+                "KABUS I — AHIRDAKİ KARABASAN",
+                "Gece, kâbus halindeki ahırdasın: ahırı temizle ve atları sırtlarına çöken karabasandan koru.",
+                new[]
+                {
+                    "Girişin yanındaki <b>feneri</b> ve <b>yabayı</b> al (bak ve "
+                        + GameInput.Hint("F", "X") + " tuşuna bas).",
+                    "Yerdeki " + _filth.Count + " pislik öbeğine yaklaş, ona bakıp "
+                        + GameInput.Hint("F", "X") + " tuşunu <b>basılı tut</b>.",
+                    "Karabasan bir atın sırtına çökünce yanına git, ona bak ve yabayla dürt ("
+                        + GameInput.Hint("Sol Tık", "RT") + "). Sağ üstte atların korkusu görünür; dolarsa at yığılır.",
+                    "Tüm pislikleri temizleyip karabasanı " + kicksRequired + " kez kovunca kâbus biter.",
+                    "Zorlanırsan endişelenme: her yığılan atta karabasan zayıflar ve kovması kolaylaşır."
+                },
+                GameInput.Hint(
+                    "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  F: Al / Temizle  •  Sol Tık: Dürt  •  H: Bu kart  •  Tab: Çıkış",
+                    "Sol Çubuk: Yürü  •  Sağ Çubuk: Bak  •  L3 / B: Koş  •  X: Al / Temizle  •  RT: Dürt  •  Menu: Bu kart  •  View: Çıkış"));
+
             _hud.FadeTo(0f, 3f);
             yield return new WaitForSeconds(1.0f);
             _hud.ShowSubtitle(Inner("Ahırı temizlemem lazım. Sabah olmadan."), 4.5f);
@@ -567,10 +597,10 @@ namespace MiniGames.NightmareStable
             _creatureState = CreatureState.Perched;
 
             _hud.SetHorsePanelVisible(true);
-            UpdateCounters();
             UpdateObjective();
             _hud.ShowSubtitle(Inner("Atın sırtında… bir şey oturuyor."), 4f);
-            _hud.ShowBanner("[Sol Tık / RT] Yabayla dürt", new Color(0.8f, 0.72f, 1f, 1f), 3.5f);
+            _hud.ShowBanner(GameInput.Hint("[Sol Tık] Yabayla dürt", "[RT] Yabayla dürt"),
+                new Color(0.8f, 0.72f, 1f, 1f), 3.5f);
 
             bool first = true;
             while (true)
@@ -581,8 +611,12 @@ namespace MiniGames.NightmareStable
                 _creature.SetPerchFollow(hd.T, hd.PerchLocal);
                 _creature.SetMode(NightmareStableCreature.LegMode.Grip);
                 _hitsThisPerch = 0;
+                _missStreak = 0;
                 _hitsNeeded = first ? 2 : Random.Range(2, 4);
+                // Her başarısızlık (yığılan at) bir dürtüş eksiltir; merhamet modunda tek dürtüş yeter.
+                _hitsNeeded = MercyMode ? 1 : Mathf.Max(1, _hitsNeeded - _failures);
                 first = false;
+                UpdateObjective();
 
                 // Dürtülene ya da altındaki at yığılıp başka ayakta at bulunana kadar bekle.
                 float collapsedWait = 0f;
@@ -615,7 +649,6 @@ namespace MiniGames.NightmareStable
                 _creatureState = CreatureState.Moving;
                 _kicks++;
                 _creature.VoiceSource.PlayOneShot(_shriekClip, 1f);
-                UpdateCounters();
                 UpdateObjective();
 
                 if (_kicks >= kicksRequired && _cleaned >= _filth.Count)
@@ -629,7 +662,10 @@ namespace MiniGames.NightmareStable
                 yield return _creature.LeapTo(beamPos, FlatDir(beamPos, PlayerPos()), 0.85f, 0.9f,
                     NightmareStableCreature.LegMode.Rest);
                 _creatureState = CreatureState.OnBeam;
-                yield return new WaitForSeconds(Random.Range(beamWaitMin, beamWaitMax));
+                UpdateObjective();
+                // Başarısızlıklar arttıkça kirişte daha uzun dinlenir (temizlik için daha çok nefes payı).
+                float beamExtra = Mathf.Min(_failures, FailuresForMercy) * 1.5f;
+                yield return new WaitForSeconds(Random.Range(beamWaitMin, beamWaitMax) + beamExtra);
 
                 _creatureState = CreatureState.Moving;
                 horse = PickNextHorse(horse);
@@ -644,7 +680,7 @@ namespace MiniGames.NightmareStable
             _state = GameState.Ending;
             _hud.SetPrompt(null);
             _hud.SetHoldProgress(0f);
-            _hud.SetObjective("");
+            UpdateObjective();
             _cleanTarget = -1;
             _cleanProgress = 0f;
             LockPlayer(true, true);
@@ -686,6 +722,7 @@ namespace MiniGames.NightmareStable
             StartCoroutine(LightsDieRoutine(2.0f));
             yield return new WaitForSeconds(1.8f);
             _hud.FadeTo(1f, 2.0f);
+            ObjectiveHUD.Hide();
             yield return new WaitForSeconds(2.3f);
 
             _horsesSilenced = true;
@@ -797,6 +834,17 @@ namespace MiniGames.NightmareStable
             h.T.position = h.BasePos + Vector3.up * 0.2f;
             h.Collapsing = false;
             h.Collapsed = true;
+
+            // Başarısızlık: sonraki deneme belirgin biçimde kolaylaşır.
+            _failures++;
+            if (_state == GameState.Playing)
+            {
+                string msg = MercyMode
+                    ? "Karabasan iyice zayıfladı: artık tek dürtüşle kaçar, kalan atlar yığılmaz."
+                    : "Karabasan zayıfladı: daha kolay kovulur, atlar daha geç korkar.";
+                _hud.ShowSubtitle(Inner(msg), 4.5f);
+            }
+            UpdateObjective();
         }
 
         private IEnumerator SinkFilthRoutine(Transform t)
@@ -822,16 +870,29 @@ namespace MiniGames.NightmareStable
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
-            if (GameInput.ExitPressed)
+            // "Nasıl oynanır" kartı açıkken (ya da kapandığı karede) oyun girdisi işlenmez.
+            bool inputBlocked = MissionBriefing.BlocksInput;
+
+            if (!inputBlocked && GameInput.ExitPressed)
             {
                 LeaveGame(false);
                 return;
             }
 
-            if (_state == GameState.Playing)
+            if (_state == GameState.Playing && !inputBlocked)
             {
                 UpdateInteraction(kb, mouse, dt);
                 UpdateMotherTrigger();
+            }
+
+            if (_state == GameState.Playing)
+            {
+                _detailTimer -= Time.unscaledDeltaTime;
+                if (_detailTimer <= 0f)
+                {
+                    _detailTimer = 0.25f;
+                    RefreshObjectiveDetail();
+                }
             }
 
             UpdateHorses(dt);
@@ -947,8 +1008,20 @@ namespace MiniGames.NightmareStable
 
                 if (!h.Collapsed && !h.Collapsing)
                 {
-                    if (ridden) h.Fear += dt / Mathf.Max(1f, fearFillSeconds);
+                    if (ridden) h.Fear += dt / EffectiveFearFillSeconds();
                     else h.Fear = Mathf.Max(0f, h.Fear - dt / Mathf.Max(1f, fearRecoverSeconds));
+
+                    // Merhamet: ~3 başarısızlıktan sonra (ya da son ayakta at için) korku dolmaz, at yığılmaz.
+                    if (MercyMode || StandingHorseCount() <= 1) h.Fear = Mathf.Min(h.Fear, 0.9f);
+
+                    // Güçlü ipucu: korku tehlikeli seviyeye gelince bir kez uyar.
+                    if (ridden && !h.Warned && h.Fear >= 0.7f && h.Fear < 0.9f && _state == GameState.Playing && _hud != null)
+                    {
+                        h.Warned = true;
+                        _hud.ShowBanner(h.Label + " korkudan yığılmak üzere! Karabasanı dürt!",
+                            new Color(1f, 0.6f, 0.55f, 1f), 3f);
+                    }
+                    if (h.Fear < 0.4f) h.Warned = false;
 
                     if (ridden)
                     {
@@ -1105,7 +1178,6 @@ namespace MiniGames.NightmareStable
             {
                 _hud.ShowBanner("Ahır temiz.", new Color(0.8f, 0.78f, 0.9f, 1f), 2.5f);
             }
-            UpdateCounters();
             UpdateObjective();
         }
 
@@ -1117,16 +1189,20 @@ namespace MiniGames.NightmareStable
             if (hit)
             {
                 _hitsThisPerch++;
+                _missStreak = 0;
                 _creature.Flinch();
                 PlaySfx("sword_hit", 0.8f, 0.75f);
                 if (_hitsThisPerch < _hitsNeeded)
                 {
                     _creature.VoiceSource.PlayOneShot(_hissClip, 0.9f);
                 }
+                UpdateObjective();
             }
             else
             {
                 PlaySfx("sword_whiff", 0.45f, 0.8f);
+                // Tek deneme içinde yumuşak kolaylaştırma: ıskaladıkça isabet alanı genişler.
+                if (_creatureState == CreatureState.Perched) _missStreak = Mathf.Min(_missStreak + 1, 4);
             }
         }
 
@@ -1139,9 +1215,13 @@ namespace MiniGames.NightmareStable
             Vector3 to = _creature.BodyCenter - camPos;
             float d = to.magnitude;
             if (d < 0.01f) return true;
-            if (d > pokeRange + 0.35f) return false;
+            // Başarısızlık ve ıskalama sayısı arttıkça menzil ve isabet konisi büyür.
+            int ease = Mathf.Min(_failures, FailuresForMercy);
+            float range = pokeRange + 0.35f + 0.3f * ease + 0.15f * _missStreak;
+            if (d > range) return false;
 
-            float halfAngle = Mathf.Clamp(Mathf.Atan2(0.75f, d) * Mathf.Rad2Deg + 6f, 14f, 40f);
+            float halfAngle = Mathf.Clamp(Mathf.Atan2(0.75f, d) * Mathf.Rad2Deg + 6f, 14f, 40f)
+                              + 4f * ease + 4f * _missStreak;
             return Vector3.Dot(mainCamera.transform.forward, to / d) >= Mathf.Cos(halfAngle * Mathf.Deg2Rad);
         }
 
@@ -1239,36 +1319,145 @@ namespace MiniGames.NightmareStable
         // Arayüz yardımcıları
         // ------------------------------------------------------------------
 
-        private void UpdateCounters()
-        {
-            if (_hud == null) return;
-            _hud.SetCounters(_cleaned, _filth.Count, _kicks, kicksRequired, _creatureRevealed);
-        }
-
+        /// <summary>Sol üstteki ortak GÖREV panelini o anki aşamaya göre kurar (aşama değişince panel parlar).</summary>
         private void UpdateObjective()
         {
-            if (_hud == null) return;
             if (_state == GameState.Ending)
             {
-                _hud.SetObjective("");
+                _lastDetail = null;
+                ObjectiveHUD.Set("Karabasan kaçıyor…", "İzle.");
                 return;
             }
 
             string s;
-            if (!_hasLantern && !_hasPitchfork) s = "Feneri ve yabayı al.";
-            else if (!_hasLantern) s = "Feneri al.";
-            else if (!_hasPitchfork) s = "Yabayı al.";
-            else if (!_creatureRevealed) s = "Ahırı temizle.";
+            if (!_hasLantern && !_hasPitchfork) s = "Feneri ve yabayı al";
+            else if (!_hasLantern) s = "Feneri al";
+            else if (!_hasPitchfork) s = "Yabayı al";
+            else if (!_creatureRevealed) s = "Ahırdaki pislik öbeklerini temizle";
             else
             {
                 bool cleanDone = _cleaned >= _filth.Count;
                 bool kickDone = _kicks >= kicksRequired;
-                if (!cleanDone && !kickDone) s = "Ahırı temizle. Karabasanı atlardan kov.";
-                else if (!cleanDone) s = "Temizliği bitir.";
-                else if (!kickDone) s = "Karabasanı atlardan kov.";
-                else s = "Son bir kez kov onu.";
+                if (!cleanDone && !kickDone) s = "Karabasanı atlardan kov, ahırı temizle";
+                else if (!cleanDone) s = "Kalan pislikleri temizle";
+                else if (!kickDone) s = "Karabasanı atlardan kov";
+                else s = "Karabasanı son bir kez kov";
             }
-            _hud.SetObjective(s);
+
+            _lastDetail = BuildObjectiveDetail();
+            ObjectiveHUD.Set(s, _lastDetail);
+        }
+
+        /// <summary>Yalnız alt satırı (ilerleme + yön ipucu) tazeler; değişmediyse dokunmaz.</summary>
+        private void RefreshObjectiveDetail()
+        {
+            string d = BuildObjectiveDetail();
+            if (d == _lastDetail) return;
+            _lastDetail = d;
+            ObjectiveHUD.SetDetail(d);
+        }
+
+        private string BuildObjectiveDetail()
+        {
+            string interact = GameInput.Hint("F", "X");
+            string poke = GameInput.Hint("Sol Tık", "RT");
+
+            if (!_hasLantern || !_hasPitchfork)
+            {
+                return "Girişin hemen yanında — ona bak ve [" + interact + "] tuşuna bas.";
+            }
+
+            bool cleanDone = _cleaned >= _filth.Count;
+            bool kickDone = _kicks >= kicksRequired;
+
+            string line = "Temizlenen: " + _cleaned + "/" + _filth.Count;
+            if (_creatureRevealed) line += "  •  Kovuldu: " + Mathf.Min(_kicks, kicksRequired) + "/" + kicksRequired;
+
+            if (_creatureRevealed && _creatureState != CreatureState.Gone)
+            {
+                bool needKick = !kickDone || cleanDone;
+                if (_creatureState == CreatureState.Perched && _creatureHorse >= 0 && _creatureHorse < _horses.Count)
+                {
+                    if (needKick)
+                    {
+                        line += "\nKarabasan " + _horses[_creatureHorse].Label + " atının sırtında — yanına git, ["
+                                + poke + "] ile dürt (" + _hitsThisPerch + "/" + _hitsNeeded + ")";
+                    }
+                    else
+                    {
+                        line += "\nKarabasan " + _horses[_creatureHorse].Label + " atının sırtında";
+                    }
+                }
+                else if (_creatureState == CreatureState.OnBeam)
+                {
+                    line += "\nKarabasan kirişte dinleniyor — temizliğe devam et";
+                }
+            }
+
+            if (!cleanDone)
+            {
+                string near = NearestFilthHint();
+                if (near != null) line += "\nEn yakın pislik: " + near + "  •  [" + interact + "] basılı tut";
+            }
+            return line;
+        }
+
+        /// <summary>En yakın temizlenmemiş öbeğin mesafesi ve oyuncuya göre yönü ("4 m, sağında").</summary>
+        private string NearestFilthHint()
+        {
+            if (_player == null || mainCamera == null) return null;
+            Vector3 pp = PlayerPos();
+            int best = -1;
+            float bestD = float.MaxValue;
+            for (int i = 0; i < _filth.Count; i++)
+            {
+                if (_filth[i].Cleaned || _filth[i].T == null) continue;
+                float d = FlatDistance(pp, _filth[i].T.position);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = i;
+                }
+            }
+            if (best < 0) return null;
+            if (bestD <= cleanDistance) return "tam önünde";
+
+            Vector3 fwd = mainCamera.transform.forward;
+            fwd.y = 0f;
+            Vector3 to = _filth[best].T.position - pp;
+            to.y = 0f;
+            string dir = "ileride";
+            if (fwd.sqrMagnitude > 0.0001f && to.sqrMagnitude > 0.0001f)
+            {
+                float a = Vector3.SignedAngle(fwd, to, Vector3.up);
+                if (Mathf.Abs(a) <= 35f) dir = "ileride";
+                else if (Mathf.Abs(a) >= 135f) dir = "arkanda";
+                else dir = a > 0f ? "sağında" : "solunda";
+            }
+            return Mathf.Max(1, Mathf.RoundToInt(bestD)) + " m, " + dir;
+        }
+
+        // ------------------------------------------------------------------
+        // Kolaylaşan zorluk
+        // ------------------------------------------------------------------
+
+        /// <summary>~3 başarısızlıktan (yığılan at) sonra: tek dürtüş yeter, kalan atlar yığılmaz.</summary>
+        private bool MercyMode => _failures >= FailuresForMercy;
+
+        /// <summary>Her yığılan at, sonraki atların korkusunun dolma süresini %60 uzatır.</summary>
+        private float EffectiveFearFillSeconds()
+        {
+            return Mathf.Max(1f, fearFillSeconds) * (1f + 0.6f * Mathf.Min(_failures, FailuresForMercy));
+        }
+
+        private int StandingHorseCount()
+        {
+            int n = 0;
+            for (int i = 0; i < _horses.Count; i++)
+            {
+                if (!_horses[i].Collapsed && !_horses[i].Collapsing) n++;
+            }
+            return n;
         }
 
         private static string Inner(string text)

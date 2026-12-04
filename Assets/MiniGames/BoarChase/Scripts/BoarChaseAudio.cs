@@ -59,6 +59,14 @@ namespace MiniGames.BoarChase
                 case "forest_wind":
                     clip = CreateEerieForestDroneClip("AMB_EerieForest", 4.5f);
                     break;
+                case "arrow_thunk":
+                    // Okun toprağa / ağaca saplandığı kısa, tok ses
+                    clip = CreateImpactClip("SFX_ArrowThunk", 0.16f, 210f, 0.75f);
+                    break;
+                case "boar_death":
+                    // Domuzun uzun, alçalan son böğürtüsü
+                    clip = CreateBoarGruntClip("SFX_BoarDeath", 1.35f, 128f, 30f);
+                    break;
             }
 
             if (clip != null)

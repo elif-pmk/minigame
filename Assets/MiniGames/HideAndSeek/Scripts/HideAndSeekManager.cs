@@ -51,7 +51,7 @@ namespace MiniGames.HideAndSeek
         private readonly Vector3[] _roomCenter = new Vector3[3];
 
         // Oyuncu
-        private IndoorFirstPersonController _player;
+        private FirstPersonController _player;
         private Vector3 _lastPlayerPos;
         private const float PlayerRadius = 0.3f;
         private const float PlayerProbeHeight = 0.9f;
@@ -78,6 +78,19 @@ namespace MiniGames.HideAndSeek
         private readonly List<int> _usedGroups = new List<int>();
         private int _lastGroup = -1;
 
+        // Kapalı saklanma yerlerinin kapakları (saklanma noktası indeksi -> kapak)
+        private readonly Dictionary<int, HideAndSeekCover> _covers = new Dictionary<int, HideAndSeekCover>();
+        private bool _checkingSpot;
+
+        // Uyarlanır zorluk: süre dolan her turdan sonra bir sonraki tur kolaylaşır.
+        private int _timeUps;
+        private float _roundDuration;
+        private float _currentFindDistance;
+
+        // HaremCorridor.py HIDE_SPOTS sırasına göre kapalı yerler.
+        private static readonly int[] DoorSpots = { 2, 10 };   // çamaşır dolabı gözü, yüklük gözü
+        private static readonly int[] ClothSpots = { 6, 8 };   // sedir altı, örtülü sofra altı
+
         // 15 saklanma noktasının oda grupları (HaremCorridor.py HIDE_SPOTS sırası).
         private static readonly int[] DefaultGroups = { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 7, 7 };
 
@@ -100,6 +113,8 @@ namespace MiniGames.HideAndSeek
             SetupPlayer();
             BuildLamps();
             BuildFigures();
+            BuildCovers();
+            _currentFindDistance = findDistance;
 
             _hud = new HideAndSeekHud();
             _hud.Build();
@@ -257,7 +272,7 @@ namespace MiniGames.HideAndSeek
         private void SetupPlayer()
         {
             GameObject playerGo = new GameObject("HS_Player");
-            _player = playerGo.AddComponent<IndoorFirstPersonController>();
+            _player = playerGo.AddComponent<FirstPersonController>();
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
@@ -359,14 +374,77 @@ namespace MiniGames.HideAndSeek
             }
         }
 
+        private void BuildCovers()
+        {
+            if (!_hasLocation || _hideSpots.Count != DefaultGroups.Length) return;
+
+            Physics.SyncTransforms();
+            Transform root = new GameObject("HS_Covers").transform;
+            root.SetParent(transform, false);
+            for (int i = 0; i < DoorSpots.Length; i++) AddCover(DoorSpots[i], HideAndSeekCover.Kind.Door, root);
+            for (int i = 0; i < ClothSpots.Length; i++) AddCover(ClothSpots[i], HideAndSeekCover.Kind.Cloth, root);
+        }
+
+        private void AddCover(int spotIndex, HideAndSeekCover.Kind kind, Transform root)
+        {
+            if (spotIndex < 0 || spotIndex >= _hideSpots.Count) return;
+            Vector3 spot = _hideSpots[spotIndex];
+            Vector3 outward = ComputeOpenDirection(spot);
+            _covers[spotIndex] = HideAndSeekCover.Create(spot, outward, kind, root);
+        }
+
+        /// <summary>Saklanma yerinin açık tarafı: alçak yükseklikte en uzun boş doğrultu (koridora doğru hafif tercihli).</summary>
+        private Vector3 ComputeOpenDirection(Vector3 spot)
+        {
+            Vector3 origin = spot + Vector3.up * 0.3f;
+            Vector3 toSpawn = _spawn - spot;
+            toSpawn.y = 0f;
+            toSpawn = toSpawn.sqrMagnitude > 0.01f ? toSpawn.normalized : Vector3.forward;
+
+            Vector3 best = toSpawn;
+            float bestScore = float.MinValue;
+            for (int i = 0; i < 16; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward;
+                float dist = 3f;
+                RaycastHit hit;
+                if (Physics.Raycast(origin, dir, out hit, 3f, ~0, QueryTriggerInteraction.Ignore)) dist = hit.distance;
+                float score = dist + 0.35f * Vector3.Dot(dir, toSpawn);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = dir;
+                }
+            }
+            return best;
+        }
+
         // ------------------------------------------------------------------
         // Oyun akışı
         // ------------------------------------------------------------------
 
         private IEnumerator GameRoutine()
         {
+            ObjectiveHUD.Set("Kuralları oku", "Saklambaç");
+            yield return MissionBriefing.ShowAndWait(
+                "SAKLAMBAÇ",
+                "Harem koridorundasın. Küçük kardeşin saklambaç oynamak istiyor — ebe sensin.",
+                new[]
+                {
+                    "Kardeşin saklanırken gözlerini kapatıp 10'a kadar sayarsın.",
+                    "Sonra koridorda ve odalarda onu ara. Sağ üstteki <color=#FF8A5C>Sıcak</color> / <color=#F5C75C>Ilık</color> / "
+                        + "<color=#79B3FF>Soğuk</color> göstergesi ona ne kadar yakın olduğunu söyler.",
+                    "Kıkırdama sesine kulak ver: ses nereden geliyorsa o tarafa yürü.",
+                    "Bir saklanma yerine yaklaşıp ona bak; ekranda <b>[F] Bak</b> yazınca bas. Dolap kapaklarını ve örtüleri böyle açarsın.",
+                    "3 tur oynanır. Süre dolarsa kardeşin kendisi çıkar — ceza yok, bir sonraki tur daha kolay olur."
+                },
+                GameInput.Hint(
+                    "Yürü: WASD   •   Bak: Fare   •   Koş: Shift   •   Bak / Aç: F   •   Kurallar: H   •   Çıkış: Tab",
+                    "Yürü: Sol çubuk   •   Bak: Sağ çubuk   •   Koş: L3   •   Bak / Aç: X   •   Kurallar: Menu   •   Çıkış: View"));
+
             // Açılış: kardeş çağırır.
             _state = GameState.Intro;
+            ObjectiveHUD.Set("Kardeşini dinle", "");
             _sibling.SetJoy(true);
             _hud.ShowSubtitle(SpeakerSibling + "“Ağabey! Saklambaç oynayalım mı? Sen ebesin!”", 4.2f);
             yield return new WaitForSeconds(4.4f);
@@ -379,10 +457,13 @@ namespace MiniGames.HideAndSeek
 
                 _state = GameState.Searching;
                 _giggleTimer = 3f;
-                _roundTimer = roundSeconds;
+                _roundDuration = roundSeconds + 20f * _timeUps;
+                _roundTimer = _roundDuration;
+                _currentFindDistance = Mathf.Min(2.4f, findDistance + 0.3f * _timeUps);
                 _resolvedFound = false;
                 _hud.SetHeatVisible(true);
                 _hud.ShowBanner("Tur " + (_round + 1) + " — Kardeşini bul!", new Color(1f, 0.93f, 0.7f, 1f), 2.5f);
+                SetSearchObjective(false);
 
                 while (_state == GameState.Searching) yield return null;
 
@@ -408,6 +489,7 @@ namespace MiniGames.HideAndSeek
             _state = GameState.Counting;
             LockPlayer(true);
             _hud.SetPromptVisible(false);
+            ObjectiveHUD.Set("Gözlerini kapat, 10'a kadar say", RoundDetail());
 
             _hud.FadeTo(1f, 0.7f);
             yield return new WaitForSeconds(0.8f);
@@ -423,11 +505,22 @@ namespace MiniGames.HideAndSeek
             yield return new WaitForSeconds(0.6f);
             _hud.SetCountdown("", "");
 
-            // Kardeş karanlıkta saklanır.
+            // Kardeş karanlıkta saklanır; bütün kapaklar kapanır.
+            foreach (HideAndSeekCover c in _covers.Values) c.SetOpen(false, true);
+            _checkingSpot = false;
             _currentSpot = PickSpot();
             Vector3 spot = _hideSpots[_currentSpot];
             _sibling.transform.position = spot;
-            _sibling.FacePoint(_player.transform.position);
+            HideAndSeekCover hidingCover;
+            if (_covers.TryGetValue(_currentSpot, out hidingCover))
+            {
+                // Kapağın arkasında, dışarı (kapağa) dönük bekler.
+                _sibling.FacePoint(spot + hidingCover.Outward);
+            }
+            else
+            {
+                _sibling.FacePoint(_player.transform.position);
+            }
             _sibling.SetJoy(false);
             _sibling.SetCrouch(true, true);
             _lastGroup = _hideGroups[_currentSpot];
@@ -443,9 +536,10 @@ namespace MiniGames.HideAndSeek
             _foundCount++;
             _hud.SetRound(_round + 1, roundCount, _foundCount);
             LockPlayer(true);
+            ObjectiveHUD.Set("Buldun!", RoundDetail());
 
-            _sibling.FacePoint(_player.transform.position);
-            _sibling.SetCrouch(false);
+            yield return RevealSiblingRoutine();
+
             _sibling.SetJoy(true);
             PlayGiggle();
             _hud.ShowBanner("Buldun!", new Color(0.55f, 1f, 0.6f, 1f), 2.5f);
@@ -458,14 +552,98 @@ namespace MiniGames.HideAndSeek
 
         private IEnumerator TimeUpRoutine()
         {
-            // Kardeş kendi çıkar; ceza yok.
-            _sibling.SetCrouch(false);
+            // Kardeş kendi çıkar; ceza yok. Bir sonraki tur daha kolay olur.
+            _timeUps++;
+            ObjectiveHUD.Set("Süre doldu — kardeşin saklandığı yerden çıkıyor",
+                "Sonraki tur: daha uzun süre, daha sık kıkırdama.");
+            _hud.ShowBanner("Süre doldu", new Color(1f, 0.75f, 0.4f, 1f), 2.5f);
+            yield return RevealSiblingRoutine();
             _sibling.SetJoy(true);
             PlayGiggle();
-            _hud.ShowBanner("Süre doldu", new Color(1f, 0.75f, 0.4f, 1f), 2.5f);
             _hud.ShowSubtitle(SpeakerSibling + "“Bulamadın! Ben kazandım!”", 3.2f);
             yield return new WaitForSeconds(3.4f);
             _sibling.SetJoy(false);
+        }
+
+        /// <summary>
+        /// Kardeş saklandığı yerden çıkar. Kapalı bir yerdeyse önce kapak / örtü açılır, sonra çömelmiş hâlde
+        /// sürünerek dışarı çıkar ve doğrulur; açık yerdeyse saklandığı yerin arkasından öne adım atar.
+        /// </summary>
+        private IEnumerator RevealSiblingRoutine()
+        {
+            Vector3 spot = _hideSpots[_currentSpot];
+            HideAndSeekCover cover;
+            bool hasCover = _covers.TryGetValue(_currentSpot, out cover);
+
+            Vector3 outward;
+            if (hasCover)
+            {
+                cover.IsBusy = true;
+                yield return cover.OpenRoutine();
+                outward = cover.Outward;
+                // Kapak açılınca içeride kıkırdayan kardeş bir an görünür.
+                PlayGiggle();
+                yield return new WaitForSeconds(0.45f);
+            }
+            else
+            {
+                outward = _player.transform.position - spot;
+                outward.y = 0f;
+                outward = outward.sqrMagnitude > 0.01f ? outward.normalized : Vector3.forward;
+            }
+
+            _sibling.FacePoint(spot + outward);
+            Vector3 to = spot + outward * (hasCover ? 0.95f : 0.55f);
+            float dur = hasCover ? 0.95f : 0.5f;
+            float t = 0f;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur));
+                // Sürünürken hafif inip kalkma.
+                float wobble = hasCover ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 3f)) * 0.04f : 0f;
+                _sibling.transform.position = Vector3.Lerp(spot, to, k) + Vector3.up * wobble;
+                if (k > (hasCover ? 0.7f : 0.2f) && _sibling.IsCrouched) _sibling.SetCrouch(false);
+                yield return null;
+            }
+            _sibling.transform.position = to;
+            _sibling.SetCrouch(false);
+            _sibling.FacePoint(_player.transform.position);
+
+            if (hasCover) StartCoroutine(CloseCoverLater(cover, 1.4f));
+        }
+
+        private IEnumerator CloseCoverLater(HideAndSeekCover cover, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            yield return cover.CloseRoutine();
+            cover.IsBusy = false;
+        }
+
+        /// <summary>Boş bir kapalı yere bakıldı: kapak açılır, içi boş görünür, kapanır.</summary>
+        private IEnumerator PeekEmptyRoutine(HideAndSeekCover cover)
+        {
+            _checkingSpot = true;
+            cover.IsBusy = true;
+            yield return cover.OpenRoutine();
+            _hud.ShowBanner("Burada kimse yok…", Color.white, 1.2f);
+            yield return new WaitForSeconds(0.8f);
+            yield return cover.CloseRoutine();
+            cover.IsBusy = false;
+            _checkingSpot = false;
+        }
+
+        private string RoundDetail()
+        {
+            return "Tur " + Mathf.Min(_round + 1, roundCount) + "/" + roundCount + "  •  Bulunan: " + _foundCount;
+        }
+
+        private void SetSearchObjective(bool late)
+        {
+            string tip = late
+                ? "İpucu: kıkırdama sıklaşıyor — sesi takip et, <color=#FF8A5C>Sıcak</color> olan yere git."
+                : "İpucu: sağ üstteki Sıcak / Soğuk göstergesini ve kıkırdamayı takip et.";
+            ObjectiveHUD.Set("Kardeşini bul", RoundDetail() + "\n" + tip);
         }
 
         private IEnumerator OutroRoutine()
@@ -473,6 +651,7 @@ namespace MiniGames.HideAndSeek
             _state = GameState.Outro;
             LockPlayer(true);
             _hud.SetPromptVisible(false);
+            ObjectiveHUD.Set("Oyun bitti — kardeşini dinle", "Bulunan: " + _foundCount + "/" + roundCount);
 
             // Kardeşi oyuncunun önüne getir (duvara girmeden).
             Vector3 p = _player.transform.position;
@@ -579,28 +758,40 @@ namespace MiniGames.HideAndSeek
             else if (d < 11f) _hud.SetHeat(heat, "Ilık", WarmColor);
             else _hud.SetHeat(heat, "Soğuk", ColdColor);
 
-            // Kıkırdama ipucu
+            // Kıkırdama ipucu: süre ilerledikçe ve önceki turlarda süre dolduysa daha sık.
+            float elapsed01 = 1f - Mathf.Clamp01(_roundTimer / Mathf.Max(1f, _roundDuration));
+            bool wasLate = elapsed01 - dt / Mathf.Max(1f, _roundDuration) < 0.5f;
+            if (elapsed01 >= 0.5f && wasLate) SetSearchObjective(true);
             _giggleTimer -= dt;
             if (_giggleTimer <= 0f)
             {
-                _giggleTimer = Random.Range(5f, 9f);
+                float scale = Mathf.Lerp(1f, 0.45f, elapsed01) / (1f + 0.35f * _timeUps);
+                _giggleTimer = Mathf.Max(2f, Random.Range(5f, 9f) * scale);
                 PlayGiggle();
             }
 
             // Bakıp bulma
-            int looked = FindLookedSpot();
+            int looked = _checkingSpot ? -1 : FindLookedSpot();
             _hud.SetPromptVisible(looked >= 0);
-            if (looked >= 0 && GameInput.InteractPressed)
+            if (looked >= 0 && GameInput.InteractPressed && !MissionBriefing.BlocksInput)
             {
                 if (looked == _currentSpot)
                 {
                     _resolvedFound = true;
                     _state = GameState.Resolving;
-                    LockPlayer(true); // E tuşu kontrolcüde dönüş yaptığı için, bulunca girdiyi hemen kilitle.
+                    LockPlayer(true); // Bulunca girdiyi hemen kilitle.
                 }
                 else
                 {
-                    _hud.ShowBanner("Burada kimse yok…", new Color(1f, 1f, 1f, 1f), 1.2f);
+                    HideAndSeekCover cover;
+                    if (_covers.TryGetValue(looked, out cover) && !cover.IsBusy)
+                    {
+                        StartCoroutine(PeekEmptyRoutine(cover));
+                    }
+                    else
+                    {
+                        _hud.ShowBanner("Burada kimse yok…", new Color(1f, 1f, 1f, 1f), 1.2f);
+                    }
                 }
             }
         }
@@ -617,7 +808,7 @@ namespace MiniGames.HideAndSeek
             for (int i = 0; i < _hideSpots.Count; i++)
             {
                 Vector3 s = _hideSpots[i];
-                if (FlatDistance(pp, s) > findDistance) continue;
+                if (FlatDistance(pp, s) > _currentFindDistance) continue;
                 Vector3 toSpot = (s + Vector3.up * 0.9f) - camPos;
                 if (toSpot.sqrMagnitude < 0.0001f) continue;
                 float dot = Vector3.Dot(camFwd, toSpot.normalized);

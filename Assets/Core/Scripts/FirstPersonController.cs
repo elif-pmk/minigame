@@ -20,6 +20,7 @@ namespace Game.Core
 
         [Header("Bakış Ayarları")]
         public float mouseSensitivity = 0.16f;
+        [Tooltip("Kullanılmıyor: Q/E ile dönüş kaldırıldı (etkileşim tuşlarıyla çakışıyordu). Eski sahne verisi bozulmasın diye duruyor.")]
         public float keyboardTurnSpeed = 110f;
         public float minPitch = -65f;
         public float maxPitch = 65f;
@@ -27,10 +28,20 @@ namespace Game.Core
         [Header("Kamera")]
         public Camera playerCamera;
 
+        [Header("Yürüme Efekti (kafa sallanması)")]
+        public bool headBobEnabled = true;
+        [Tooltip("Adımlarla yana sallanma genliği (metre).")]
+        public float headSwayAmount = 0.045f;
+        [Tooltip("Her adımdaki aşağı-yukarı iniş genliği (metre).")]
+        public float headBobAmount = 0.05f;
+        [Tooltip("Adımlarla kameranın yana yatma açısı (derece).")]
+        public float headRollDegrees = 1.1f;
+
         private float _yaw;
         private float _pitch;
         private float _verticalVelocity;
         private float _headBobPhase;
+        private float _bobBlend;
         private bool _inputLocked;
 
         public float Yaw => _yaw;
@@ -98,30 +109,24 @@ namespace Game.Core
                 _pitch = Mathf.Clamp(_pitch - delta.y * mouseSensitivity, minPitch, maxPitch);
             }
 
-            // WASD + Yön Tuşları hareket
-            float forwardIn = 0f;
-            float strafeIn = 0f;
-            bool sprintHeld = false;
-            bool jumpPressed = false;
-
-            if (kb != null)
+            // Oyun kolu ile bakış (sağ çubuk; imleç kilidinden bağımsız)
+            Vector2 padLook = GameInput.GamepadLook;
+            if (padLook.sqrMagnitude > 0f)
             {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) forwardIn += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) forwardIn -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) strafeIn += 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) strafeIn -= 1f;
-
-                if (kb.qKey.isPressed) _yaw -= keyboardTurnSpeed * dt;
-                if (kb.eKey.isPressed) _yaw += keyboardTurnSpeed * dt;
-
-                sprintHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                jumpPressed = kb.spaceKey.wasPressedThisFrame;
+                _yaw += padLook.x * dt;
+                _pitch = Mathf.Clamp(_pitch - padLook.y * 0.7f * dt, minPitch, maxPitch);
             }
 
+            // Hareket: WASD / yön tuşları / sol çubuk (ortak GameInput üzerinden)
+            Vector2 moveIn = GameInput.Move;
+            bool sprintHeld = GameInput.SprintHeld;
+            bool jumpPressed = jumpVelocity > 0f && GameInput.JumpPressed;
+
             Quaternion yawRot = Quaternion.Euler(0f, _yaw, 0f);
-            Vector3 moveDir = (yawRot * Vector3.forward) * forwardIn + (yawRot * Vector3.right) * strafeIn;
-            bool isMoving = moveDir.sqrMagnitude > 0.001f;
-            float speed = isMoving ? (sprintHeld ? sprintSpeed : walkSpeed) : 0f;
+            Vector3 moveDir = (yawRot * Vector3.forward) * moveIn.y + (yawRot * Vector3.right) * moveIn.x;
+            float moveAmount = Mathf.Clamp01(moveDir.magnitude);
+            bool isMoving = moveAmount > 0.03f;
+            float speed = isMoving ? (sprintHeld ? sprintSpeed : walkSpeed) * moveAmount : 0f;
 
             Vector3 pos = transform.position;
             if (isMoving)
@@ -163,23 +168,36 @@ namespace Game.Core
 
             transform.position = pos;
 
-            // Hafif doğal yürüme kafa salınımı
-            if (isGrounded && isMoving)
+            // Yürüme efekti: adım ritminde yana sallanma + hafif yatma; durunca yumuşakça söner.
+            bool walking = isGrounded && isMoving;
+            float targetBlend = walking ? (sprintHeld ? 1.45f : 1f) * moveAmount : 0f;
+            _bobBlend = Mathf.MoveTowards(_bobBlend, targetBlend, dt * (walking ? 4f : 3f));
+            if (walking)
             {
-                _headBobPhase += dt * (sprintHeld ? 12.5f : 8.5f);
+                // Bir tam faz (2π) = iki adım (sol + sağ).
+                _headBobPhase += dt * (sprintHeld ? 6.6f : 4.6f) * Mathf.PI * 0.5f * (0.6f + 0.4f * moveAmount);
+            }
+            else if (_bobBlend <= 0.001f)
+            {
+                _headBobPhase = 0f;
             }
 
-            SyncCamera(isMoving, sprintHeld, isGrounded);
+            SyncCamera();
         }
 
-        private void SyncCamera(bool isMoving, bool isSprinting, bool isGrounded)
+        private void SyncCamera()
         {
             if (playerCamera == null) return;
-            float bobAmp = (isGrounded && isMoving) ? (isSprinting ? 0.055f : 0.032f) : 0f;
-            float bobY = Mathf.Sin(_headBobPhase) * bobAmp;
+            float k = headBobEnabled ? _bobBlend : 0f;
+            float sway = Mathf.Sin(_headBobPhase) * headSwayAmount * k;                 // yana
+            float bobY = -Mathf.Abs(Mathf.Cos(_headBobPhase)) * headBobAmount * k       // her adımda aşağı-yukarı
+                         + headBobAmount * 0.5f * k;
+            float roll = -Mathf.Sin(_headBobPhase) * headRollDegrees * k;              // adımla birlikte yatma
 
-            playerCamera.transform.position = transform.position + new Vector3(0f, eyeHeight + bobY, 0f);
-            playerCamera.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+            Quaternion yawRot = Quaternion.Euler(0f, _yaw, 0f);
+            Vector3 offset = yawRot * new Vector3(sway, eyeHeight + bobY, 0f);
+            playerCamera.transform.position = transform.position + offset;
+            playerCamera.transform.rotation = Quaternion.Euler(_pitch, _yaw, roll);
         }
 
         private void SyncCameraImmediate()

@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace MiniGames.NightmareStable
 {
     /// <summary>
-    /// Kabus ahırı arayüzü (minimal): temizlik/kovma sayaçları, görev satırı, at korku çubukları,
+    /// Kabus ahırı arayüzü (minimal; görev/sayaçlar ortak ObjectiveHUD'da): at korku çubukları,
     /// etkileşim ipucu, basılı tutma halkası, altyazı, banner, vinyet ve ekran kararması.
     /// MonoBehaviour değildir; manager oluşturur ve Tick ile günceller.
     /// </summary>
@@ -16,8 +16,6 @@ namespace MiniGames.NightmareStable
 
         private Canvas _canvas;
         private Image _vignetteImage;
-        private TextMeshProUGUI _countersText;
-        private TextMeshProUGUI _objectiveText;
         private GameObject _horsePanel;
         private TextMeshProUGUI[] _horseNames;
         private RectTransform[] _horseFills;
@@ -41,7 +39,6 @@ namespace MiniGames.NightmareStable
         private float _vignetteCurrent;
         private float _vignetteTarget;
 
-        private string _lastCounters = "";
         private string _lastPrompt = "";
 
         public void Build(string[] horseLabels)
@@ -69,17 +66,7 @@ namespace MiniGames.NightmareStable
                 Vector2.zero, new Vector2(5f, 5f), new Color(0.85f, 0.82f, 0.95f, 0.55f));
             dot.GetComponent<Image>().raycastTarget = false;
 
-            // Sayaçlar + görev (sol üst)
-            _countersText = TrainingHUDBuilder.CreateText(
-                "CountersText", root, "", 30f, FontStyles.Bold, new Color(0.86f, 0.82f, 0.92f, 1f),
-                TextAlignmentOptions.TopLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(30f, -24f), new Vector2(700f, 90f));
-            _objectiveText = TrainingHUDBuilder.CreateText(
-                "ObjectiveText", root, "", 24f, FontStyles.Italic, new Color(0.70f, 0.66f, 0.80f, 0.95f),
-                TextAlignmentOptions.TopLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(30f, -110f), new Vector2(800f, 60f));
+            // Görev + sayaçlar sol üstteki ortak Game.Core.ObjectiveHUD panelinde gösterilir.
 
             BuildHorsePanel(root, horseLabels);
 
@@ -283,21 +270,6 @@ namespace MiniGames.NightmareStable
         }
 
         // ---------------- Genel arayüz ----------------
-
-        public void SetCounters(int cleaned, int cleanTotal, int kicks, int kickTotal, bool showKicks)
-        {
-            if (_countersText == null) return;
-            string s = "Temizlenen: " + cleaned + "/" + cleanTotal;
-            if (showKicks) s += "\nKovuldu: " + Mathf.Min(kicks, kickTotal) + "/" + kickTotal;
-            if (s == _lastCounters) return;
-            _lastCounters = s;
-            _countersText.text = s;
-        }
-
-        public void SetObjective(string text)
-        {
-            if (_objectiveText != null && _objectiveText.text != text) _objectiveText.text = text;
-        }
 
         public void SetHorsePanelVisible(bool visible)
         {

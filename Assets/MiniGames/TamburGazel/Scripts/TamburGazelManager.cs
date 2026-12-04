@@ -10,7 +10,8 @@ namespace MiniGames.TamburGazel
 {
     /// <summary>
     /// TAMBUR VE GAZEL — Lala'nın dershanesinde akşam faslı.
-    /// Perde 1: Tambur (ritim oyunu). Perde 2: Gazel (ruh haline göre kelime seçimi).
+    /// Perde 1: Tambur (ritim oyunu; zorlanınca kolaylaşır, gerekirse geçilir).
+    /// Perde 2: Gazel (tamamen isteğe bağlı; puan yok, yalnızca Lala'nın yorumu değişir).
     /// Sonuç: "saray fısıltısı" + itibar; PlayerPrefs'e yazılır, ardından ana dünyaya dönülür.
     /// Sahnede yalnızca kamera ve bu bileşen bulunur; geri kalan her şey çalışma zamanında kurulur.
     /// </summary>
@@ -20,6 +21,12 @@ namespace MiniGames.TamburGazel
         public const string PrefsScoreKey = "tambur_gazel_score";
         public const string PrefsAccuracyKey = "tambur_gazel_accuracy";
         public const string PrefsReputationKey = "tambur_gazel_reputation";
+
+        /// <summary>TrainingHUDBuilder'ın üst çubuğu ekranın üst ~106 pikselini kaplıyor; GÖREV paneli altına iner.</summary>
+        private const float ObjectiveTopOffset = 92f;
+
+        private const string RhythmObjective = "Lala'nın tamburuna eşlik et";
+        private const string GazelObjective = "İstersen gazeli tamamla — ya da geç";
 
         [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
         public Camera mainCamera;
@@ -71,6 +78,8 @@ namespace MiniGames.TamburGazel
         private TamburResult _rhythmResult;
         private bool _hasRhythmResult;
         private float _feedbackTimer;
+
+        private string _rhythmHintKey;
 
         // ------------------------------------------------------------------
         // Kurulum
@@ -163,24 +172,27 @@ namespace MiniGames.TamburGazel
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "TAMBUR VE GAZEL",
-                "Lala'yı dinle...  •  Tab: Ana Dünyaya Dön",
+                GameInput.Hint("Lala'yı dinle...  •  Tab: Ana Dünyaya Dön", "Lala'yı dinle...  •  View: Ana Dünyaya Dön"),
                 "Ana Dünyaya Dön [Tab]",
                 OnRestartPressed,
                 ReturnToMainWorld);
 
             _hud.ScoreText.text = "Akşam Faslı";
             _hud.AttemptsText.text = "Lala'nın Dershanesi";
-            _hud.HistoryText.text = "Perde 1: Tambur  •  Perde 2: Gazel";
+            _hud.HistoryText.text = "Perde 1: Tambur  •  Perde 2: Gazel (isteğe bağlı)";
+
+            // Üstteki tam genişlik çubuğun altına insin
+            ObjectiveHUD.TopOffset = ObjectiveTopOffset;
 
             _rhythm = gameObject.AddComponent<TamburRhythmGame>();
             _rhythm.Initialize(_hud, _sfx);
             _rhythm.NoteHit += OnNoteHit;
             _rhythm.MelodyBroken += OnMelodyBroken;
+            _rhythm.Eased += OnRhythmEased;
             _rhythm.Finished += OnRhythmFinished;
 
             _gazel = gameObject.AddComponent<GazelPanel>();
             _gazel.Initialize(_hud.RootRect);
-            _gazel.WrongRhyme += OnWrongRhyme;
             _gazel.Chosen += OnGazelChosen;
             _gazel.Completed += OnGazelCompleted;
 
@@ -213,7 +225,7 @@ namespace MiniGames.TamburGazel
             TextMeshProUGUI restartLabel = _hud.SummaryRestartButton.GetComponentInChildren<TextMeshProUGUI>();
             if (restartLabel != null)
             {
-                restartLabel.text = "Gazeli Yeniden Yaz [R]";
+                restartLabel.text = GameInput.Hint("Gazeli Yeniden Yaz [R]", "Gazeli Yeniden Yaz [Y]");
                 restartLabel.fontSize = 19f;
             }
         }
@@ -224,13 +236,28 @@ namespace MiniGames.TamburGazel
         private IEnumerator IntroSequence()
         {
             _phase = Phase.Intro;
-            yield return new WaitForSeconds(0.8f);
+            yield return new WaitForSeconds(0.5f);
+
+            yield return MissionBriefing.ShowAndWait(
+                "TAMBUR VE GAZEL",
+                "Akşam faslı: Lala dem tutuyor, sen tamburla ona eşlik edeceksin.",
+                new[]
+                {
+                    "Notalar tellerden aşağı akar; vuruş çizgisine geldiklerinde o telin tuşuna bas.",
+                    "Zorlanırsan dert etme: melodi koparsa parça her seferinde daha yavaş ve kolay başlar, istersen geçebilirsin.",
+                    "Sonra yazı rahlesine geçersin. Gazel tamamen isteğe bağlı: istersen boşluklara kelime seç, istersen geç. Puan yok, yalnızca Lala'nın yorumu değişir."
+                },
+                GameInput.Hint(
+                    "Tellere bas: D F J K  •  Baştan al: R  •  Gazelde kelime: 1-4 / fare, geç: G  •  Çıkış: Tab",
+                    "Tellere bas: LT LB RB RT  •  Baştan al: Y  •  Gazelde kelime: yön tuşları, geç: B  •  Çıkış: View"));
 
             SayLala("Akşam faslı, şehzadem. Hicaz'dan bir taksim geçelim.", 3.4f);
             _lala.Nod();
             yield return new WaitForSeconds(3.0f);
 
-            SayLala("Ben dem tutarım, sen tellere bas. D, F, J, K (kolda LT, LB, RB, RT) — notayı çizgide yakala.", 4.2f);
+            SayLala(GameInput.Hint(
+                "Ben dem tutarım, sen tellere bas. D, F, J, K — notayı çizgide yakala.",
+                "Ben dem tutarım, sen tellere bas. LT, LB, RB, RT — notayı çizgide yakala."), 4.2f);
             _lala.Nod(0.7f);
             yield return new WaitForSeconds(1.4f);
 
@@ -240,8 +267,25 @@ namespace MiniGames.TamburGazel
         private void StartRhythm()
         {
             _phase = Phase.Rhythm;
-            _hud.ControlsHintText.text = "D F J K / LT LB RB RT: Tellere Bas (notayı çizgide yakala)  •  R / Y: Baştan Al  •  Tab / View: Ana Dünyaya Dön";
+            ObjectiveHUD.Set(RhythmObjective, "Doğru vuruş: 0");
+            _rhythmHintKey = null;
+            UpdateRhythmControlsHint();
             _rhythm.StartRun();
+        }
+
+        /// <summary>Ritim perdesinin alt ipucu; geç seçeneği açılınca ve aygıt değişince güncellenir.</summary>
+        private void UpdateRhythmControlsHint()
+        {
+            if (_hud == null) return;
+            bool canSkip = _rhythm != null && _rhythm.CanSkip;
+            bool pad = GameInput.UsingGamepad;
+            string key = (canSkip ? "s" : "-") + (pad ? "p" : "k");
+            if (key == _rhythmHintKey) return;
+            _rhythmHintKey = key;
+
+            _hud.ControlsHintText.text = pad
+                ? "LT LB RB RT: Tellere Bas  •  Y: Baştan Al" + (canSkip ? "  •  A: Geç, Devam Et" : "") + "  •  View: Ana Dünyaya Dön"
+                : "D F J K: Tellere Bas  •  R: Baştan Al" + (canSkip ? "  •  Enter: Geç, Devam Et" : "") + "  •  Tab: Ana Dünyaya Dön";
         }
 
         private void OnNoteHit(int degree)
@@ -254,14 +298,36 @@ namespace MiniGames.TamburGazel
             }
         }
 
-        private void OnMelodyBroken()
+        private void OnMelodyBroken(int breaks, bool continuingAnyway)
         {
-            SayLala("Baştan alalım şehzadem. Acele etme; tel, eli dinler.", 3.0f);
+            if (continuingAnyway)
+            {
+                SayLala("Yeter bu kadar şehzadem, devam edelim. Tel yarın da burada.", 3.2f);
+                ObjectiveHUD.SetDetail("Lala devam etmeye karar verdi");
+            }
+            else if (breaks == 1)
+            {
+                SayLala("Baştan alalım şehzadem. Ben biraz yavaşlıyorum; acele etme, tel eli dinler.", 3.4f);
+                ObjectiveHUD.SetDetail("Baştan, daha yavaş  •  " + GameInput.Hint("Enter: Geç", "A: Geç"));
+            }
+            else
+            {
+                SayLala("Dert etme, bir kez daha — bu sefer daha da ağır çalacağım. İstersen geçebiliriz de.", 3.6f);
+                ObjectiveHUD.SetDetail("Baştan, daha da kolay  •  " + GameInput.Hint("Enter: Geç", "A: Geç"));
+            }
             if (_lala != null) _lala.Nod(1.1f);
+            _rhythmHintKey = null;
+        }
+
+        private void OnRhythmEased()
+        {
+            SayLala("Yavaş al şehzadem, ben de temposunu düşürüyorum.", 2.6f);
+            if (_lala != null) _lala.Nod(0.9f);
         }
 
         private void OnRhythmFinished(TamburResult result)
         {
+            if (_phase != Phase.Rhythm) return;
             _rhythmResult = result;
             _hasRhythmResult = true;
             StartCoroutine(RhythmOutroSequence(result));
@@ -270,14 +336,22 @@ namespace MiniGames.TamburGazel
         private IEnumerator RhythmOutroSequence(TamburResult result)
         {
             _phase = Phase.RhythmOutro;
-            _hud.ControlsHintText.text = "Tab: Ana Dünyaya Dön";
+            _hud.ControlsHintText.text = GameInput.Hint("Tab: Ana Dünyaya Dön", "View: Ana Dünyaya Dön");
             PlaySfx("round_complete", 0.55f);
 
-            _hud.ScoreText.text = "Tambur: " + result.Score + " puan";
-            _hud.AttemptsText.text = "İsabet: %" + Mathf.RoundToInt(result.Accuracy * 100f) + "   •   En İyi Kombo: " + result.MaxCombo;
+            int hits = result.Perfect + result.Good;
+            _hud.ScoreText.text = "Tambur Tamam";
+            _hud.AttemptsText.text = "Doğru vuruş: " + hits + " / " + result.Total + "   •   En İyi Kombo: " + result.MaxCombo;
+            ObjectiveHUD.Set("Tambur faslı bitti", "Doğru vuruş: " + hits + " / " + result.Total);
 
             string line;
-            if (result.Accuracy >= 0.8f)
+            if (result.Skipped)
+            {
+                line = result.Restarts >= TamburRhythmGame.MaxBreaksBeforeContinue
+                    ? "Tamburu bugünlük asalım. Her yiğidin bir yoğurt yiyişi var; seninki kalemde olabilir."
+                    : "Peki şehzadem, tamburu bırakalım. Gönül zorla çalmaz.";
+            }
+            else if (result.Accuracy >= 0.8f)
             {
                 line = "Teller dile geldi şehzadem. Baban da gençliğinde böyle çalardı.";
             }
@@ -296,10 +370,25 @@ namespace MiniGames.TamburGazel
             _rhythm.SetVisible(false);
             yield return new WaitForSeconds(2.4f);
 
-            SayLala("Şimdi kalemi al. Gönlünde ne varsa kağıda dök.", 3.2f);
+            SayLala("Şimdi istersen kalemi al. Gönlünde ne varsa kağıda dök — dökmezsen de olur.", 3.4f);
             yield return new WaitForSeconds(1.0f);
 
+            ObjectiveHUD.Hide();
             yield return MoveToDesk();
+
+            yield return MissionBriefing.ShowAndWait(
+                "GAZEL (İSTEĞE BAĞLI)",
+                "Lala dört beyitlik bir gazel hazırlamış; her beyitte bir boşluk var.",
+                new[]
+                {
+                    "İstersen her boşluk için gönlüne yatan kelimeyi seç. Doğru ya da yanlış yok, puan yok.",
+                    "Seçtiğin kelimelerin havası (hüzün, özlem, gizli öfke) yalnızca Lala'nın yorumunu ve saraydaki fısıltıyı değiştirir.",
+                    "Canın istemezse istediğin an \"Gazeli Geç\" de; oyun aynen devam eder."
+                },
+                GameInput.Hint(
+                    "Kelime seç: 1-4 ya da fareyle tıkla  •  Gazeli geç: G  •  Baştan yaz: R  •  Çıkış: Tab",
+                    "Kelime seç: yön tuşları (Yukarı, Sağ, Aşağı, Sol)  •  Gazeli geç: B  •  Baştan yaz: Y  •  Çıkış: View"));
+
             StartGazel();
         }
 
@@ -307,7 +396,7 @@ namespace MiniGames.TamburGazel
         {
             _phase = Phase.ToDesk;
             _cameraScripted = true;
-            _hud.ControlsHintText.text = "Yazı rahlesine geçiliyor...  •  Tab: Ana Dünyaya Dön";
+            _hud.ControlsHintText.text = "Yazı rahlesine geçiliyor...";
 
             if (_lala != null) _lala.FaceTowards(_writingEye, false);
 
@@ -355,26 +444,32 @@ namespace MiniGames.TamburGazel
         private void StartGazel()
         {
             _phase = Phase.Gazel;
-            _hud.ControlsHintText.text = "1-4, Fare ya da Yön Tuşları: Kelime Seç  •  R / Y: Gazeli Baştan Yaz  •  Tab / View: Ana Dünyaya Dön";
+            _hud.ControlsHintText.text = GameInput.Hint(
+                "1-4 / Fare: Kelime Seç  •  G: Gazeli Geç  •  R: Baştan Yaz  •  Tab: Ana Dünyaya Dön",
+                "Yön Tuşları: Kelime Seç  •  B: Gazeli Geç  •  Y: Baştan Yaz  •  View: Ana Dünyaya Dön");
             _hud.SummaryPanel.SetActive(false);
             _gazel.Begin();
+            ObjectiveHUD.Set(GazelObjective, "Beyit 1 / " + GazelData.Beyits.Length);
             UpdateGazelHud();
 
-            SayLala("Dört beyit. Redif hazır: \"kaldı bana\". Boşlukları gönlüne göre doldur.", 4.2f);
-        }
-
-        private void OnWrongRhyme(GazelOption option)
-        {
-            SayLala("Kafiye aksadı şehzadem. \"" + option.Word + "\" redife oturmuyor; bir daha bak.", 3.2f);
-            PlaySfx("sabotage_slip", 0.45f);
-            if (_lala != null) _lala.Nod(0.8f);
+            SayLala("Dört beyit. Redif hazır: \"kaldı bana\". Boşlukları gönlüne göre doldur — ya da hiç doldurma.", 4.2f);
         }
 
         private void OnGazelChosen(int beyitIndex, GazelOption option)
         {
-            // Kalemle birlikte kısa bir tel sesi: her ruh halinin kendi perdesi
-            int degree = option.Mood == GazelMood.Huzun ? 1 : (option.Mood == GazelMood.Ozlem ? 4 : 6);
+            // Kalemle birlikte kısa bir tel sesi: her ruh halinin kendi perdesi (tuhaf kelimede pes bir perde)
+            int degree;
+            switch (option.Mood)
+            {
+                case GazelMood.Huzun: degree = 1; break;
+                case GazelMood.Ozlem: degree = 4; break;
+                case GazelMood.GizliOfke: degree = 6; break;
+                default: degree = 0; break;
+            }
             if (_sfx != null) _sfx.PlayOneShot(TamburSynth.GetPluck(degree), 0.35f);
+
+            SayLala(GazelData.LalaReaction(option, beyitIndex), 2.8f);
+            if (_lala != null) _lala.Nod(option.BreaksRhyme ? 1.2f : 0.7f);
             UpdateGazelHud();
         }
 
@@ -383,8 +478,11 @@ namespace MiniGames.TamburGazel
             if (_hud == null || _gazel == null) return;
 
             int done = _gazel.ChosenOptions.Count;
-            _hud.ScoreText.text = "Gazel";
-            _hud.AttemptsText.text = "Beyit " + Mathf.Min(done + 1, GazelData.Beyits.Length) + " / " + GazelData.Beyits.Length;
+            int total = GazelData.Beyits.Length;
+            int current = Mathf.Min(done + 1, total);
+            _hud.ScoreText.text = "Perde 2: Gazel";
+            _hud.AttemptsText.text = "İsteğe bağlı  •  Beyit " + current + " / " + total;
+            ObjectiveHUD.SetDetail("Beyit " + current + " / " + total + "  •  " + GameInput.Hint("[G] Geç", "[B] Geç"));
 
             if (done == 0)
             {
@@ -401,21 +499,35 @@ namespace MiniGames.TamburGazel
             _hud.HistoryText.text = sb.ToString();
         }
 
-        private void OnGazelCompleted(List<GazelMood> choices)
+        private void OnGazelCompleted(List<GazelMood> choices, bool skipped)
         {
-            StartCoroutine(OutroSequence(choices));
+            StartCoroutine(OutroSequence(choices, skipped));
         }
 
-        private IEnumerator OutroSequence(List<GazelMood> choices)
+        private IEnumerator OutroSequence(List<GazelMood> choices, bool skipped)
         {
             _phase = Phase.Outro;
-            _hud.ControlsHintText.text = "Tab: Ana Dünyaya Dön";
+            _hud.ControlsHintText.text = GameInput.Hint("Tab: Ana Dünyaya Dön", "View: Ana Dünyaya Dön");
+            ObjectiveHUD.Hide();
 
-            GazelMood mood = GazelData.ResolveMood(choices);
-            GazelMoodResult result = GazelData.GetResult(mood);
+            GazelMoodResult result = GazelData.GetResultFor(choices, skipped);
             SaveResult(result);
 
-            SayLala("Mürekkebi kurusun şehzadem. Bakalım saray ne diyecek...", 3.0f);
+            string line;
+            if (skipped && choices.Count == 0)
+            {
+                line = "Peki şehzadem, kalem bugün sussun. Bazen en güzel beyit söylenmeyendir.";
+            }
+            else if (skipped)
+            {
+                line = "Yarım gazel de gazeldir şehzadem. Mürekkebi kurusun, bakalım saray ne diyecek...";
+            }
+            else
+            {
+                line = "Mürekkebi kurusun şehzadem. Bakalım saray ne diyecek...";
+            }
+
+            SayLala(line, 3.0f);
             if (_lala != null) _lala.Nod();
             yield return new WaitForSeconds(3.2f);
 
@@ -437,33 +549,43 @@ namespace MiniGames.TamburGazel
         private void ShowResult(GazelMoodResult result)
         {
             _phase = Phase.Result;
-            _hud.ControlsHintText.text = "Enter / A: Ana Dünyaya Dön  •  R / Y: Gazeli Yeniden Yaz  •  Tab / View: Çıkış";
+            ObjectiveHUD.Hide();
+            _hud.ControlsHintText.text = GameInput.Hint(
+                "Enter: Ana Dünyaya Dön  •  R: Gazeli Yeniden Yaz  •  Tab: Çıkış",
+                "A: Ana Dünyaya Dön  •  Y: Gazeli Yeniden Yaz  •  View: Çıkış");
             _hud.FeedbackGroup.alpha = 0f;
             _feedbackTimer = 0f;
 
             Color moodTint = Color.Lerp(result.Color, Color.white, 0.5f);
             _hud.SummaryTitleText.text = "SARAY FISILTISI";
-            _hud.SummaryScoreText.text = "Ruh Hali: " + result.MoodName;
+            _hud.SummaryScoreText.text = "Gazelin havası: " + result.MoodName;
             _hud.SummaryScoreText.color = moodTint;
 
             StringBuilder sb = new StringBuilder();
             sb.Append("<i>").Append(result.Whisper).Append("</i>\n\n");
 
-            sb.Append("Kelimeler: ");
             IReadOnlyList<GazelOption> chosen = _gazel.ChosenOptions;
-            for (int i = 0; i < chosen.Count; i++)
+            if (chosen.Count > 0)
             {
-                if (i > 0) sb.Append(", ");
-                sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(Color.Lerp(GazelData.MoodColor(chosen[i].Mood), Color.white, 0.45f)))
-                  .Append('>').Append(chosen[i].Word).Append("</color>");
+                sb.Append("Kelimeler: ");
+                for (int i = 0; i < chosen.Count; i++)
+                {
+                    if (i > 0) sb.Append(", ");
+                    sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(Color.Lerp(GazelData.MoodColor(chosen[i].Mood), Color.white, 0.45f)))
+                      .Append('>').Append(chosen[i].Word).Append("</color>");
+                }
+                sb.Append('\n');
             }
-            sb.Append('\n');
+            else
+            {
+                sb.Append("Kâğıt boş kaldı.\n");
+            }
 
-            sb.Append("İtibar: <b>").Append(result.Reputation).Append("</b>");
+            sb.Append("Saraydaki adın: <b>").Append(result.Reputation).Append("</b>");
             if (_hasRhythmResult)
             {
-                sb.Append("   •   Tambur: ").Append(_rhythmResult.Score).Append(" puan (%")
-                  .Append(Mathf.RoundToInt(_rhythmResult.Accuracy * 100f)).Append(" isabet)");
+                sb.Append("   •   Tambur: ")
+                  .Append(_rhythmResult.Skipped ? "Lala'yla birlikte çalındı" : "fasıl tamamlandı");
             }
             sb.Append("\n\n");
 
@@ -482,6 +604,7 @@ namespace MiniGames.TamburGazel
             HandleGlobalShortcuts();
             UpdateFeedbackFade();
             UpdateTamburWobble();
+            if (_phase == Phase.Rhythm) UpdateRhythmControlsHint();
         }
 
         private void LateUpdate()
@@ -515,21 +638,32 @@ namespace MiniGames.TamburGazel
 
         private void HandleGlobalShortcuts()
         {
-            if (Game.Locations.GameInput.ExitPressed)
+            if (GameInput.ExitPressed)
             {
                 ReturnToMainWorld();
                 return;
             }
 
-            if (Game.Locations.GameInput.RetryPressed)
+            // "Nasıl oynanır?" kartı açıkken / kapandığı karede oyun girdisi işlenmesin
+            if (MissionBriefing.BlocksInput) return;
+
+            if (GameInput.RetryPressed)
             {
                 OnRestartPressed();
                 return;
             }
 
-            if (_phase == Phase.Result && Game.Locations.GameInput.ConfirmPressed)
+            if (GameInput.ConfirmPressed)
             {
-                ReturnToMainWorld();
+                if (_phase == Phase.Rhythm && _rhythm != null && _rhythm.CanSkip)
+                {
+                    SayLala("Peki şehzadem, geçelim.", 2.0f);
+                    _rhythm.SkipToEnd();
+                }
+                else if (_phase == Phase.Result)
+                {
+                    ReturnToMainWorld();
+                }
             }
         }
 
@@ -545,6 +679,7 @@ namespace MiniGames.TamburGazel
 
                 case Phase.Gazel:
                 case Phase.Result:
+                    _gazel.Stop();
                     _hud.SummaryPanel.SetActive(false);
                     StartGazel();
                     break;

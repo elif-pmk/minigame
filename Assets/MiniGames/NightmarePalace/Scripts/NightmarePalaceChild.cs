@@ -150,6 +150,13 @@ namespace MiniGames.NightmarePalace
             if (d.sqrMagnitude > 0.0001f) _targetYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
         }
 
+        /// <summary>Çocuğu anında verilen zemin noktasına taşır (durumunu değiştirmez).</summary>
+        public void WarpTo(Vector3 groundPos)
+        {
+            _groundY = groundPos.y;
+            transform.position = groundPos;
+        }
+
         public void FaceImmediate(Vector3 point)
         {
             Vector3 d = point - transform.position;

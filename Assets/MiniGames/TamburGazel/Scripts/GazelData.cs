@@ -8,7 +8,7 @@ namespace MiniGames.TamburGazel
         Huzun = 0,
         Ozlem = 1,
         GizliOfke = 2,
-        KafiyeBozuk = 3 // "yanlış" seçenek: kafiyeyi bozar, Lala yeniden seçtirir
+        KafiyeBozuk = 3 // "tuhaf" seçenek: kafiyeye oturmaz ama yine de yazılır; sadece Lala'nın yorumu değişir
     }
 
     public class GazelOption
@@ -54,7 +54,9 @@ namespace MiniGames.TamburGazel
 
     /// <summary>
     /// Şehzadenin gazeli. Redif: "kaldı bana". Kafiye: "-an".
-    /// Her boşluk için üç "doğru" seçenek (Hüzün / Özlem / Gizli Öfke) + kafiyeyi bozan bir tuzak.
+    /// Her boşluk için üç kafiyeli seçenek (Hüzün / Özlem / Gizli Öfke) + kafiyeye oturmayan tuhaf bir kelime.
+    /// Puan / doğru-yanlış yoktur: hangi kelime seçilirse seçilsin (ya da gazel geçilse de) oyun devam eder,
+    /// yalnızca Lala'nın yorumu ve saray fısıltısı değişir.
     /// Mahlas: Sükuti ("susan, sükût eden").
     /// </summary>
     public static class GazelData
@@ -162,6 +164,80 @@ namespace MiniGames.TamburGazel
                 if (counts[m] == best) return (GazelMood)m;
             }
             return GazelMood.Huzun;
+        }
+
+        /// <summary>Seçimler arasında en az bir ruh hali (Hüzün / Özlem / Gizli Öfke) taşıyan kelime var mı?</summary>
+        public static bool HasAnyMood(IList<GazelMood> choices)
+        {
+            if (choices == null) return false;
+            for (int i = 0; i < choices.Count; i++)
+            {
+                int m = (int)choices[i];
+                if (m >= 0 && m < 3) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Seçimlere göre sonucu verir; hiç ruh hali yoksa (gazel geçildi ya da hep tuhaf kelimeler) "Sükût" sonucu döner.</summary>
+        public static GazelMoodResult GetResultFor(IList<GazelMood> choices, bool skipped)
+        {
+            if (!HasAnyMood(choices))
+            {
+                return GetSilenceResult(skipped);
+            }
+            return GetResult(ResolveMood(choices));
+        }
+
+        /// <summary>Gazel yazılmadığında (ya da kafiyesiz kaldığında) bile saray bir şey fısıldar — ceza yok.</summary>
+        public static GazelMoodResult GetSilenceResult(bool skipped)
+        {
+            GazelMoodResult r = new GazelMoodResult
+            {
+                Mood = GazelMood.KafiyeBozuk,
+                MoodName = "Sükût",
+                PrefsValue = "sukut",
+                Reputation = "Sır",
+                Color = new Color(0.62f, 0.58f, 0.52f, 1f)
+            };
+            if (skipped)
+            {
+                r.Whisper = "O gece şehzadenin kâğıdı boş kaldı.\n"
+                          + "Saray, susan şehzadenin ne düşündüğünü merak edip durdu.";
+                r.LalaFinalLine = "Mahlasın boşuna Sükuti değil şehzadem. Söylenmeyen söz de bir cevaptır.";
+            }
+            else
+            {
+                r.Whisper = "Gazelin kafiyesi kimseye benzemedi; dilden dile dolaşırken herkes başka türlü okudu.\n"
+                          + "Şehzade tuhaf ama kendine has yazıyormuş derler.";
+                r.LalaFinalLine = "Kafiye aksasa da gönül aksamadı şehzadem. Şairlerin en iyisi kuralı bilip bozanıdır.";
+            }
+            return r;
+        }
+
+        /// <summary>Kelime seçilince Lala'nın tepkisi (puan değil; sadece sohbet). beyitIndex ile çeşitlenir.</summary>
+        public static string LalaReaction(GazelOption option, int beyitIndex)
+        {
+            if (option == null) return string.Empty;
+            int v = Mathf.Abs(beyitIndex) % 2;
+            switch (option.Mood)
+            {
+                case GazelMood.Huzun:
+                    return v == 0
+                        ? "\"" + option.Word + "\"... Ah şehzadem, içim burkuldu. Güzel düştü."
+                        : "Hüzün yakışıyor kalemine. \"" + option.Word + "\" yerine oturdu.";
+                case GazelMood.Ozlem:
+                    return v == 0
+                        ? "\"" + option.Word + "\" — uzaklara bakan bir kelime. Hoş."
+                        : "Özlem kokuyor bu satır şehzadem. Devam et.";
+                case GazelMood.GizliOfke:
+                    return v == 0
+                        ? "\"" + option.Word + "\"! Kalemin keskinmiş şehzadem... Beğendim."
+                        : "Satır arasında bir kıvılcım var. Saray bunu duyar, iyi düşün.";
+                default:
+                    return v == 0
+                        ? "\"" + option.Word + "\" mi? Heh... Kafiye biraz topalladı ama cesaretine hayran kaldım."
+                        : "Bu \"" + option.Word + "\" redife pek oturmadı şehzadem, ama şiir senin. Yazdık gitti!";
+            }
         }
 
         public static GazelMoodResult GetResult(GazelMood mood)

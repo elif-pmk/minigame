@@ -23,6 +23,7 @@ namespace MiniGames.Knucklebones
         private GameObject _subtitlePanel;
         private GameObject _powerRoot;
         private RectTransform _powerFill;
+        private RectTransform _sweetZone;
         private float _bannerTimer;
         private float _bannerDuration;
         private Color _bannerColor = Color.white;
@@ -54,12 +55,12 @@ namespace MiniGames.Knucklebones
                 Vector2.zero, new Vector2(6f, 6f), new Color(1f, 1f, 1f, 0.75f));
             dot.GetComponent<Image>().raycastTarget = false;
 
-            // Skor / tur bilgisi
+            // Skor / tur bilgisi (sağ üst; sol üst ortak görev panelinin)
             _scoreText = TrainingHUDBuilder.CreateText(
                 "ScoreText", root, "", 32f, FontStyles.Bold, new Color(1f, 0.93f, 0.78f, 1f),
-                TextAlignmentOptions.TopLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(30f, -24f), new Vector2(760f, 120f));
+                TextAlignmentOptions.TopRight,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-30f, -24f), new Vector2(620f, 120f));
 
             _turnText = TrainingHUDBuilder.CreateText(
                 "TurnText", root, "", 30f, FontStyles.Bold, new Color(0.98f, 0.78f, 0.35f, 1f),
@@ -70,7 +71,7 @@ namespace MiniGames.Knucklebones
             // Kontrol ipucu
             TrainingHUDBuilder.CreateText(
                 "ControlsHint", root,
-                "Fare / Sağ Çubuk: Nişan Al  •  Sol Tık / RT (basılı tut, bırak): Aşığı Fırlat  •  Tab / View: Çıkış",
+                "Fare / Sağ Çubuk: Nişan Al  •  Sol Tık / RT (basılı tut, bırak): Aşığı Fırlat  •  H / Menu: Kurallar  •  Tab / View: Çıkış",
                 22f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.82f),
                 TextAlignmentOptions.Bottom,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -154,17 +155,17 @@ namespace MiniGames.Knucklebones
             _powerFill.offsetMax = new Vector2(3f, -3f);
             _powerFill.GetComponent<Image>().raycastTarget = false;
 
-            // İyi bölge (0.45 - 0.70)
-            RectTransform zone = TrainingHUDBuilder.CreatePanel(
+            // İyi bölge (uyarlanır zorlukla genişler; SetSweetZone)
+            _sweetZone = TrainingHUDBuilder.CreatePanel(
                 "PowerSweetSpot", bg,
                 new Vector2(0.45f, 0f), new Vector2(0.70f, 1f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, Vector2.zero, new Color(0.35f, 0.9f, 0.45f, 0.38f));
-            zone.offsetMin = Vector2.zero;
-            zone.offsetMax = Vector2.zero;
-            zone.GetComponent<Image>().raycastTarget = false;
+                Vector2.zero, Vector2.zero, new Color(0.35f, 0.9f, 0.45f, 0.45f));
+            _sweetZone.offsetMin = Vector2.zero;
+            _sweetZone.offsetMax = Vector2.zero;
+            _sweetZone.GetComponent<Image>().raycastTarget = false;
 
             TrainingHUDBuilder.CreateText(
-                "PowerLabel", bg, "GÜÇ", 18f, FontStyles.Bold, Color.white,
+                "PowerLabel", bg, "GÜÇ — yeşildeyken bırak", 18f, FontStyles.Bold, Color.white,
                 TextAlignmentOptions.Center,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 2f), new Vector2(0f, 24f));
@@ -188,6 +189,15 @@ namespace MiniGames.Knucklebones
         public void SetPowerVisible(bool visible)
         {
             if (_powerRoot != null) _powerRoot.SetActive(visible);
+        }
+
+        public void SetSweetZone(float min01, float max01)
+        {
+            if (_sweetZone == null) return;
+            _sweetZone.anchorMin = new Vector2(Mathf.Clamp01(min01), 0f);
+            _sweetZone.anchorMax = new Vector2(Mathf.Clamp01(max01), 1f);
+            _sweetZone.offsetMin = Vector2.zero;
+            _sweetZone.offsetMax = Vector2.zero;
         }
 
         public void SetPower(float value01)

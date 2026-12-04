@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace MiniGames.NightmarePalace
 {
     /// <summary>
-    /// Kâbus arayüzü (minimal): kardeş sayacı, taşınan çocuk sayısı, etkileşim ipucu + basılı tutma çubuğu,
+    /// Kâbus arayüzü (minimal): etkileşim ipucu + basılı tutma çubuğu, sıcak-soğuk çubuğu,
     /// altyazı, vinyet, ekran kararması ve karanlıkta orta metin. MonoBehaviour değildir; manager Tick ile günceller.
     /// </summary>
     public class NightmarePalaceHud
@@ -14,8 +14,6 @@ namespace MiniGames.NightmarePalace
         private const float VignetteMaxAlpha = 0.78f;
 
         private Image _vignetteImage;
-        private TextMeshProUGUI _siblingText;
-        private TextMeshProUGUI _carryText;
         private TextMeshProUGUI _promptText;
         private GameObject _holdRoot;
         private RectTransform _holdFill;
@@ -32,6 +30,10 @@ namespace MiniGames.NightmarePalace
         private float _centerTarget;
         private float _centerSpeed = 1f;
         private string _lastPrompt = "";
+        private GameObject _heatRoot;
+        private TextMeshProUGUI _heatLabel;
+        private RectTransform _heatFill;
+        private Image _heatFillImage;
 
         public void Build()
         {
@@ -58,17 +60,7 @@ namespace MiniGames.NightmarePalace
                 Vector2.zero, new Vector2(5f, 5f), new Color(1f, 1f, 1f, 0.45f));
             dot.GetComponent<Image>().raycastTarget = false;
 
-            // Sayaçlar (sol üst)
-            _siblingText = TrainingHUDBuilder.CreateText(
-                "SiblingText", root, "", 32f, FontStyles.Bold, new Color(1f, 0.84f, 0.62f, 0.95f),
-                TextAlignmentOptions.TopLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(30f, -24f), new Vector2(700f, 50f));
-            _carryText = TrainingHUDBuilder.CreateText(
-                "CarryText", root, "", 24f, FontStyles.Normal, new Color(0.86f, 0.80f, 0.90f, 0.85f),
-                TextAlignmentOptions.TopLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(30f, -70f), new Vector2(700f, 40f));
+            // Sayaçlar artık sol üstteki ortak GÖREV panelinde (Game.Core.ObjectiveHUD) gösteriliyor.
 
             // Etkileşim ipucu
             _promptText = TrainingHUDBuilder.CreateText(
@@ -79,6 +71,7 @@ namespace MiniGames.NightmarePalace
             _promptText.gameObject.SetActive(false);
 
             BuildHoldBar(root);
+            BuildHeatMeter(root);
 
             // Kontrol ipucu
             TrainingHUDBuilder.CreateText(
@@ -154,6 +147,59 @@ namespace MiniGames.NightmarePalace
             _vignetteImage.color = new Color(1f, 1f, 1f, 0.25f);
         }
 
+        /// <summary>Saklambaçtaki sıcak-soğuk çubuğunun aynısı (sağ üst).</summary>
+        private void BuildHeatMeter(RectTransform root)
+        {
+            _heatRoot = new GameObject("HeatRoot", typeof(RectTransform));
+            RectTransform heatRt = _heatRoot.GetComponent<RectTransform>();
+            heatRt.SetParent(root, false);
+            heatRt.anchorMin = new Vector2(1f, 1f);
+            heatRt.anchorMax = new Vector2(1f, 1f);
+            heatRt.pivot = new Vector2(1f, 1f);
+            heatRt.anchoredPosition = new Vector2(-30f, -24f);
+            heatRt.sizeDelta = new Vector2(340f, 90f);
+
+            _heatLabel = TrainingHUDBuilder.CreateText(
+                "HeatLabel", heatRt, "", 34f, FontStyles.Bold, Color.white,
+                TextAlignmentOptions.TopRight,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                Vector2.zero, new Vector2(0f, 46f));
+
+            RectTransform bg = TrainingHUDBuilder.CreatePanel(
+                "HeatBarBg", heatRt,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 6f), new Vector2(0f, 22f), new Color(0.06f, 0.07f, 0.10f, 0.85f));
+            bg.GetComponent<Image>().raycastTarget = false;
+
+            _heatFill = TrainingHUDBuilder.CreatePanel(
+                "HeatFill", bg,
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0.35f, 0.6f, 0.95f, 0.9f));
+            _heatFill.offsetMin = new Vector2(3f, 3f);
+            _heatFill.offsetMax = new Vector2(3f, -3f);
+            _heatFillImage = _heatFill.GetComponent<Image>();
+            _heatFillImage.raycastTarget = false;
+
+            _heatRoot.SetActive(false);
+        }
+
+        public void SetHeatVisible(bool visible)
+        {
+            if (_heatRoot != null && _heatRoot.activeSelf != visible) _heatRoot.SetActive(visible);
+        }
+
+        public void SetHeat(float heat01, string label, Color color)
+        {
+            if (_heatFill == null) return;
+            float v = Mathf.Clamp01(heat01);
+            _heatFill.anchorMax = new Vector2(v, 1f);
+            _heatFill.offsetMin = new Vector2(3f, 3f);
+            _heatFill.offsetMax = new Vector2(-3f, -3f);
+            _heatFillImage.color = color;
+            if (_heatLabel.text != label) _heatLabel.text = label;
+            _heatLabel.color = color;
+        }
+
         private void BuildHoldBar(RectTransform root)
         {
             RectTransform bg = TrainingHUDBuilder.CreatePanel(
@@ -174,21 +220,6 @@ namespace MiniGames.NightmarePalace
         }
 
         // ---------------- Genel arayüz ----------------
-
-        public void SetCounters(int rescued, int total, int carried, int maxCarried)
-        {
-            if (_siblingText != null) _siblingText.text = "Kardeşler: " + rescued + "/" + total;
-            if (_carryText != null)
-            {
-                _carryText.text = carried > 0 ? "Elinden tuttuğun: " + carried + "/" + maxCarried : "";
-            }
-        }
-
-        public void SetCountersVisible(bool visible)
-        {
-            if (_siblingText != null) _siblingText.gameObject.SetActive(visible);
-            if (_carryText != null) _carryText.gameObject.SetActive(visible);
-        }
 
         /// <summary>Boş ya da null metin ipucunu gizler.</summary>
         public void SetPrompt(string text)

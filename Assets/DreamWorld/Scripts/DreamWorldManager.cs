@@ -173,7 +173,7 @@ namespace Game.DreamWorld
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "RÜYA ALEMİ (FPS)",
-                "WASD / Yön Tuşları: Yürü  •  Fare (Ekrana Tıkla) / Q-E: Bak  •  Space: Hafif Zıpla  •  E: Rüya Mini-Game'ine Gir  •  Tab: Uyan (Ana Dünya)",
+                "WASD / Sol Çubuk: Yürü  •  Fare (Ekrana Tıkla) / Sağ Çubuk: Bak  •  Space / A: Hafif Zıpla  •  F / X: Rüya Mini-Game'ine Gir  •  Tab / View: Uyan (Ana Dünya)",
                 "Uyan — Ana Dünya [Tab]",
                 () => _player.Initialize(mainCamera, Vector3.zero, 0f),
                 () => MiniGameSession.TravelToRealm(MiniGameSession.MainWorldSceneName));
@@ -189,13 +189,15 @@ namespace Game.DreamWorld
                 new Color(0.88f, 0.80f, 1f, 0.85f));
             dot.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
 
+            // Sağ üst rüya geçitleri listesi (sol üst ortak görev panelinin)
+            ObjectiveHUD.TopOffset = 100f;
             RectTransform listPanel = TrainingHUDBuilder.CreatePanel(
                 "DreamLocationsPanel",
                 _hud.RootRect,
-                new Vector2(0f, 1f),
-                new Vector2(0f, 1f),
-                new Vector2(0f, 1f),
-                new Vector2(22f, -118f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(-22f, -118f),
                 new Vector2(380f, 220f),
                 new Color(0.10f, 0.08f, 0.18f, 0.78f));
 
@@ -228,7 +230,7 @@ namespace Game.DreamWorld
             _interactPromptText = TrainingHUDBuilder.CreateText(
                 "InteractTitle",
                 banner,
-                "[E] Rüya Sahnesine Gir",
+                "[F / X] Rüya Sahnesine Gir",
                 26f,
                 FontStyles.Bold,
                 new Color(0.88f, 0.72f, 1f, 1f),
@@ -268,7 +270,7 @@ namespace Game.DreamWorld
             if (_player == null) return;
 
             Keyboard kb = Keyboard.current;
-            if (kb != null && kb.tabKey.wasPressedThisFrame)
+            if (GameInput.ExitPressed)
             {
                 MiniGameSession.TravelToRealm(MiniGameSession.MainWorldSceneName);
                 return;
@@ -277,7 +279,7 @@ namespace Game.DreamWorld
             UpdateNearestPortal();
             UpdateDreamHUD();
 
-            if (_nearestInteractable != null && kb != null && kb.eKey.wasPressedThisFrame)
+            if (_nearestInteractable != null && GameInput.InteractPressed)
             {
                 if (_nearestInteractable.IsRealmTransition)
                 {
@@ -315,6 +317,41 @@ namespace Game.DreamWorld
             }
         }
 
+        private void UpdateObjective(int dreamMiniGameCount)
+        {
+            if (_nearestInteractable != null)
+            {
+                ObjectiveHUD.Set(GameInput.Hint("[F] ", "[X] ") + _nearestInteractable.DisplayName
+                                 + (_nearestInteractable.IsRealmTransition ? "" : " — gir"),
+                    _nearestInteractable.Description);
+                return;
+            }
+
+            WorldLocationPortal closest = null;
+            float best = float.MaxValue;
+            Vector3 pPos = _player.WorldPosition;
+            for (int i = 0; i < _portals.Count; i++)
+            {
+                WorldLocationPortal p = _portals[i];
+                if (p.IsRealmTransition) continue;
+                float d = Vector2.Distance(new Vector2(pPos.x, pPos.z), new Vector2(p.transform.position.x, p.transform.position.z));
+                if (d < best)
+                {
+                    best = d;
+                    closest = p;
+                }
+            }
+            if (dreamMiniGameCount == 0 || closest == null)
+            {
+                ObjectiveHUD.Set("Uyanmak için geçide git", "Geçide yaklaşıp " + GameInput.Hint("F", "X") + " tuşuna bas.");
+            }
+            else
+            {
+                ObjectiveHUD.Set("Bir kâbusa gir",
+                    "En yakın: " + closest.DisplayName + " (" + Mathf.RoundToInt(best) + " m)\nUyanmak için geçide git.");
+            }
+        }
+
         private void UpdateDreamHUD()
         {
             if (_hud == null) return;
@@ -344,13 +381,15 @@ namespace Game.DreamWorld
                 _locationsListText.text = sb.ToString();
             }
 
+            UpdateObjective(dreamMiniGameCount);
+
             if (_interactBanner != null)
             {
                 bool show = _nearestInteractable != null;
                 _interactBanner.SetActive(show);
                 if (show)
                 {
-                    _interactPromptText.text = "[E] " + _nearestInteractable.DisplayName;
+                    _interactPromptText.text = "[F / X] " + _nearestInteractable.DisplayName;
                     _interactDescText.text = _nearestInteractable.Description + "  (" + _nearestInteractable.OwnerName + ")";
                 }
             }
