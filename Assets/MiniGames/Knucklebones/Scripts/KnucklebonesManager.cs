@@ -1,0 +1,904 @@
+using System.Collections;
+using System.Collections.Generic;
+using Game.Core;
+using Game.Locations;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace MiniGames.Knucklebones
+{
+    /// <summary>
+    /// Aşık Kemiği (Çocukluk Rutini): saray bahçesinde kardeşle aşık vurma oyunu.
+    /// Kazanınca Lala'nın "Aferin şehzadem" sözüyle ekranın kenarları kararır (anlatı vuruşu).
+    /// Her şey çalışma zamanında kurulur; sahne neredeyse boştur.
+    /// </summary>
+    public class KnucklebonesManager : MonoBehaviour
+    {
+        public const string LocationName = "PalaceGarden";
+
+        [Header("Oyun Ayarları")]
+        public int bonesPerTur = 7;
+        public int turCount = 3;
+        public int throwsPerTur = 3;
+        public float boneScale = 1.6f;
+        public float circleOuterRadius = 1.05f;
+        public float eyeHeight = 1.25f;
+        [Range(0f, 1f)] public float siblingHitChance = 0.38f;
+
+        [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
+        public Camera mainCamera;
+
+        // Dünya
+        private LoadedLocation _loc;
+        private bool _hasLocation;
+        private Vector3 _center;
+        private Vector3 _throwPoint;
+        private float _groundY;
+        private Vector3 _siblingPos;
+        private Vector3[] _childPos = new Vector3[3];
+        private Vector3 _lalaPos;
+        private Vector3 _elderPos;
+
+        private KnucklebonesBoneFactory _boneFactory;
+        private KnucklebonesHud _hud;
+        private KnucklebonesNpcFigure _sibling;
+        private KnucklebonesNpcFigure _lala;
+        private KnucklebonesNpcFigure _elder;
+        private readonly List<KnucklebonesNpcFigure> _children = new List<KnucklebonesNpcFigure>();
+        private readonly List<Rigidbody> _targets = new List<Rigidbody>();
+
+        // Ses
+        private AudioSource _sfx;
+        private AudioSource _joyAudio;
+        private bool _joyActive;
+
+        // Kamera / bakış
+        private float _baseYaw;
+        private float _yaw;
+        private float _pitch;
+        private float _baseFov = 60f;
+        private float _fovKick;
+        private GameObject _heldBone;
+        private GameObject _aimMarker;
+
+        // Oyuncu girdisi
+        private bool _awaitingPlayerThrow;
+        private bool _charging;
+        private bool _playerReleased;
+        private float _chargeTime;
+        private float _power;
+        private Vector3 _releaseLand;
+
+        // Oyun durumu
+        private int _playerScore;
+        private int _siblingScore;
+        private int _tur;
+        private int _throwIndex;
+        private bool _leaving;
+
+        private const float SweetMin = 0.45f;
+        private const float SweetMax = 0.70f;
+
+        private void Start()
+        {
+            LoadWorld();
+            SetupCamera();
+            SetupAudio();
+            SetupBonesAndAim();
+            BuildNpcs();
+
+            _hud = new KnucklebonesHud();
+            _hud.Build();
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            StartCoroutine(MatchRoutine());
+        }
+
+        private void OnDisable()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        // ------------------------------------------------------------------
+        // Kurulum
+        // ------------------------------------------------------------------
+
+        private void LoadWorld()
+        {
+            _loc = LocationLoader.Load(LocationName);
+            _hasLocation = _loc != null && _loc.Marker("ThrowPoint") != null && _loc.Marker("CircleCenter") != null;
+
+            Vector3 fbCenter = Vector3.zero;
+            _center = _loc != null ? _loc.MarkerPosition("CircleCenter", fbCenter) : fbCenter;
+            _groundY = _center.y;
+            _throwPoint = _loc != null
+                ? _loc.MarkerPosition("ThrowPoint", _center + new Vector3(0f, 0f, -3.6f))
+                : _center + new Vector3(0f, 0f, -3.6f);
+            _throwPoint.y = _groundY;
+
+            _siblingPos = FlatAtGround(_loc != null
+                ? _loc.MarkerPosition("NPC_Sibling", _center + new Vector3(1.8f, 0f, -0.8f))
+                : _center + new Vector3(1.8f, 0f, -0.8f));
+            Vector3[] fbChildren =
+            {
+                _center + new Vector3(-1.9f, 0f, 0.2f),
+                _center + new Vector3(0.6f, 0f, 1.7f),
+                _center + new Vector3(-1.7f, 0f, -1.6f)
+            };
+            for (int i = 0; i < 3; i++)
+            {
+                _childPos[i] = FlatAtGround(_loc != null
+                    ? _loc.MarkerPosition("NPC_Child_0" + (i + 1), fbChildren[i])
+                    : fbChildren[i]);
+            }
+
+            Vector3 behind = (_throwPoint - _center);
+            behind.y = 0f;
+            behind = behind.sqrMagnitude > 0.01f ? behind.normalized : Vector3.back;
+            _lalaPos = FlatAtGround(_loc != null
+                ? _loc.MarkerPosition("NPC_Lala", _throwPoint + behind * 4.8f)
+                : _throwPoint + behind * 4.8f);
+            _elderPos = FlatAtGround(_loc != null
+                ? _loc.MarkerPosition("NPC_BrotherElder_Enter", _center - behind * 10f)
+                : _center - behind * 10f);
+
+            // Fizik zemini (görünmez): kemikler her durumda düşmesin.
+            GameObject ground = new GameObject("KB_PhysicsGround");
+            ground.transform.SetParent(transform, false);
+            ground.transform.position = new Vector3(_center.x, _groundY - 0.5f, _center.z);
+            BoxCollider gc = ground.AddComponent<BoxCollider>();
+            gc.size = new Vector3(70f, 1f, 70f);
+            // Malzeme fabrikadan sonra atanır (SetupBonesAndAim).
+
+            if (!_hasLocation)
+            {
+                BuildFallbackWorld();
+            }
+        }
+
+        private Vector3 FlatAtGround(Vector3 p)
+        {
+            p.y = _groundY;
+            return p;
+        }
+
+        private void BuildFallbackWorld()
+        {
+            Transform root = new GameObject("KB_FallbackWorld").transform;
+            root.SetParent(transform, false);
+            Material grass = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.45f, 0.24f), 0.1f);
+            Material dirt = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.43f, 0.30f), 0.08f);
+            Material line = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.88f, 0.76f), 0.1f);
+
+            TrainingVisualUtils.CreatePart("FallbackGround", PrimitiveType.Cube, root,
+                new Vector3(_center.x, _groundY - 0.25f, _center.z), Vector3.zero, new Vector3(60f, 0.5f, 60f), grass);
+            TrainingVisualUtils.CreatePart("FallbackDirt", PrimitiveType.Cube, root,
+                new Vector3(_center.x, _groundY - 0.02f, _center.z - 1.5f), Vector3.zero, new Vector3(7f, 0.04f, 8f), dirt);
+            TrainingVisualUtils.CreatePart("FallbackCircle", PrimitiveType.Cylinder, root,
+                new Vector3(_center.x, _groundY + 0.002f, _center.z), Vector3.zero,
+                new Vector3(circleOuterRadius * 2f, 0.002f, circleOuterRadius * 2f), line);
+            TrainingVisualUtils.CreatePart("FallbackCircleInner", PrimitiveType.Cylinder, root,
+                new Vector3(_center.x, _groundY + 0.004f, _center.z), Vector3.zero,
+                new Vector3(circleOuterRadius * 2f - 0.12f, 0.002f, circleOuterRadius * 2f - 0.12f), dirt);
+        }
+
+        private void SetupCamera()
+        {
+            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null)
+            {
+                GameObject camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                mainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+
+            Vector3 toCenter = _center - _throwPoint;
+            toCenter.y = 0f;
+            if (toCenter.sqrMagnitude < 0.01f) toCenter = Vector3.forward;
+            _baseYaw = Mathf.Atan2(toCenter.x, toCenter.z) * Mathf.Rad2Deg;
+            _yaw = 0f;
+
+            float dist = toCenter.magnitude;
+            _pitch = Mathf.Clamp(Mathf.Atan2(eyeHeight, dist) * Mathf.Rad2Deg * 0.85f, 5f, 30f);
+
+            mainCamera.nearClipPlane = 0.05f;
+            mainCamera.fieldOfView = _baseFov;
+            ApplyCameraTransform();
+        }
+
+        private void ApplyCameraTransform()
+        {
+            if (mainCamera == null) return;
+            mainCamera.transform.position = new Vector3(_throwPoint.x, _groundY + eyeHeight, _throwPoint.z);
+            mainCamera.transform.rotation = Quaternion.Euler(_pitch, _baseYaw + _yaw, 0f);
+        }
+
+        private void SetupAudio()
+        {
+            _sfx = gameObject.AddComponent<AudioSource>();
+            _sfx.playOnAwake = false;
+            _sfx.spatialBlend = 0f;
+
+            _joyAudio = gameObject.AddComponent<AudioSource>();
+            _joyAudio.playOnAwake = false;
+            _joyAudio.spatialBlend = 0f;
+        }
+
+        private void SetupBonesAndAim()
+        {
+            Transform source = _hasLocation ? _loc.Find("Knucklebone") : null;
+            _boneFactory = new KnucklebonesBoneFactory(source, boneScale, transform);
+
+            // Zemin malzemesi
+            BoxCollider gc = transform.Find("KB_PhysicsGround") != null
+                ? transform.Find("KB_PhysicsGround").GetComponent<BoxCollider>()
+                : null;
+            if (gc != null) gc.sharedMaterial = _boneFactory.GroundMaterial;
+            if (_hasLocation)
+            {
+                Transform dirt = _loc.Find("PlayArea_Dirt");
+                if (dirt != null)
+                {
+                    foreach (Collider c in dirt.GetComponents<Collider>())
+                    {
+                        c.sharedMaterial = _boneFactory.GroundMaterial;
+                    }
+                }
+            }
+
+            // Elde tutulan kemik
+            _heldBone = _boneFactory.CreateVisualOnly();
+            _heldBone.transform.SetParent(mainCamera.transform, false);
+            _heldBone.transform.localPosition = new Vector3(0.17f, -0.16f, 0.45f);
+            _heldBone.SetActive(false);
+
+            // Nişan işareti (düşme noktası)
+            Material markerMat = TrainingVisualUtils.CreateMaterial(
+                new Color(1f, 0.85f, 0.3f), 0.1f, 0f, new Color(0.55f, 0.40f, 0.08f));
+            _aimMarker = TrainingVisualUtils.CreatePart("KB_AimMarker", PrimitiveType.Cylinder, transform,
+                new Vector3(_center.x, _groundY + 0.03f, _center.z), Vector3.zero,
+                new Vector3(0.22f, 0.004f, 0.22f), markerMat);
+            _aimMarker.SetActive(false);
+        }
+
+        private void BuildNpcs()
+        {
+            Color skin = new Color(0.82f, 0.62f, 0.48f);
+
+            _sibling = KnucklebonesNpcFigure.Create("Kardes", _siblingPos, _center, 1.05f,
+                new Color(0.20f, 0.42f, 0.72f), skin, new Color(0.62f, 0.12f, 0.14f), transform);
+
+            Color[] clothes =
+            {
+                new Color(0.70f, 0.52f, 0.18f),
+                new Color(0.28f, 0.58f, 0.40f),
+                new Color(0.62f, 0.30f, 0.52f)
+            };
+            float[] heights = { 1.10f, 1.05f, 1.14f };
+            for (int i = 0; i < 3; i++)
+            {
+                _children.Add(KnucklebonesNpcFigure.Create("Cocuk_" + (i + 1), _childPos[i], _center, heights[i],
+                    clothes[i], skin, new Color(0.24f, 0.16f, 0.10f), transform));
+            }
+
+            _lala = KnucklebonesNpcFigure.Create("Lala", _lalaPos, _throwPoint, 1.75f,
+                new Color(0.36f, 0.13f, 0.24f), skin, new Color(0.93f, 0.88f, 0.76f), transform);
+
+            _elder = KnucklebonesNpcFigure.Create("BuyukAbi", _elderPos, _throwPoint, 1.78f,
+                new Color(0.14f, 0.30f, 0.22f), skin, new Color(0.65f, 0.10f, 0.12f), transform);
+            _elder.gameObject.SetActive(false);
+        }
+
+        // ------------------------------------------------------------------
+        // Girdi / Update
+        // ------------------------------------------------------------------
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            Keyboard kb = Keyboard.current;
+            Mouse mouse = Mouse.current;
+
+            if (GameInput.ExitPressed)
+            {
+                LeaveGame();
+                return;
+            }
+
+            HandleLook(mouse);
+            HandlePlayerInput(mouse, kb, dt);
+            UpdateAimMarker();
+            UpdateHeldBone();
+            UpdateFov(dt);
+            ApplyCameraTransform();
+
+            if (_hud != null) _hud.Tick(dt);
+        }
+
+        private void HandleLook(Mouse mouse)
+        {
+            // Oyun kolu: sağ çubuk (imleç kilidinden bağımsız)
+            Vector2 padLook = GameInput.GamepadLook * (0.6f * Time.deltaTime);
+            if (padLook.sqrMagnitude > 0f)
+            {
+                _yaw = Mathf.Clamp(_yaw + padLook.x, -110f, 110f);
+                _pitch = Mathf.Clamp(_pitch - padLook.y * 0.7f, -35f, 60f);
+            }
+
+            if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
+            Vector2 delta = mouse.delta.ReadValue();
+            const float sens = 0.12f;
+            _yaw = Mathf.Clamp(_yaw + delta.x * sens, -110f, 110f);
+            _pitch = Mathf.Clamp(_pitch - delta.y * sens, -35f, 60f);
+        }
+
+        private void HandlePlayerInput(Mouse mouse, Keyboard kb, float dt)
+        {
+            if (!_awaitingPlayerThrow || _playerReleased) return;
+
+            bool pressed = false;
+            bool released = false;
+            if (mouse != null)
+            {
+                pressed |= mouse.leftButton.wasPressedThisFrame;
+                released |= mouse.leftButton.wasReleasedThisFrame;
+            }
+            if (kb != null)
+            {
+                pressed |= kb.spaceKey.wasPressedThisFrame;
+                released |= kb.spaceKey.wasReleasedThisFrame;
+            }
+            bool padPressed = GameInput.GamepadAttackPressed;
+            pressed |= padPressed;
+            released |= GameInput.GamepadAttackReleased;
+
+            if (pressed && !_charging)
+            {
+                if (Cursor.lockState != CursorLockMode.Locked && !padPressed)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
+                else
+                {
+                    _charging = true;
+                    _chargeTime = 0f;
+                    _power = 0f;
+                    if (_hud != null) _hud.SetPowerVisible(true);
+                }
+            }
+
+            if (_charging)
+            {
+                _chargeTime += dt;
+                _power = Mathf.PingPong(_chargeTime * 0.75f, 1f);
+                if (_hud != null) _hud.SetPower(_power);
+
+                if (released)
+                {
+                    _charging = false;
+                    _releaseLand = ComputeLanding(GetAimPoint(), _power);
+                    _playerReleased = true;
+                }
+            }
+        }
+
+        private Vector3 GetAimPoint()
+        {
+            Transform ct = mainCamera.transform;
+            Vector3 fwd = ct.forward;
+            Vector3 origin = ct.position;
+            Vector3 p;
+            if (fwd.y < -0.03f)
+            {
+                float t = (origin.y - _groundY) / (-fwd.y);
+                p = origin + fwd * t;
+            }
+            else
+            {
+                Vector3 flat = new Vector3(fwd.x, 0f, fwd.z);
+                if (flat.sqrMagnitude < 0.0001f) flat = Quaternion.Euler(0f, _baseYaw, 0f) * Vector3.forward;
+                p = origin + flat.normalized * 7f;
+            }
+
+            Vector3 d = p - origin;
+            d.y = 0f;
+            float len = d.magnitude;
+            if (len > 8.5f) p = origin + d / len * 8.5f;
+            else if (len < 1.2f && len > 0.001f) p = origin + d / len * 1.2f;
+            p.y = _groundY;
+            return p;
+        }
+
+        private static float LandFactor(float power)
+        {
+            float dev = power < SweetMin ? power - SweetMin : (power > SweetMax ? power - SweetMax : 0f);
+            return 1f + dev * 1.1f;
+        }
+
+        private Vector3 ComputeLanding(Vector3 aim, float power)
+        {
+            Vector3 o = mainCamera.transform.position;
+            Vector3 d = aim - o;
+            d.y = 0f;
+            Vector3 land = o + d * LandFactor(power);
+            land.y = _groundY + 0.03f;
+
+            // Küçük nişan yardımı: yakındaki bir aşığa hafifçe çeker.
+            Rigidbody best = null;
+            float bestDist = 0.30f;
+            for (int i = 0; i < _targets.Count; i++)
+            {
+                if (_targets[i] == null) continue;
+                Vector3 tp = _targets[i].position;
+                float dd = new Vector2(tp.x - land.x, tp.z - land.z).magnitude;
+                if (dd < bestDist)
+                {
+                    bestDist = dd;
+                    best = _targets[i];
+                }
+            }
+            if (best != null)
+            {
+                Vector3 dir = best.position - o;
+                dir.y = 0f;
+                dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector3.forward;
+                Vector3 snap = best.position - dir * 0.10f;
+                snap.y = land.y;
+                land = Vector3.Lerp(land, snap, 0.65f);
+            }
+            return land;
+        }
+
+        private void UpdateAimMarker()
+        {
+            if (_aimMarker == null) return;
+            bool show = _awaitingPlayerThrow && !_playerReleased;
+            if (_aimMarker.activeSelf != show) _aimMarker.SetActive(show);
+            if (!show) return;
+
+            float p = _charging ? _power : 0.5f * (SweetMin + SweetMax);
+            Vector3 land = ComputeLanding(GetAimPoint(), p);
+            _aimMarker.transform.position = new Vector3(land.x, _groundY + 0.03f, land.z);
+        }
+
+        private void UpdateHeldBone()
+        {
+            if (_heldBone == null) return;
+            bool show = _awaitingPlayerThrow && !_playerReleased;
+            if (_heldBone.activeSelf != show) _heldBone.SetActive(show);
+            if (!show) return;
+
+            float pull = _charging ? _power : 0f;
+            _heldBone.transform.localPosition = Vector3.Lerp(
+                new Vector3(0.17f, -0.16f, 0.45f), new Vector3(0.21f, -0.10f, 0.30f), pull);
+            _heldBone.transform.localRotation = Quaternion.Euler(10f, 25f, 0f) * _boneFactory.RestRotation;
+        }
+
+        private void UpdateFov(float dt)
+        {
+            _fovKick = Mathf.MoveTowards(_fovKick, 0f, dt * 6f);
+            float target = _baseFov - (_charging ? 4f * _power : 0f) + _fovKick;
+            mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, target, dt * 10f);
+        }
+
+        // ------------------------------------------------------------------
+        // Atış mekaniği
+        // ------------------------------------------------------------------
+
+        private Rigidbody LaunchBone(Vector3 from, Vector3 land, out float flightTime)
+        {
+            Rigidbody rb = _boneFactory.CreatePhysicsBone(0.12f, true);
+            rb.transform.position = from;
+            rb.transform.rotation = Random.rotation;
+
+            Vector3 flat = land - from;
+            flat.y = 0f;
+            flightTime = Mathf.Clamp(0.34f + flat.magnitude * 0.07f, 0.4f, 0.85f);
+            Vector3 g = Physics.gravity;
+            Vector3 vel = (land - from - 0.5f * g * flightTime * flightTime) / flightTime;
+            rb.linearVelocity = vel;
+            rb.angularVelocity = Random.onUnitSphere * Random.Range(8f, 16f);
+            return rb;
+        }
+
+        private IEnumerator PlayerThrow()
+        {
+            _awaitingPlayerThrow = true;
+            _playerReleased = false;
+            _charging = false;
+            _power = 0f;
+            if (_hud != null)
+            {
+                _hud.SetPower(0f);
+                _hud.SetPowerVisible(false);
+            }
+
+            while (!_playerReleased)
+            {
+                yield return null;
+            }
+            _awaitingPlayerThrow = false;
+            if (_hud != null) _hud.SetPowerVisible(false);
+
+            Vector3 from = _heldBone != null ? _heldBone.transform.position : mainCamera.transform.position;
+            float flight;
+            Rigidbody rb = LaunchBone(from, _releaseLand, out flight);
+            PlaySfx("arrow_miss", 0.6f, 1.1f);
+            StartCoroutine(PlayLater("arrow_hit", flight, 0.5f, 1.4f));
+            _fovKick = 2.5f;
+
+            yield return SettleAndScore(rb, true);
+        }
+
+        private IEnumerator SiblingThrow()
+        {
+            yield return new WaitForSeconds(0.7f);
+
+            float chance = _siblingScore > _playerScore ? siblingHitChance * 0.65f : siblingHitChance;
+            Vector3 from = _sibling.HandPosition;
+            Vector3 dirFrom = _center - _siblingPos;
+            dirFrom.y = 0f;
+            dirFrom = dirFrom.sqrMagnitude > 0.01f ? dirFrom.normalized : Vector3.forward;
+
+            Vector3 land;
+            bool wantHit = _targets.Count > 0 && Random.value < chance;
+            if (wantHit)
+            {
+                // Dairenin uzak yarısındaki aşıklar dışarı itilir; onları tercih et.
+                List<Rigidbody> far = new List<Rigidbody>();
+                for (int i = 0; i < _targets.Count; i++)
+                {
+                    if (_targets[i] == null) continue;
+                    Vector3 rel = _targets[i].position - _center;
+                    rel.y = 0f;
+                    if (Vector3.Dot(rel, dirFrom) > 0.1f) far.Add(_targets[i]);
+                }
+                Rigidbody pick = far.Count > 0
+                    ? far[Random.Range(0, far.Count)]
+                    : _targets[Random.Range(0, _targets.Count)];
+                Vector3 toT = pick.position - _siblingPos;
+                toT.y = 0f;
+                toT = toT.sqrMagnitude > 0.0001f ? toT.normalized : dirFrom;
+                land = pick.position - toT * 0.10f + new Vector3(Random.Range(-0.03f, 0.03f), 0f, Random.Range(-0.03f, 0.03f));
+            }
+            else
+            {
+                land = FindEmptySpot();
+            }
+            land.y = _groundY + 0.03f;
+
+            _sibling.PlayLunge();
+            float flight;
+            Rigidbody rb = LaunchBone(from, land, out flight);
+            PlaySfx("arrow_miss", 0.45f, 1.25f);
+            StartCoroutine(PlayLater("arrow_hit", flight, 0.4f, 1.5f));
+
+            yield return SettleAndScore(rb, false);
+        }
+
+        private Vector3 FindEmptySpot()
+        {
+            Vector3 best = _center;
+            float bestMin = -1f;
+            for (int k = 0; k < 12; k++)
+            {
+                Vector2 r = Random.insideUnitCircle * 0.85f;
+                Vector3 p = _center + new Vector3(r.x, 0f, r.y);
+                float minD = 99f;
+                for (int i = 0; i < _targets.Count; i++)
+                {
+                    if (_targets[i] == null) continue;
+                    Vector3 tp = _targets[i].position;
+                    float d = new Vector2(tp.x - p.x, tp.z - p.z).magnitude;
+                    if (d < minD) minD = d;
+                }
+                if (minD > bestMin)
+                {
+                    bestMin = minD;
+                    best = p;
+                }
+            }
+            return best;
+        }
+
+        private bool IsOutsideCircle(Vector3 p)
+        {
+            float dx = p.x - _center.x;
+            float dz = p.z - _center.z;
+            return (dx * dx + dz * dz) > circleOuterRadius * circleOuterRadius || p.y < _groundY - 1f;
+        }
+
+        private bool AllStill(Rigidbody thrown)
+        {
+            if (thrown != null && thrown.linearVelocity.sqrMagnitude > 0.02f) return false;
+            for (int i = 0; i < _targets.Count; i++)
+            {
+                Rigidbody rb = _targets[i];
+                if (rb == null) continue;
+                if (rb.linearVelocity.sqrMagnitude > 0.02f || rb.angularVelocity.sqrMagnitude > 0.8f) return false;
+            }
+            return true;
+        }
+
+        private IEnumerator SettleAndScore(Rigidbody thrown, bool byPlayer)
+        {
+            yield return new WaitForSeconds(0.9f);
+
+            float elapsed = 0f;
+            float stable = 0f;
+            while (elapsed < 6f && stable < 0.5f)
+            {
+                float dt = Time.deltaTime;
+                elapsed += dt;
+                stable = AllStill(thrown) ? stable + dt : 0f;
+                yield return null;
+            }
+
+            int gain = 0;
+            List<GameObject> collected = new List<GameObject>();
+            for (int i = _targets.Count - 1; i >= 0; i--)
+            {
+                Rigidbody rb = _targets[i];
+                if (rb == null)
+                {
+                    _targets.RemoveAt(i);
+                    continue;
+                }
+                if (IsOutsideCircle(rb.position))
+                {
+                    gain++;
+                    collected.Add(rb.gameObject);
+                    _targets.RemoveAt(i);
+                }
+            }
+            if (thrown != null) collected.Add(thrown.gameObject);
+
+            if (byPlayer) _playerScore += gain; else _siblingScore += gain;
+            RefreshScoreText();
+
+            if (gain > 0)
+            {
+                PlaySfx("sabotage_slip", 0.4f, 1.3f);
+                string who = byPlayer ? "+" + gain + " aşık!" : "Kardeşin +" + gain;
+                _hud.ShowBanner(who,
+                    byPlayer ? new Color(1f, 0.86f, 0.40f) : new Color(0.75f, 0.85f, 1f), 1.6f);
+            }
+            else
+            {
+                _hud.ShowBanner(byPlayer ? "Iskaladın..." : "Kardeşin ıskaladı",
+                    new Color(0.85f, 0.85f, 0.85f), 1.3f);
+            }
+
+            yield return new WaitForSeconds(1.0f);
+            for (int i = 0; i < collected.Count; i++)
+            {
+                if (collected[i] != null) Destroy(collected[i]);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Maç akışı
+        // ------------------------------------------------------------------
+
+        private void RefreshScoreText()
+        {
+            if (_hud == null) return;
+            string turLabel = _tur > turCount ? "Tur " + _tur + " (eşitlik)" : "Tur " + _tur + "/" + turCount;
+            _hud.SetScore(turLabel + "   Atış " + Mathf.Clamp(_throwIndex, 1, throwsPerTur) + "/" + throwsPerTur
+                          + "\nSen: " + _playerScore + "    Kardeşin: " + _siblingScore);
+        }
+
+        private IEnumerator MatchRoutine()
+        {
+            yield return null;
+
+            while (true)
+            {
+                _playerScore = 0;
+                _siblingScore = 0;
+                _tur = 0;
+                _throwIndex = 1;
+
+                _hud.ShowBanner("AŞIK KEMİĞİ", new Color(1f, 0.88f, 0.55f), 2.2f);
+                yield return new WaitForSeconds(1.2f);
+
+                bool playing = true;
+                while (playing)
+                {
+                    _tur++;
+                    _throwIndex = 1;
+                    RefreshScoreText();
+                    _hud.ShowBanner("TUR " + _tur, new Color(1f, 0.88f, 0.55f), 1.4f);
+                    yield return SpawnTargets();
+
+                    for (int s = 0; s < throwsPerTur; s++)
+                    {
+                        _throwIndex = s + 1;
+                        RefreshScoreText();
+
+                        _hud.SetTurn("SIRA SENDE");
+                        yield return PlayerThrow();
+                        if (_targets.Count == 0) break;
+
+                        _hud.SetTurn("SIRA KARDEŞİNDE");
+                        yield return SiblingThrow();
+                        if (_targets.Count == 0) break;
+                    }
+
+                    _hud.SetTurn("");
+                    ClearTargets();
+                    yield return new WaitForSeconds(0.5f);
+
+                    if (_tur >= turCount && _playerScore != _siblingScore) playing = false;
+                    else if (_tur >= turCount + 2) playing = false;
+                }
+
+                if (_playerScore >= _siblingScore)
+                {
+                    yield return WinSequence();
+                    yield break;
+                }
+
+                yield return LoseSequence();
+            }
+        }
+
+        private IEnumerator SpawnTargets()
+        {
+            ClearTargets();
+            int n = Mathf.Max(3, bonesPerTur);
+            int outer = n - 1;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 p = _center;
+                if (i > 0)
+                {
+                    float ang = (i - 1) * (360f / outer) + Random.Range(-10f, 10f);
+                    float r = Random.Range(0.60f, 0.78f);
+                    p = _center + Quaternion.Euler(0f, ang, 0f) * Vector3.forward * r;
+                }
+                p.y = _groundY + 0.07f;
+
+                Rigidbody rb = _boneFactory.CreatePhysicsBone(0.1f, false);
+                rb.transform.position = p;
+                rb.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * _boneFactory.RestRotation;
+                _targets.Add(rb);
+            }
+            yield return new WaitForSeconds(1.0f);
+        }
+
+        private void ClearTargets()
+        {
+            for (int i = 0; i < _targets.Count; i++)
+            {
+                if (_targets[i] != null) Destroy(_targets[i].gameObject);
+            }
+            _targets.Clear();
+        }
+
+        // ------------------------------------------------------------------
+        // Anlatı vuruşu
+        // ------------------------------------------------------------------
+
+        private IEnumerator WinSequence()
+        {
+            _hud.SetTurn("");
+            _hud.SetPowerVisible(false);
+
+            // 1) Çocukça sevinç
+            _hud.ShowBanner("Yendim! Yendim!", new Color(1f, 0.82f, 0.35f), 3.2f);
+            _sibling.SetJoy(true);
+            for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(true);
+            _fovKick = 5f;
+            StartJoyAudio();
+            _hud.ShowSubtitle("Kardeşin", "Bir daha! Bir daha!");
+
+            yield return new WaitForSeconds(1.8f);
+
+            // 2) Lala'nın sesi: kenarlar kararır, sevinç söner
+            _hud.ShowSubtitle("Lala", "Aferin şehzadem. Böyle alt et hepsini.");
+            StopJoyAudio();
+            _sibling.SetJoy(false);
+            _sibling.SetBow(true);
+            for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(false);
+
+            float dur = 2.5f;
+            float t = 0f;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                _hud.SetVignette01(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur)));
+                yield return null;
+            }
+            _hud.SetVignette01(1f);
+
+            yield return new WaitForSeconds(1.6f);
+            _hud.HideSubtitle();
+            yield return new WaitForSeconds(0.9f);
+
+            // 3) Büyük abi
+            _elder.gameObject.SetActive(true);
+            _elder.FacePoint(_throwPoint);
+            _hud.ShowSubtitle("Büyük Abi", "Yeter oyun. Talime.");
+            Vector3 startPos = _elder.transform.position;
+            Vector3 toPlayer = _throwPoint - startPos;
+            toPlayer.y = 0f;
+            Vector3 endPos = startPos + toPlayer.normalized * Mathf.Min(3.5f, toPlayer.magnitude * 0.3f);
+            float walk = 0f;
+            while (walk < 2.8f)
+            {
+                walk += Time.deltaTime;
+                _elder.transform.position = Vector3.Lerp(startPos, endPos, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(walk / 2.0f)));
+                yield return null;
+            }
+
+            yield return new WaitForSeconds(1.0f);
+            LeaveGame();
+        }
+
+        private IEnumerator LoseSequence()
+        {
+            _hud.SetTurn("");
+            _hud.ShowBanner("Kaybettin...", new Color(0.85f, 0.85f, 0.9f), 2.0f);
+            _hud.ShowSubtitle("Lala", "Olmadı şehzadem. Bir daha.");
+            yield return new WaitForSeconds(3.0f);
+            _hud.HideSubtitle();
+        }
+
+        private void StartJoyAudio()
+        {
+            _joyActive = true;
+            StartCoroutine(JoyLoop());
+        }
+
+        private void StopJoyAudio()
+        {
+            _joyActive = false;
+            if (_joyAudio != null) _joyAudio.Stop();
+        }
+
+        private IEnumerator JoyLoop()
+        {
+            AudioClip clip = TrainingVisualUtils.GetProceduralSfx("round_complete");
+            float[] pitches = { 1.0f, 1.26f, 1.5f, 1.26f };
+            int idx = 0;
+            while (_joyActive && clip != null)
+            {
+                _joyAudio.pitch = pitches[idx % pitches.Length];
+                _joyAudio.PlayOneShot(clip, 0.55f);
+                idx++;
+                yield return new WaitForSeconds(0.34f);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Yardımcılar
+        // ------------------------------------------------------------------
+
+        private void PlaySfx(string key, float volume, float pitch)
+        {
+            AudioClip clip = TrainingVisualUtils.GetProceduralSfx(key);
+            if (clip == null || _sfx == null) return;
+            _sfx.pitch = pitch;
+            _sfx.PlayOneShot(clip, volume);
+        }
+
+        private IEnumerator PlayLater(string key, float delay, float volume, float pitch)
+        {
+            yield return new WaitForSeconds(delay);
+            PlaySfx(key, volume, pitch);
+        }
+
+        private void LeaveGame()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            MiniGameSession.ReturnToHub();
+        }
+    }
+}
