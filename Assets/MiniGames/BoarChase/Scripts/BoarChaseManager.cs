@@ -1,0 +1,960 @@
+using System.Text;
+using TMPro;
+using Game.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace MiniGames.BoarChase
+{
+    public class BoarChaseManager : MonoBehaviour
+    {
+        public const string ArcherySceneName = "ArcheryTraining_Scene";
+
+        private static readonly string[] NearMissMessages =
+        {
+            "Azı dişleri tam sırtından sıyırdı — kıl payı kaçtın!",
+            "Sıcak hırıltısı ensende... son salisede yana savruldun!",
+            "Domuz az kalsın tosluyordu, köklere takılıp sendeledi!",
+            "Sisin içinde toynakları topuğuna değdi ama yakalayamadı!"
+        };
+
+        [Header("Birinci Şahıs (FPS) Manuel Koşu Ayarları")]
+        public float eyeHeight = 1.66f;
+        public float walkSpeed = 6.2f;
+        public float sprintSpeed = 10.6f;
+        public float mouseSensitivity = 0.16f;
+        public float keyboardTurnSpeed = 110f;
+        public float jumpVelocity = 8.4f;
+        public float gravity = 23f;
+
+        [Header("Yaban Domuzu (Asla Yakalayamaz — Açık Orman Takibi)")]
+        [Tooltip("False iken yaban domuzu oyuncuyu asla yakalayamaz; kıl payı sıyırarak gerilimi zirvede tutar.")]
+        public bool boarCanCatchPlayer = false;
+        public float boarCatchFloorDistance = 1.62f;
+        public float boarBaseSpeed = 7.8f;
+        public float boarLungeBonusSpeed = 3.2f;
+
+        [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
+        public ForestChaseTrack forestTrack;
+        public ForestRunnerVisual runner;
+        public WildBoarChaser boar;
+        public Camera mainCamera;
+
+        private AudioSource _sfxSource;
+        private AudioSource _ambientSource;
+        private AudioSource _heartbeatSource;
+        private TrainingHUDRefs _hud;
+
+        // Gerilim & Dayanıklılık HUD Elemanları
+        private Image _vignetteTop;
+        private Image _vignetteBottom;
+        private Image _vignetteLeft;
+        private Image _vignetteRight;
+        private Image _dangerFlashOverlay;
+        private Image _staminaFill;
+        private TextMeshProUGUI _statusCueText;
+        private GameObject _bottomWidget;
+
+        // Oyun Durumu
+        private bool _escapedToShelter;
+        private float _elapsed;
+        private int _runSeed = 42;
+        private int _nearMissCount;
+
+        // Oyuncu 3D FPS Fiziği (Tamamen Manuel WASD / Yön Tuşları)
+        private Vector3 _playerPos;
+        private float _playerVelY;
+        private float _playerYaw;
+        private float _playerPitch;
+        private float _playerMoveSpeed;
+        private float _stamina = 1f;
+        private float _stumbleTimer;
+        private float _adrenalineTimer;
+
+        // Kamera Salınımı & Arkaya Bakış
+        private float _glanceBlend;
+        private float _headBobPhase;
+        private float _cameraShake;
+        private float _dangerFlashAlpha;
+
+        // Yaban Domuzu Açık Orman Takibi
+        private Vector3 _boarPos;
+        private float _boarSpeed;
+        private float _nextLungeTimer;
+        private float _lungeActiveTimer;
+        private float _nearMissRecoilTimer;
+        private float _nearMissCooldown;
+        private bool _introGruntPlayed;
+
+        // Ses Zamanlayıcıları
+        private float _footstepTimer;
+        private float _hoofbeatTimer;
+        private float _heartbeatTimer;
+        private float _breathTimer;
+        private float _feedbackTimer;
+
+        private void Start()
+        {
+            ConfigureMorningForestAtmosphere();
+            BuildSceneHierarchyIfNeeded();
+            SetupFpsCamera();
+            SetupAudio();
+            BuildChaseHUD();
+            StartNewChase();
+        }
+
+        private void ConfigureMorningForestAtmosphere()
+        {
+            // Doğal, ışıksız, sisli erken sabah ormanı (sadece sabah güneşi + sabah sisi)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.70f, 0.77f, 0.73f, 1f);
+            RenderSettings.fogDensity = 0.025f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.62f, 0.72f, 0.78f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.42f, 0.50f, 0.44f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.18f, 0.22f, 0.16f, 1f);
+            RenderSettings.ambientIntensity = 1.0f;
+
+            Light sun = RenderSettings.sun;
+            if (sun == null)
+            {
+                Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+                for (int i = 0; i < lights.Length; i++)
+                {
+                    if (lights[i].type == LightType.Directional)
+                    {
+                        sun = lights[i];
+                        break;
+                    }
+                }
+            }
+            if (sun != null)
+            {
+                sun.color = new Color(1.0f, 0.93f, 0.79f);
+                sun.intensity = 1.25f;
+                sun.transform.rotation = Quaternion.Euler(22f, 38f, 0f);
+            }
+        }
+
+        public void BuildSceneHierarchyIfNeeded()
+        {
+            if (forestTrack == null)
+            {
+                forestTrack = FindFirstObjectByType<ForestChaseTrack>();
+            }
+            if (forestTrack == null)
+            {
+                GameObject trackGo = new GameObject("ForestChaseTrack");
+                trackGo.transform.SetParent(transform, false);
+                forestTrack = trackGo.AddComponent<ForestChaseTrack>();
+            }
+            forestTrack.BuildForestIfNeeded(_runSeed);
+
+            if (runner == null)
+            {
+                runner = FindFirstObjectByType<ForestRunnerVisual>();
+            }
+            if (runner != null)
+            {
+                runner.gameObject.SetActive(false);
+            }
+
+            if (boar == null)
+            {
+                boar = FindFirstObjectByType<WildBoarChaser>();
+            }
+            if (boar == null)
+            {
+                GameObject boarGo = new GameObject("WildBoar");
+                boarGo.transform.SetParent(transform, false);
+                boar = boarGo.AddComponent<WildBoarChaser>();
+            }
+            boar.BuildVisualsIfNeeded();
+        }
+
+        private void SetupFpsCamera()
+        {
+            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null)
+            {
+                GameObject camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                mainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+
+            mainCamera.clearFlags = RenderSettings.skybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
+            mainCamera.backgroundColor = new Color(0.70f, 0.77f, 0.73f, 1f);
+            mainCamera.fieldOfView = 68f;
+            mainCamera.nearClipPlane = 0.08f;
+            mainCamera.farClipPlane = 140f;
+
+            Transform existingFlash = mainCamera.transform.Find("PlayerFlashlight");
+            if (existingFlash != null)
+            {
+                Destroy(existingFlash.gameObject);
+            }
+        }
+
+        private void SetupAudio()
+        {
+            AudioSource[] sources = GetComponents<AudioSource>();
+            while (sources.Length < 3)
+            {
+                gameObject.AddComponent<AudioSource>();
+                sources = GetComponents<AudioSource>();
+            }
+
+            _sfxSource = sources[0];
+            _ambientSource = sources[1];
+            _heartbeatSource = sources[2];
+
+            _sfxSource.playOnAwake = false;
+            _sfxSource.spatialBlend = 0f;
+
+            _heartbeatSource.playOnAwake = false;
+            _heartbeatSource.spatialBlend = 0f;
+
+            _ambientSource.clip = BoarChaseAudio.GetClip("forest_wind");
+            _ambientSource.loop = true;
+            _ambientSource.volume = 0.36f;
+            _ambientSource.spatialBlend = 0f;
+            if (_ambientSource.clip != null && !_ambientSource.isPlaying)
+            {
+                _ambientSource.Play();
+            }
+        }
+
+        private void BuildChaseHUD()
+        {
+            _hud = TrainingHUDBuilder.BuildHUD(
+                "VAHŞİ ORMANDA YABAN DOMUZU KOVALAMACASI (FPS)",
+                "WASD / Yön Tuşları: Serbest Koş  •  Fare (Ekrana Tıkla) / Q-E: Etrafa Bak  •  Sağ Tık / F: Arkaya Bak  •  Shift: Depar  •  Space: Zıpla  •  R: Yeniden  •  Tab: Ana Dünya",
+                "Ana Dünyaya Dön [Tab]",
+                StartNewChase,
+                ReturnToMainWorld);
+
+            _vignetteTop = CreateVignetteEdge("Vig_Top", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 130f));
+            _vignetteBottom = CreateVignetteEdge("Vig_Bot", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 140f));
+            _vignetteLeft = CreateVignetteEdge("Vig_Left", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(120f, 0f));
+            _vignetteRight = CreateVignetteEdge("Vig_Right", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(120f, 0f));
+
+            RectTransform flashRt = TrainingHUDBuilder.CreatePanel(
+                "NearMissFlash",
+                _hud.RootRect,
+                Vector2.zero,
+                Vector2.one,
+                new Vector2(0.5f, 0.5f),
+                Vector2.zero,
+                Vector2.zero,
+                new Color(0.75f, 0.04f, 0.04f, 0f));
+            _dangerFlashOverlay = flashRt.GetComponent<Image>();
+            _dangerFlashOverlay.raycastTarget = false;
+            flashRt.SetAsFirstSibling();
+
+            // Alt Nefes & Durum Çubuğu (yol yok, sadece serbest orman dayanıklılığı)
+            RectTransform bottomWidget = TrainingHUDBuilder.CreatePanel(
+                "ChaseBottomWidgets",
+                _hud.RootRect,
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0f, 74f),
+                new Vector2(620f, 80f),
+                new Color(0.05f, 0.07f, 0.06f, 0.78f));
+            _bottomWidget = bottomWidget.gameObject;
+
+            _statusCueText = TrainingHUDBuilder.CreateText(
+                "StatusCue",
+                bottomWidget,
+                "Ekrana tıkla: Fare ile etrafa bak (Esc: Çık)  •  Sağ Tık / F: Arkaya bak",
+                16f,
+                FontStyles.Italic,
+                new Color(0.92f, 0.90f, 0.78f, 0.95f),
+                TextAlignmentOptions.Center,
+                new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f),
+                new Vector2(0.5f, 1f),
+                new Vector2(0f, -8f),
+                new Vector2(590f, 24f));
+
+            RectTransform stamBg = TrainingHUDBuilder.CreatePanel(
+                "StaminaBg",
+                bottomWidget,
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0f, 14f),
+                new Vector2(460f, 24f),
+                new Color(0.10f, 0.12f, 0.14f, 0.95f));
+
+            RectTransform stamFillRt = TrainingHUDBuilder.CreatePanel(
+                "StaminaFill",
+                stamBg,
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(0f, 0.5f),
+                new Vector2(3f, 0f),
+                new Vector2(454f, -6f),
+                new Color(0.28f, 0.76f, 0.54f, 1f));
+            _staminaFill = stamFillRt.GetComponent<Image>();
+
+            TrainingHUDBuilder.CreateText(
+                "StaminaLabel",
+                stamBg,
+                "DEPAR NEFESİ [Shift]",
+                14f,
+                FontStyles.Bold,
+                Color.white,
+                TextAlignmentOptions.Center,
+                Vector2.zero,
+                Vector2.one,
+                new Vector2(0.5f, 0.5f),
+                Vector2.zero,
+                Vector2.zero);
+        }
+
+        private Image CreateVignetteEdge(string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 sizeDelta)
+        {
+            RectTransform rt = TrainingHUDBuilder.CreatePanel(
+                name,
+                _hud.RootRect,
+                anchorMin,
+                anchorMax,
+                pivot,
+                Vector2.zero,
+                sizeDelta,
+                new Color(0.04f, 0.06f, 0.05f, 0.14f));
+            Image img = rt.GetComponent<Image>();
+            img.raycastTarget = false;
+            rt.SetAsFirstSibling();
+            return img;
+        }
+
+        public void StartNewChase()
+        {
+            forestTrack.ResetRunObstacles();
+            boar.ClearDustPuffs();
+
+            _escapedToShelter = false;
+            _elapsed = 0f;
+            _nearMissCount = 0;
+            _introGruntPlayed = false;
+
+            // Oyuncu açık ormanın ortasında başlar — ilk andan itibaren tam manuel WASD kontrolü!
+            _playerPos = Vector3.zero;
+            _playerVelY = 0f;
+            _playerYaw = 15f;
+            _playerPitch = 1f;
+            _playerMoveSpeed = 0f;
+            _stamina = 1f;
+            _stumbleTimer = 0f;
+            _adrenalineTimer = 0f;
+            _glanceBlend = 0f;
+            _cameraShake = 0f;
+            _dangerFlashAlpha = 0f;
+
+            // Domuz arkadaki çalılıkların içinden başlar
+            _boarPos = new Vector3(0f, 0f, -10.2f);
+            _boarSpeed = 0f;
+            _nextLungeTimer = 4.2f;
+            _lungeActiveTimer = 0f;
+            _nearMissRecoilTimer = 0f;
+            _nearMissCooldown = 0f;
+
+            SyncBoarTransform(0.01f);
+
+            if (_hud != null)
+            {
+                _hud.SummaryPanel.SetActive(false);
+                ShowFeedback("ARKANDAN HIRILTI GELİYOR!", "WASD veya Yön Tuşlarıyla ağaçların arasına doğru kaç! (Ahşap kuleye sığınabilirsin)", new Color(1f, 0.78f, 0.30f), 3.4f);
+            }
+            if (_bottomWidget != null)
+            {
+                _bottomWidget.SetActive(true);
+            }
+
+            PlaySfx("twig_snap", 0.85f);
+        }
+
+        private void Update()
+        {
+            HandleGlobalShortcutsAndCursor();
+            UpdateFeedbackFade();
+
+            float dt = Time.deltaTime;
+            _elapsed += dt;
+
+            if (!_introGruntPlayed && _elapsed >= 0.45f)
+            {
+                _introGruntPlayed = true;
+                PlaySfx("boar_charge", 0.95f);
+                _cameraShake = 0.22f;
+            }
+
+            if (!_escapedToShelter)
+            {
+                UpdateManualFpsPlayer(dt);
+                UpdateOpenForestBoarAI(dt);
+                CheckShelterArrival();
+            }
+            else
+            {
+                UpdateShelterOutro(dt);
+            }
+
+            UpdateFpsCamera(dt);
+            UpdateHUD(dt);
+        }
+
+        private void HandleGlobalShortcutsAndCursor()
+        {
+            Keyboard kb = Keyboard.current;
+            Mouse mouse = Mouse.current;
+
+            if (kb != null)
+            {
+                if (kb.rKey.wasPressedThisFrame)
+                {
+                    StartNewChase();
+                    return;
+                }
+                if (kb.tabKey.wasPressedThisFrame)
+                {
+                    UnlockCursor();
+                    ReturnToMainWorld();
+                    return;
+                }
+                if (kb.escapeKey.wasPressedThisFrame)
+                {
+                    UnlockCursor();
+                }
+            }
+
+            if (!_escapedToShelter && mouse != null && mouse.leftButton.wasPressedThisFrame)
+            {
+                bool overUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                if (!overUI)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
+            }
+        }
+
+        private void UnlockCursor()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void OnDisable()
+        {
+            UnlockCursor();
+        }
+
+        private void UpdateManualFpsPlayer(float dt)
+        {
+            if (_stumbleTimer > 0f) _stumbleTimer = Mathf.Max(0f, _stumbleTimer - dt);
+            if (_adrenalineTimer > 0f) _adrenalineTimer = Mathf.Max(0f, _adrenalineTimer - dt);
+            if (_nearMissCooldown > 0f) _nearMissCooldown = Mathf.Max(0f, _nearMissCooldown - dt);
+
+            Keyboard kb = Keyboard.current;
+            Mouse mouse = Mouse.current;
+
+            bool lookBackHeld = false;
+            if (mouse != null)
+            {
+                if (Cursor.lockState == CursorLockMode.Locked)
+                {
+                    Vector2 delta = mouse.delta.ReadValue();
+                    _playerYaw += delta.x * mouseSensitivity;
+                    _playerPitch = Mathf.Clamp(_playerPitch - delta.y * mouseSensitivity, -45f, 50f);
+                }
+                lookBackHeld = mouse.rightButton.isPressed;
+            }
+
+            float forwardIn = 0f;
+            float strafeIn = 0f;
+            bool jumpPressed = false;
+            bool sprintHeld = false;
+
+            if (kb != null)
+            {
+                // Tam manuel WASD ve Yön Tuşları hareketi (otomatik koşma YOK!)
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) forwardIn += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) forwardIn -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) strafeIn += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) strafeIn -= 1f;
+
+                if (kb.qKey.isPressed) _playerYaw -= keyboardTurnSpeed * dt;
+                if (kb.eKey.isPressed) _playerYaw += keyboardTurnSpeed * dt;
+
+                jumpPressed = kb.spaceKey.wasPressedThisFrame;
+                sprintHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
+                if (kb.fKey.isPressed) lookBackHeld = true;
+            }
+
+            _glanceBlend = Mathf.MoveTowards(_glanceBlend, lookBackHeld ? 1f : 0f, dt * 8f);
+
+            Quaternion yawRot = Quaternion.Euler(0f, _playerYaw, 0f);
+            Vector3 moveDir = (yawRot * Vector3.forward) * forwardIn + (yawRot * Vector3.right) * strafeIn;
+            bool isMoving = moveDir.sqrMagnitude > 0.01f;
+
+            bool isSprinting = isMoving && sprintHeld && _stamina > 0.05f && _stumbleTimer <= 0f;
+            if (isSprinting)
+            {
+                _stamina = Mathf.Max(0f, _stamina - dt * 0.25f);
+            }
+            else
+            {
+                _stamina = Mathf.Min(1f, _stamina + dt * 0.22f);
+            }
+
+            float targetSpeed = isMoving ? (isSprinting ? sprintSpeed : walkSpeed) : 0f;
+            if (_adrenalineTimer > 0f && isMoving) targetSpeed += 2.2f;
+            if (_stumbleTimer > 0f) targetSpeed *= 0.50f;
+
+            _playerMoveSpeed = Mathf.Lerp(_playerMoveSpeed, targetSpeed, dt * 11f);
+            if (isMoving)
+            {
+                Vector3 step = moveDir.normalized * (_playerMoveSpeed * dt);
+                _playerPos.x += step.x;
+                _playerPos.z += step.z;
+            }
+
+            // Zıplama & Yerçekimi
+            bool isGrounded = _playerPos.y <= 0.001f;
+            if (isGrounded && jumpPressed)
+            {
+                _playerVelY = jumpVelocity;
+                isGrounded = false;
+                PlaySfx("jump", 0.48f);
+            }
+
+            if (!isGrounded || _playerVelY > 0f)
+            {
+                _playerPos.y += _playerVelY * dt;
+                _playerVelY -= gravity * dt;
+                if (_playerPos.y <= 0f)
+                {
+                    _playerPos.y = 0f;
+                    _playerVelY = 0f;
+                    isGrounded = true;
+                }
+            }
+
+            // Ağaç gövdeleri, kayalar ve dış orman sınırı
+            _playerPos = ResolveSolidCollisions(_playerPos, 0.42f);
+            ClampInsideForestRadius(ref _playerPos, forestTrack.forestRadius - 1.2f);
+
+            // Devrilmiş kütük kontrolleri (Space ile zıplanabilir)
+            EvaluateFallenLogs(dt);
+
+            // Adım, toynak, kalp atışı ve nefes sesleri
+            UpdateChaseAudio(dt, isGrounded, isSprinting);
+        }
+
+        private Vector3 ResolveSolidCollisions(Vector3 pos, float agentRadius)
+        {
+            var solids = forestTrack.TreeColliders;
+            for (int i = 0; i < solids.Count; i++)
+            {
+                ForestTreeCollider s = solids[i];
+                float dx = pos.x - s.PosXZ.x;
+                float dz = pos.z - s.PosXZ.y;
+                float minDist = agentRadius + s.Radius;
+                float distSq = dx * dx + dz * dz;
+                if (distSq < minDist * minDist && distSq > 0.0001f)
+                {
+                    float dist = Mathf.Sqrt(distSq);
+                    float push = minDist - dist;
+                    pos.x += (dx / dist) * push;
+                    pos.z += (dz / dist) * push;
+                }
+            }
+            return pos;
+        }
+
+        private static void ClampInsideForestRadius(ref Vector3 pos, float maxRadius)
+        {
+            float distSq = pos.x * pos.x + pos.z * pos.z;
+            if (distSq > maxRadius * maxRadius)
+            {
+                float dist = Mathf.Sqrt(distSq);
+                pos.x = (pos.x / dist) * maxRadius;
+                pos.z = (pos.z / dist) * maxRadius;
+            }
+        }
+
+        private void EvaluateFallenLogs(float dt)
+        {
+            var logs = forestTrack.Obstacles;
+            for (int i = 0; i < logs.Count; i++)
+            {
+                ForestObstacleData o = logs[i];
+                if (o.CooldownTimer > 0f)
+                {
+                    o.CooldownTimer -= dt;
+                    continue;
+                }
+
+                Vector3 delta = _playerPos - o.WorldPos;
+                delta.y = 0f;
+                float along = Mathf.Abs(Vector3.Dot(delta, o.Forward));
+                float across = Mathf.Abs(Vector3.Dot(delta, o.Right));
+                if (along > o.HalfDepth + 0.32f || across > o.HalfWidth + 0.25f) continue;
+
+                if (_playerPos.y >= o.JumpClearHeight) continue;
+
+                o.CooldownTimer = 1.4f;
+                _stumbleTimer = 0.65f;
+                _cameraShake = Mathf.Max(_cameraShake, 0.30f);
+                PlaySfx("stumble", 0.85f);
+                PlaySfx("boar_grunt", 0.80f);
+                ShowFeedback("Devrilmiş Kütüğe Takıldın!", "Kütüklerin üstünden [Space] ile zıplayabilirsin!", new Color(1f, 0.56f, 0.28f), 1.8f);
+            }
+        }
+
+        private void UpdateOpenForestBoarAI(float dt)
+        {
+            if (_nearMissRecoilTimer > 0f) _nearMissRecoilTimer = Mathf.Max(0f, _nearMissRecoilTimer - dt);
+
+            Vector3 toPlayer = new Vector3(_playerPos.x - _boarPos.x, 0f, _playerPos.z - _boarPos.z);
+            float distToPlayer = toPlayer.magnitude;
+
+            // Periyodik öfkeli toslama hamlesi
+            if (_lungeActiveTimer > 0f)
+            {
+                _lungeActiveTimer -= dt;
+            }
+            else
+            {
+                _nextLungeTimer -= dt;
+                if (_nextLungeTimer <= 0f && distToPlayer > 2.3f)
+                {
+                    _lungeActiveTimer = 1.8f;
+                    _nextLungeTimer = Random.Range(4.8f, 7.5f);
+                    PlaySfx("boar_charge", 0.92f);
+                    _cameraShake = Mathf.Max(_cameraShake, 0.14f);
+                    ShowFeedback("DOMUZ SALDIRIYA GEÇTİ!", "Ağaçların arasından hızlanarak üstüne geliyor!", new Color(1f, 0.38f, 0.26f), 1.8f);
+                }
+            }
+
+            // Domuz ağaçların arasından doğrudan oyuncuyu takip eder
+            Vector3 chaseDir = distToPlayer > 0.01f ? (toPlayer / distToPlayer) : Vector3.forward;
+
+            // Çok uzak kalırsa hızlanıp ormanda arayı kapatır
+            float catchUpBoost = distToPlayer > 9f ? 3.4f : (distToPlayer > 5f ? 1.4f : 0f);
+            float desiredSpeed = boarBaseSpeed + catchUpBoost + (_lungeActiveTimer > 0f ? boarLungeBonusSpeed : 0f);
+
+            if (_nearMissRecoilTimer > 0f)
+            {
+                desiredSpeed = 2.4f;
+            }
+
+            _boarSpeed = Mathf.Lerp(_boarSpeed, desiredSpeed, dt * 6f);
+            _boarPos += chaseDir * (_boarSpeed * dt);
+            _boarPos.y = 0f;
+
+            // Domuz da ağaç gövdelerinden ve kayalardan sıyrılır
+            _boarPos = ResolveSolidCollisions(_boarPos, 0.56f);
+            ClampInsideForestRadius(ref _boarPos, forestTrack.forestRadius - 1.0f);
+
+            // ASLA YAKALAYAMAZ KURALI:
+            // Oyuncu sabit dursa bile domuz temas edip oyunu bitiremez; kıl payı yanından sıyırıp savrulur!
+            Vector3 postDelta = new Vector3(_playerPos.x - _boarPos.x, 0f, _playerPos.z - _boarPos.z);
+            float postDist = postDelta.magnitude;
+
+            if (!boarCanCatchPlayer && postDist < boarCatchFloorDistance)
+            {
+                Vector3 away = postDist > 0.01f ? (-postDelta / postDist) : -Vector3.forward;
+                _boarPos = new Vector3(_playerPos.x, 0f, _playerPos.z) + away * (boarCatchFloorDistance + 0.35f);
+
+                if (_nearMissCooldown <= 0f)
+                {
+                    TriggerNearMissScare(away);
+                }
+            }
+
+            bool lungingVisual = _lungeActiveTimer > 0f || postDist < 2.8f;
+            boar.SetMotionState(_boarSpeed, _boarSpeed > 0.4f, lungingVisual);
+            SyncBoarTransform(dt);
+        }
+
+        private void TriggerNearMissScare(Vector3 awayFromPlayer)
+        {
+            _nearMissCount++;
+            _nearMissCooldown = 2.3f;
+            _nearMissRecoilTimer = 0.85f;
+            _adrenalineTimer = 1.2f;
+            _cameraShake = 0.42f;
+            _dangerFlashAlpha = 0.38f;
+
+            float swipeSide = Random.value < 0.5f ? -1f : 1f;
+            Vector3 sideVec = new Vector3(-awayFromPlayer.z, 0f, awayFromPlayer.x) * swipeSide;
+            _boarPos += sideVec * 0.75f + awayFromPlayer * 0.70f;
+            boar.TriggerNearMissSwipe(swipeSide);
+
+            PlaySfx("boar_near_miss", 0.95f);
+
+            string msg = NearMissMessages[Random.Range(0, NearMissMessages.Length)];
+            ShowFeedback("KIL PAYI KURTULDUN!", msg, new Color(1f, 0.32f, 0.24f), 2.0f);
+        }
+
+        private void CheckShelterArrival()
+        {
+            Vector3 shelter = forestTrack.SafeShelterPosition;
+            float dist = Vector2.Distance(new Vector2(_playerPos.x, _playerPos.z), new Vector2(shelter.x, shelter.z));
+            if (dist <= 2.35f)
+            {
+                _escapedToShelter = true;
+                UnlockCursor();
+                PlaySfx("victory", 0.85f);
+                PlaySfx("boar_grunt", 0.70f);
+                ShowFeedback("ORMAN KULESİNE SIĞINDIN!", "Yaban domuzu ahşap kulenin dışında hırlayarak durdu!", new Color(0.45f, 0.96f, 0.56f), 3.6f);
+
+                if (_hud != null)
+                {
+                    if (_bottomWidget != null) _bottomWidget.SetActive(false);
+                    _hud.SummaryTitleText.text = "ORMAN KULESİNE ULAŞTIN!";
+                    _hud.SummaryTitleText.color = new Color(0.50f, 0.96f, 0.58f);
+                    _hud.SummaryScoreText.text = _elapsed.ToString("0.0") + " Saniye Hayatta Kaldın";
+
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append("Kıl Payı Kurtuluş: ").Append(_nearMissCount).Append("\n\n")
+                      .Append("Yolsuz vahşi sabah ormanında ağaçların arasından kaçarak güvenli ahşap kuleye ulaştın!");
+                    _hud.SummaryDetailsText.text = sb.ToString();
+                    _hud.SummaryPanel.SetActive(true);
+                }
+            }
+        }
+
+        private void UpdateShelterOutro(float dt)
+        {
+            _playerMoveSpeed = Mathf.Lerp(_playerMoveSpeed, 0f, dt * 6f);
+            Vector3 outside = forestTrack.SafeShelterPosition + new Vector3(0f, 0f, -5.2f);
+            _boarPos = Vector3.Lerp(_boarPos, outside, dt * 2.5f);
+            _boarSpeed = Mathf.Lerp(_boarSpeed, 0f, dt * 5f);
+            boar.SetMotionState(_boarSpeed, _boarSpeed > 0.5f, false);
+            SyncBoarTransform(dt);
+        }
+
+        private void UpdateChaseAudio(float dt, bool isGrounded, bool isSprinting)
+        {
+            float boarDist = Vector3.Distance(
+                new Vector3(_playerPos.x, 0f, _playerPos.z),
+                new Vector3(_boarPos.x, 0f, _boarPos.z));
+
+            if (isGrounded && _playerMoveSpeed > 1.2f)
+            {
+                _footstepTimer -= dt;
+                if (_footstepTimer <= 0f)
+                {
+                    _footstepTimer = Mathf.Clamp(2.8f / _playerMoveSpeed, 0.22f, 0.45f);
+                    PlaySfx("footstep", 0.30f);
+                }
+            }
+
+            _hoofbeatTimer -= dt;
+            if (_hoofbeatTimer <= 0f && _boarSpeed > 1.5f)
+            {
+                _hoofbeatTimer = Mathf.Clamp(2.5f / Mathf.Max(4f, _boarSpeed), 0.15f, 0.34f);
+                float proxVol = Mathf.Lerp(0.80f, 0.16f, Mathf.Clamp01((boarDist - 1.6f) / 8.5f));
+                PlaySfx("hoofbeat", proxVol);
+                if (boarDist < 3.2f)
+                {
+                    _cameraShake = Mathf.Max(_cameraShake, Mathf.Lerp(0.10f, 0.02f, boarDist / 3.2f));
+                }
+            }
+
+            float proximity01 = 1f - Mathf.Clamp01((boarDist - boarCatchFloorDistance) / 7.5f);
+            _heartbeatTimer -= dt;
+            if (_heartbeatTimer <= 0f)
+            {
+                _heartbeatTimer = Mathf.Lerp(1.08f, 0.36f, proximity01);
+                if (_heartbeatSource != null)
+                {
+                    AudioClip hb = BoarChaseAudio.GetClip("heartbeat");
+                    if (hb != null) _heartbeatSource.PlayOneShot(hb, Mathf.Lerp(0.14f, 0.84f, proximity01));
+                }
+            }
+
+            if (isSprinting || proximity01 > 0.55f)
+            {
+                _breathTimer -= dt;
+                if (_breathTimer <= 0f)
+                {
+                    _breathTimer = Mathf.Lerp(1.35f, 0.72f, proximity01);
+                    PlaySfx("breath", Mathf.Lerp(0.18f, 0.40f, proximity01));
+                }
+            }
+        }
+
+        private void SyncBoarTransform(float dt)
+        {
+            if (boar == null) return;
+            boar.transform.position = _boarPos;
+            Vector3 look = _playerPos - _boarPos;
+            look.y = 0f;
+            if (look.sqrMagnitude > 0.01f)
+            {
+                boar.transform.rotation = Quaternion.Slerp(boar.transform.rotation, Quaternion.LookRotation(look.normalized), dt * 10f);
+            }
+        }
+
+        private void UpdateFpsCamera(float dt)
+        {
+            if (mainCamera == null) return;
+
+            float speedNorm = Mathf.Clamp01(_playerMoveSpeed / sprintSpeed);
+            if (_playerPos.y <= 0.02f && _playerMoveSpeed > 0.6f)
+            {
+                _headBobPhase += dt * (8.5f + _playerMoveSpeed * 0.68f);
+            }
+            float bobY = Mathf.Sin(_headBobPhase * 2f) * 0.065f * speedNorm;
+            float bobX = Mathf.Cos(_headBobPhase) * 0.042f * speedNorm;
+            float stumbleTilt = _stumbleTimer > 0f ? Mathf.Sin(Time.time * 24f) * 9f : 0f;
+
+            Vector3 shakeOffset = Vector3.zero;
+            if (_cameraShake > 0f)
+            {
+                _cameraShake = Mathf.Max(0f, _cameraShake - dt * 1.55f);
+                shakeOffset = new Vector3(
+                    (Random.value - 0.5f) * _cameraShake * 0.42f,
+                    (Random.value - 0.5f) * _cameraShake * 0.42f,
+                    0f);
+            }
+
+            Quaternion baseYawRot = Quaternion.Euler(0f, _playerYaw, 0f);
+            mainCamera.transform.position = _playerPos
+                + Vector3.up * (eyeHeight + bobY)
+                + (baseYawRot * Vector3.right) * bobX
+                + shakeOffset;
+
+            float glanceAngle = Mathf.Lerp(0f, 170f, Mathf.SmoothStep(0f, 1f, _glanceBlend));
+            float pitch = Mathf.Lerp(_playerPitch, 6f, _glanceBlend);
+            float roll = stumbleTilt + Mathf.Sin(_headBobPhase) * 1.4f * speedNorm;
+            mainCamera.transform.rotation = Quaternion.Euler(pitch, _playerYaw + glanceAngle, roll);
+
+            float targetFov = 68f + (speedNorm * 6.5f) + (_adrenalineTimer > 0f ? 5f : 0f) - (_glanceBlend * 4f);
+            mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, targetFov, dt * 7f);
+        }
+
+        private void UpdateHUD(float dt)
+        {
+            if (_hud == null) return;
+
+            float boarDist = Vector3.Distance(
+                new Vector3(_playerPos.x, 0f, _playerPos.z),
+                new Vector3(_boarPos.x, 0f, _boarPos.z));
+
+            float shelterDist = Vector3.Distance(
+                new Vector3(_playerPos.x, 0f, _playerPos.z),
+                forestTrack.SafeShelterPosition);
+
+            _hud.ScoreText.text = "Ahşap Kule: " + Mathf.CeilToInt(shelterDist) + " m";
+            string warn = boarDist < 2.6f ? " — TAM ENSENDE!" : (boarDist < 4.5f ? " — YAKLAŞIYOR!" : "");
+            _hud.AttemptsText.text = "Domuz Mesafesi: " + boarDist.ToString("0.0") + " m" + warn;
+            _hud.AttemptsText.color = boarDist < 2.6f
+                ? new Color(1f, 0.28f, 0.24f, 1f)
+                : (boarDist < 4.5f ? new Color(1f, 0.74f, 0.30f, 1f) : new Color(0.84f, 0.90f, 0.86f, 1f));
+
+            _hud.HistoryText.text = "Süre: " + _elapsed.ToString("0.0") + " sn   •   Kıl Payı: " + _nearMissCount
+                + (Cursor.lockState == CursorLockMode.Locked ? "   •   [Fare Kilitli — Esc]" : "   •   [Fare için ekrana tıkla]");
+
+            if (_statusCueText != null && !_escapedToShelter)
+            {
+                if (_glanceBlend > 0.5f)
+                {
+                    _statusCueText.text = "ARKANA BAKIYORSUN! — Yaban domuzu ağaçların arasından üstüne geliyor!";
+                    _statusCueText.color = new Color(1f, 0.42f, 0.34f, 1f);
+                }
+                else
+                {
+                    Vector3 toShelter = (forestTrack.SafeShelterPosition - _playerPos);
+                    toShelter.y = 0f;
+                    Vector3 look = Quaternion.Euler(0f, _playerYaw, 0f) * Vector3.forward;
+                    float crossY = Vector3.Cross(look, toShelter.normalized).y;
+                    float dot = Vector3.Dot(look, toShelter.normalized);
+
+                    string dirHint = dot > 0.75f
+                        ? "Ahşap kule tam ileride"
+                        : (crossY > 0f ? "Ahşap kule sağ tarafta →" : "← Ahşap kule sol tarafta");
+                    _statusCueText.text = dirHint + "  •  Ağaçların arasında serbestçe koş (Sağ Tık / F: Arkaya Bak)";
+                    _statusCueText.color = new Color(0.90f, 0.92f, 0.84f, 0.92f);
+                }
+            }
+
+            if (_staminaFill != null)
+            {
+                _staminaFill.rectTransform.sizeDelta = new Vector2(454f * _stamina, -6f);
+                _staminaFill.color = _stamina > 0.25f
+                    ? new Color(0.28f, 0.76f, 0.54f, 1f)
+                    : new Color(0.95f, 0.42f, 0.22f, 1f);
+            }
+
+            float prox = !_escapedToShelter
+                ? (1f - Mathf.Clamp01((boarDist - boarCatchFloorDistance) / 4.4f))
+                : 0f;
+            float pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 13f);
+            Color vigColor = Color.Lerp(
+                new Color(0.05f, 0.08f, 0.06f, 0.12f),
+                new Color(0.62f, 0.05f, 0.05f, 0.56f * pulse),
+                prox);
+
+            if (_vignetteTop != null) _vignetteTop.color = vigColor;
+            if (_vignetteBottom != null) _vignetteBottom.color = vigColor;
+            if (_vignetteLeft != null) _vignetteLeft.color = vigColor;
+            if (_vignetteRight != null) _vignetteRight.color = vigColor;
+
+            if (_dangerFlashOverlay != null)
+            {
+                _dangerFlashAlpha = Mathf.MoveTowards(_dangerFlashAlpha, 0f, dt * 1.1f);
+                _dangerFlashOverlay.color = new Color(0.75f, 0.04f, 0.04f, _dangerFlashAlpha);
+            }
+        }
+
+        private void ShowFeedback(string title, string subtitle, Color color, float duration)
+        {
+            if (_hud == null) return;
+            _hud.FeedbackTitleText.text = title;
+            _hud.FeedbackTitleText.color = color;
+            _hud.FeedbackSubtitleText.text = subtitle;
+            _hud.FeedbackGroup.alpha = 1f;
+            _feedbackTimer = duration;
+        }
+
+        private void UpdateFeedbackFade()
+        {
+            if (_hud == null || _hud.FeedbackGroup == null) return;
+            if (_feedbackTimer > 0f)
+            {
+                _feedbackTimer -= Time.deltaTime;
+                if (_feedbackTimer < 0.6f)
+                {
+                    _hud.FeedbackGroup.alpha = Mathf.Clamp01(_feedbackTimer / 0.6f);
+                }
+            }
+        }
+
+        private void PlaySfx(string key, float volume)
+        {
+            if (_sfxSource == null) return;
+            AudioClip clip = BoarChaseAudio.GetClip(key);
+            if (clip != null)
+            {
+                _sfxSource.PlayOneShot(clip, volume);
+            }
+        }
+
+        public void ReturnToMainWorld()
+        {
+            MiniGameSession.ReturnToHub();
+        }
+    }
+}

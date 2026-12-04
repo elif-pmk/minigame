@@ -1,0 +1,32 @@
+# Unity cross-platform line endings (Windows / macOS uyumlu)
+* text=auto eol=lf
+
+*.cs text eol=lf diff=csharp
+*.md text eol=lf
+*.json text eol=lf
+*.unity text eol=lf
+*.prefab text eol=lf
+*.asset text eol=lf
+*.mat text eol=lf
+*.meta text eol=lf
+*.controller text eol=lf
+*.anim text eol=lf
+*.inputactions text eol=lf
+*.shader text eol=lf
+*.shadergraph text eol=lf
+*.hlsl text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.psd binary
+*.exr binary
+*.fbx binary
+*.obj binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.ttf binary
+*.otf binary

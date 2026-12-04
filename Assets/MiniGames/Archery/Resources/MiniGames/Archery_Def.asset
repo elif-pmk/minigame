@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b100000100014b108b20000000000001, type: 3}
+  m_Name: Archery_Def
+  m_EditorClassIdentifier: 
+  miniGameId: archery_training
+  displayName: "Ok\xE7uluk \u0130dman\u0131"
+  ownerName: Elif
+  description: "Kas\u0131tl\u0131 \u0131skalama mekanikli (tam puan al\u0131namaz) ok\xE7uluk talimi."
+  sceneName: ArcheryTraining_Scene
+  realm: 0
+  worldPosition: {x: -22, y: 0, z: 26}
+  portalColor: {r: 0.94, g: 0.68, b: 0.18, a: 1}
+  interactRadius: 3.4

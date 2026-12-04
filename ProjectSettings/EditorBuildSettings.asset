@@ -6,13 +6,22 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/GetStarted_Scene.unity
-    guid: 6888813f2bd9e4521b9b1343abf0c60f
+    path: Assets/MainGame/Scenes/MainWorld_Scene.unity
+    guid: b100000400014b108b20000000000031
   - enabled: 1
-    path: Assets/Scenes/ArcheryTraining_Scene.unity
+    path: Assets/DreamWorld/Scenes/DreamWorld_Scene.unity
+    guid: b100000400014b108b20000000000032
+  - enabled: 1
+    path: Assets/MiniGames/Archery/Scenes/ArcheryTraining_Scene.unity
     guid: a1b2c3d400064a108b20000000000051
   - enabled: 1
-    path: Assets/Scenes/SwordTraining_Scene.unity
+    path: Assets/MiniGames/SwordTraining/Scenes/SwordTraining_Scene.unity
     guid: a1b2c3d400064a108b20000000000052
+  - enabled: 1
+    path: Assets/MiniGames/BoarChase/Scenes/BoarChase_Scene.unity
+    guid: a1b2c3d400064a108b20000000000053
+  - enabled: 1
+    path: Assets/Scenes/GetStarted_Scene.unity
+    guid: 6888813f2bd9e4521b9b1343abf0c60f
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
