@@ -149,6 +149,7 @@ namespace MiniGames.TamburGazel
             mainCamera.farClipPlane = 200f;
             mainCamera.fieldOfView = musicFov;
             mainCamera.transform.SetPositionAndRotation(_musicEye, _musicLookRot);
+            Game.Locations.LocationAtmosphere.ApplyPostFx(mainCamera, Game.Locations.LocationAtmosphere.PostFx.Warm);
         }
 
         private void SetupAudio()

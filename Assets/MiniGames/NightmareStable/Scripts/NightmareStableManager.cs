@@ -318,6 +318,7 @@ namespace MiniGames.NightmareStable
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 80f;
             mainCamera.fieldOfView = 70f;
+            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Nightmare);
         }
 
         private void SetupPlayer()

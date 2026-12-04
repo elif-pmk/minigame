@@ -56,6 +56,15 @@ PALETTE = {
 
 _mats = {}
 
+# Kenar pahı: keskin kutu kenarları ışığı yakalasın diye (karton görünümü kırar). 0 -> kapalı.
+BEVEL_MAX = 0.025       # en büyük pah genişliği (m)
+BEVEL_RATIO = 0.1       # pah = en küçük kenar * oran (ince parçalarda küçülür)
+BEVEL_MIN_SIZE = 0.05   # bundan ince parçalara pah yok (halı, kağıt...)
+BEVEL_ANGLE = 70.0      # sadece bu açıdan keskin kenarlar (silindir yan yüzleri hariç)
+
+# Lifli dokular (ahşap, saman) UV'de U yönü yüzün uzun kenarı boyunca gitsin; diğerleri dünya yönüne hizalı.
+_GRAIN_WORDS = ("wood", "beam", "plank", "timber", "straw", "hay", "floor_wood")
+
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -102,12 +111,26 @@ def _new_obj(name, bm):
     return obj
 
 
+def _bevel(bm, min_size):
+    """Keskin kenarlara tek segmentli pah (bmesh üstünde, birleştirmeden önce)."""
+    if BEVEL_MAX <= 0 or min_size < BEVEL_MIN_SIZE:
+        return
+    lim = math.radians(BEVEL_ANGLE)
+    edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > lim]
+    if not edges:
+        return
+    verts = list({v for e in edges for v in e.verts})
+    bmesh.ops.bevel(bm, geom=verts + edges, offset=min(BEVEL_MAX, BEVEL_RATIO * min_size),
+                    offset_type="OFFSET", segments=1, profile=0.5, affect="EDGES", clamp_overlap=True)
+
+
 def box(name, loc, size, material, rot=None, parent=None):
     """Merkez loc, boyut size=(x,y,z) metre."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
         v.co.x *= size[0]; v.co.y *= size[1]; v.co.z *= size[2]
+    _bevel(bm, min(abs(size[0]), abs(size[1]), abs(size[2])))
     obj = _new_obj(name, bm)
     obj.location = loc
     return _finish_obj(obj, material, rot, parent)
@@ -119,6 +142,8 @@ def cyl(name, loc, radius, height, material, segments=10, rot=None, radius_top=N
     r2 = radius if radius_top is None else radius_top
     bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segments,
                           radius1=radius, radius2=r2, depth=height)
+    if r2 > 0:
+        _bevel(bm, min(2 * min(radius, r2), height))
     obj = _new_obj(name, bm)
     obj.location = loc
     return _finish_obj(obj, material, rot, parent)
@@ -152,6 +177,8 @@ def prism(name, points_xy, z0, height, material, parent=None):
     for v in [g for g in res["geom"] if isinstance(g, bmesh.types.BMVert)]:
         v.co.z += height
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    xs = [p[0] for p in points_xy]; ys = [p[1] for p in points_xy]
+    _bevel(bm, min(max(xs) - min(xs), max(ys) - min(ys), abs(height)))
     obj = _new_obj(name, bm)
     return _finish_obj(obj, material, None, parent)
 
@@ -291,8 +318,8 @@ def render_previews(name, extra_views=None, night=False):
     sc.world = world
     sc.camera = cam
     sc.render.engine = "CYCLES"
-    sc.cycles.samples = 12
-    sc.cycles.use_denoising = False
+    sc.cycles.samples = int(os.environ.get("LOC_PREVIEW_SAMPLES", "32"))
+    sc.cycles.use_denoising = True
     sc.cycles.device = "CPU"
     sc.render.resolution_x = 800; sc.render.resolution_y = 450
     views = [
@@ -312,6 +339,54 @@ def render_previews(name, extra_views=None, night=False):
     return paths
 
 
+def world_uvs():
+    """Her yüze dünya ölçekli kutu-izdüşüm UV'si yazar (1 UV birimi = 1 m). Unity'deki döşenebilir dokular
+    böylece her mekânda aynı yoğunlukta görünür. Duvarlarda V = yukarı; lifli malzemelerde U = yüzün uzun kenarı."""
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH":
+            continue
+        mw = o.matrix_world
+        nmat = mw.to_3x3().inverted_safe().transposed()
+        grain = [any(w in (s.material.name.lower() if s.material else "") for w in _GRAIN_WORDS)
+                 for s in o.material_slots]
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        uv = bm.loops.layers.uv.verify()
+        for f in bm.faces:
+            n = (nmat @ f.normal)
+            a = [abs(n.x), abs(n.y), abs(n.z)]
+            ax = a.index(max(a))
+            pts = [mw @ l.vert.co for l in f.loops]
+            if ax == 2:
+                ui, vi = 0, 1
+            else:
+                ui, vi = (1 if ax == 0 else 0), 2
+            if f.material_index < len(grain) and grain[f.material_index]:
+                eu = max(p[ui] for p in pts) - min(p[ui] for p in pts)
+                ev = max(p[vi] for p in pts) - min(p[vi] for p in pts)
+                if ev > eu * 1.2:
+                    ui, vi = vi, ui
+            for l, p in zip(f.loops, pts):
+                l[uv].uv = (p[ui], p[vi])
+        bm.to_mesh(o.data)
+        bm.free()
+
+
+def material_report():
+    """Malzeme başına toplam yüzey alanı (Unity tarafında doku ailesi eşlemesini kontrol etmek için)."""
+    area = {}
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH":
+            continue
+        s = o.matrix_world.to_scale()
+        k = abs(s.x * s.y * s.z) ** (2 / 3)
+        for p in o.data.polygons:
+            slot = o.material_slots[p.material_index] if p.material_index < len(o.material_slots) else None
+            nm = slot.material.name if slot and slot.material else "-"
+            area[nm] = area.get(nm, 0.0) + p.area * k
+    return sorted(area.items(), key=lambda kv: -kv[1])
+
+
 def export_fbx(name):
     out_dir = os.path.join(REPO, "Assets", "Locations", name, "Resources", "Locations")
     os.makedirs(out_dir, exist_ok=True)
@@ -326,12 +401,18 @@ def export_fbx(name):
     return path
 
 
-def finish(name, extra_views=None, night=False, budget=15000, previews=True):
-    """Üçgen sayısını yazdırır, FBX export eder, önizlemeleri render eder."""
+def finish(name, extra_views=None, night=False, budget=45000, previews=True):
+    """Üçgen sayısını yazdırır, UV üretir, FBX export eder, önizlemeleri render eder."""
+    if os.environ.get("LOC_NO_PREVIEW"):
+        previews = False
+    world_uvs()
     tris = tri_count()
     nobj = sum(1 for o in bpy.context.scene.objects if o.type == "MESH")
     path = export_fbx(name)
     print(f"[loclib] {name}: {tris} tris, {nobj} mesh objects, {len(_mats)} materials -> {path}")
+    if os.environ.get("LOC_MAT_REPORT"):
+        for nm, a in material_report():
+            print(f"[loclib]   {nm:24s} {a:8.1f} m2")
     if tris > budget:
         print(f"[loclib] UYARI: üçgen bütçesi aşıldı ({tris} > {budget})")
     if previews:

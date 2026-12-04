@@ -650,4 +650,4 @@ if __name__ == "__main__":
     build()
     if "--nolights" not in sys.argv:
         _preview_lights()
-    L.finish("NightmareStable", extra_views=EXTRA_VIEWS, night=True, budget=20000)
+    L.finish("NightmareStable", extra_views=EXTRA_VIEWS, night=True, budget=45000)

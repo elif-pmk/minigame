@@ -343,6 +343,7 @@ namespace MiniGames.NightmarePalace
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.farClipPlane = 40f;
             mainCamera.fieldOfView = 70f;
+            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Nightmare);
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
             mainCamera.backgroundColor = fogColor;
         }

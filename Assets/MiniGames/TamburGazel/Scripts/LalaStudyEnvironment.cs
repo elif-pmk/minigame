@@ -180,8 +180,7 @@ namespace MiniGames.TamburGazel
         // ------------------------------------------------------------------
         private static void SetupEveningAmbience()
         {
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = AmbientColor;
+            LocationAtmosphere.SetAmbient(AmbientColor, 1.3f, 0.45f);
             RenderSettings.fog = false;
             RenderSettings.skybox = null;
             RenderSettings.reflectionIntensity = 0.25f;

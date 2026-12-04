@@ -229,8 +229,8 @@ namespace MiniGames.HideAndSeek
         private void ConfigureAtmosphere()
         {
             RenderSettings.fog = false;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.46f, 0.42f, 0.38f, 1f);
+            // üç tonlu ortam ışığı: tavan aydınlık, alt yüzler koyu -> kutular hacimli görünür
+            LocationAtmosphere.SetAmbient(new Color(0.40f, 0.37f, 0.33f, 1f));
 
             Light sun = null;
             Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
@@ -267,6 +267,7 @@ namespace MiniGames.HideAndSeek
             }
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = 70f;
+            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Day);
         }
 
         private void SetupPlayer()

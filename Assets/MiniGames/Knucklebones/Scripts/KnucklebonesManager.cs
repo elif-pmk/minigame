@@ -270,6 +270,7 @@ namespace MiniGames.Knucklebones
 
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = _baseFov;
+            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Day);
             ApplyCameraTransform();
         }
 

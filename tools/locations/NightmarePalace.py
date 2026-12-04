@@ -588,7 +588,7 @@ if __name__ == "__main__":
             o = _objs[k]
             print("  %-16s %s" % (k, tuple(round(v, 2) for v in o.matrix_world.translation)))
     _preview_lights(_objs)
-    L.finish(NAME, budget=20000, night=True, extra_views=[
+    L.finish(NAME, budget=45000, night=True, extra_views=[
         ("corridorA", (0, 0.6, 1.6), (0, 20, 1.5)),
         ("corridorA_mid", (0, 13.2, 1.6), (0, 25, 1.3)),
         ("spider", (0.3, 21.6, 1.6), (0, 25.0, 1.2)),
