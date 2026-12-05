@@ -594,7 +594,9 @@ namespace MiniGames.HideAndSeek
                 "Harem koridorundasın. Küçük kardeşin saklambaç oynamak istiyor — ebe sensin.",
                 new[]
                 {
-                    "Kardeşin saklanırken gözlerini kapatıp 10'a kadar sayarsın.",
+                    Presenting
+                        ? "Kardeşin saklanırken gözlerini kapatırsın."
+                        : "Kardeşin saklanırken gözlerini kapatıp 10'a kadar sayarsın.",
                     "Sonra koridorda ve odalarda onu ara. Sağ üstteki <color=#FF8A5C>Sıcak</color> / <color=#F5C75C>Ilık</color> / "
                         + "<color=#79B3FF>Soğuk</color> göstergesi ona ne kadar yakın olduğunu söyler.",
                     "Kıkırdama sesine kulak ver: ses nereden geliyorsa o tarafa yürü.",
@@ -652,21 +654,31 @@ namespace MiniGames.HideAndSeek
             _state = GameState.Counting;
             LockPlayer(true);
             _hud.SetPromptVisible(false);
-            ObjectiveHUD.Set("Gözlerini kapat, 10'a kadar say", RoundDetail());
+            ObjectiveHUD.Set(Presenting ? "Gözlerini kapat" : "Gözlerini kapat, 10'a kadar say", RoundDetail());
 
             _hud.FadeTo(1f, 0.7f);
             yield return new WaitForSeconds(0.8f);
 
-            string small = round == 0 ? "Gözlerini kapattın ve sayıyorsun…" : "Yine gözlerini kapat ve say…";
-            float per = round == 0 ? 0.45f : 0.34f;
-            for (int n = 10; n >= 1; n--)
+            if (Presenting)
             {
-                _hud.SetCountdown(n.ToString(), small);
-                yield return new WaitForSeconds(per);
+                // Sunum modu: 10'dan geriye sayım ve "Geliyorum!" yok. Ekran kısa bir an sessizce kararır,
+                // kardeş bu karanlıkta saklanır (aşağıdaki akış aynen işler), sonra arama hemen başlar.
+                _hud.SetCountdown("", "");
+                yield return new WaitForSeconds(0.3f);
             }
-            _hud.SetCountdown("Geliyorum!", "");
-            yield return new WaitForSeconds(0.6f);
-            _hud.SetCountdown("", "");
+            else
+            {
+                string small = round == 0 ? "Gözlerini kapattın ve sayıyorsun…" : "Yine gözlerini kapat ve say…";
+                float per = round == 0 ? 0.45f : 0.34f;
+                for (int n = 10; n >= 1; n--)
+                {
+                    _hud.SetCountdown(n.ToString(), small);
+                    yield return new WaitForSeconds(per);
+                }
+                _hud.SetCountdown("Geliyorum!", "");
+                yield return new WaitForSeconds(0.6f);
+                _hud.SetCountdown("", "");
+            }
 
             // Kardeş karanlıkta saklanır; bütün kapaklar kapanır.
             foreach (HideAndSeekCover c in _covers.Values) c.SetOpen(false, true);
@@ -874,6 +886,9 @@ namespace MiniGames.HideAndSeek
             cover.IsBusy = false;
             _checkingSpot = false;
         }
+
+        /// <summary>Sunum modu açık mı? Açıkken tur başındaki 10'dan geri sayım ve tur süresi sayacı gösterilmez.</summary>
+        private static bool Presenting => global::Game.Story.PresentationMode.Enabled;
 
         private string RoundDetail()
         {
@@ -1187,7 +1202,9 @@ namespace MiniGames.HideAndSeek
         private void UpdateSearch(Keyboard kb, float dt)
         {
             _roundTimer -= dt;
-            _hud.SetTimer(_roundTimer);
+            // Sunum modu: sağ üstteki "Süre m:ss" geri sayımı gösterilmez; süre sınırı görünmeden işler
+            // (dolarsa kardeş yine kendisi çıkar — sunum hiçbir turda takılı kalmaz).
+            _hud.SetTimer(Presenting ? -1f : _roundTimer);
             if (_roundTimer <= 0f)
             {
                 _resolvedFound = false;

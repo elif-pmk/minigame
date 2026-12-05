@@ -61,8 +61,8 @@ namespace MiniGames.NightmareFather
             TextMeshProUGUI hint = TrainingHUDBuilder.CreateText(
                 "ControlsHint", root,
                 GameInput.Hint(
-                    "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  E: Saklan / Çık  •  Sol tık: Sözü geç  •  Tab: Çıkış",
-                    "Sol çubuk: Yürü  •  Sağ çubuk: Bak  •  L3 / B: Koş  •  X: Saklan / Çık  •  View: Çıkış"),
+                    "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  Sol tık: Sözü geç  •  Tab: Çıkış",
+                    "Sol çubuk: Yürü  •  Sağ çubuk: Bak  •  L3 / B: Koş  •  View: Çıkış"),
                 20f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.45f),
                 TextAlignmentOptions.Bottom,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -144,6 +144,9 @@ namespace MiniGames.NightmareFather
             _subtitlePanel.SetActive(true);
             _subtitleTimer = seconds;
         }
+
+        /// <summary>Altyazı şu an ekranda mı?</summary>
+        public bool SubtitleVisible => _subtitlePanel != null && _subtitlePanel.activeSelf;
 
         public void HideSubtitle()
         {

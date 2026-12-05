@@ -11,6 +11,8 @@ namespace Game.Story
     /// <summary>
     /// Sunum modu (canlı sunum için). Açıkken:
     ///  - Sol üst köşede küçük bir sayaç sahnede geçen süreyi (dd:ss) gösterir; her sahne açılışında 0'dan başlar.
+    ///    Yanındaki yeşil sayaç sunumun toplam süresini tutar: mod açılınca 0'dan başlar, sahne geçişlerinde sıfırlanmaz,
+    ///    yalnızca hikâye sahnelerinde ilerler (ana menüde / hub'da durur).
     ///  - Tab (oyun kolunda View) hikâyede bir sonraki adıma geçer (<see cref="StorySteps.Launch"/>(CurrentIndex + 1)).
     ///    Sahnelerin kendi Tab → hub kodu MiniGameSession.ReturnToHub'a gider; sunum modunda o çağrı da sonraki adıma
     ///    yönlenir (hub'a dönülmez).
@@ -51,6 +53,9 @@ namespace Game.Story
         /// <summary>Sahne açıldığından beri geçen gerçek süre (sn; zaman ölçeğinden bağımsız).</summary>
         public static float SceneElapsed => PresentationModeRunner.SceneElapsed;
 
+        /// <summary>Sunum modu açıldığından beri hikâye sahnelerinde geçen toplam gerçek süre (sn).</summary>
+        public static float TotalElapsed => PresentationModeRunner.TotalElapsed;
+
         /// <summary>
         /// Hikâyede sonraki adıma geçer. Aynı tuş basışında hem bu sınıf hem sahnenin kendi Tab kodu çağırabileceği için
         /// kısa sürede gelen ikinci istek yutulur. Hikâye dışı bir sahnedeyse false döner.
@@ -64,7 +69,8 @@ namespace Game.Story
             if (cur < 0) cur = StorySteps.CurrentIndex;
             if (cur < 0) return false;
 
-            // Son adımda (Final) Tab hiçbir şey yapmaz: sonraki adım yok, hub'a da dönülmez.
+            // Son adımda (Final) sonraki adım yok: Tab burada bir şey yapmaz; sahnenin kendi Tab / bitiş çağrısı
+            // (ReturnToHub) StoryEnding ile ana menüye döner.
             if (cur >= StorySteps.Count - 1) return true;
 
             _lastAdvance = Time.unscaledTime;
@@ -100,6 +106,8 @@ namespace Game.Story
 
         private static bool OnReturnToHub()
         {
+            // Hikâyenin son sahnesi (Final): sunum modu açık da kapalı da hub yerine ana menüye dönülür.
+            if (StoryEnding.TryReturnToMenu()) return true;
             if (!Enabled || !InStoryScene()) return false;
             return NextStep();
         }
@@ -114,11 +122,16 @@ namespace Game.Story
         private Canvas _canvas;
         private TextMeshProUGUI _timer;
         private TextMeshProUGUI _timerShadow;
+        private TextMeshProUGUI _total;
+        private TextMeshProUGUI _totalShadow;
         private TextMeshProUGUI _flash;
         private float _flashUntil;
         private int _shownSeconds = -1;
+        private int _shownTotal = -1;
+        private static float _totalSeconds;
 
         public static float SceneElapsed => Mathf.Max(0f, Time.unscaledTime - _sceneStart);
+        public static float TotalElapsed => _totalSeconds;
 
         internal static void Create()
         {
@@ -138,12 +151,22 @@ namespace Game.Story
             _sceneStart = Time.unscaledTime;
             BuildUi();
             SceneManager.sceneLoaded += OnSceneLoaded;
+            PresentationMode.EnabledChanged += OnEnabledChanged;
             Apply();
+        }
+
+        /// <summary>Mod her açılışta (F8 ya da ana menü butonu) toplam sayaç 0'dan başlar.</summary>
+        private void OnEnabledChanged(bool on)
+        {
+            if (!on) return;
+            _totalSeconds = 0f;
+            _shownTotal = -1;
         }
 
         private void OnDestroy()
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
+            PresentationMode.EnabledChanged -= OnEnabledChanged;
             if (_instance == this) _instance = null;
         }
 
@@ -171,6 +194,18 @@ namespace Game.Story
             Apply();
             if (on)
             {
+                if (PresentationMode.InStoryScene()) _totalSeconds += Time.unscaledDeltaTime;
+                int total = Mathf.FloorToInt(_totalSeconds);
+                if (total != _shownTotal)
+                {
+                    _shownTotal = total;
+                    string tt = total >= 3600
+                        ? (total / 3600) + ":" + (total / 60 % 60).ToString("00") + ":" + (total % 60).ToString("00")
+                        : (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
+                    _total.text = tt;
+                    _totalShadow.text = tt;
+                }
+
                 int secs = Mathf.FloorToInt(SceneElapsed);
                 if (secs != _shownSeconds)
                 {
@@ -201,6 +236,8 @@ namespace Game.Story
             {
                 _timer.gameObject.SetActive(on);
                 _timerShadow.gameObject.SetActive(on);
+                _total.gameObject.SetActive(on);
+                _totalShadow.gameObject.SetActive(on);
             }
         }
 
@@ -232,6 +269,11 @@ namespace Game.Story
                 TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(13.5f, -3.5f), new Vector2(160f, 26f));
             _timer = MakeText(canvasGo.transform, "Timer", 21f, new Color(1f, 1f, 1f, 0.85f),
                 TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(12f, -2f), new Vector2(160f, 26f));
+            // Toplam süre: sahne sayacının sağında, yeşil.
+            _totalShadow = MakeText(canvasGo.transform, "TotalShadow", 21f, new Color(0f, 0f, 0f, 0.7f),
+                TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(91.5f, -3.5f), new Vector2(160f, 26f));
+            _total = MakeText(canvasGo.transform, "Total", 21f, new Color(0.35f, 0.95f, 0.45f, 0.95f),
+                TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(90f, -2f), new Vector2(160f, 26f));
 
             _flash = MakeText(canvasGo.transform, "Flash", 26f, new Color(1f, 0.93f, 0.75f, 1f),
                 TextAlignmentOptions.Top, new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(900f, 40f));

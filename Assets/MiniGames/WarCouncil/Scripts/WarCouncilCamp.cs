@@ -138,26 +138,21 @@ namespace MiniGames.WarCouncil
             t.Questions[0] = "Babamı en son ne zaman gördün?";
             t.Answers[0].Add(L(WarCouncilHud.SpeakerOldSipahi, _oldSipahi, R("asker", W, 7)));
             t.Questions[1] = "O gece ziyafette miydin?";
-            t.Answers[1].Add(L(WarCouncilHud.SpeakerOldSipahi, _oldSipahi, R("asker", W, 8)));
-            t.Answers[1].Add(L(WarCouncilHud.SpeakerOldSipahi, _oldSipahi, PoisonRumors.Deflect("asker"), () => _oldSipahi.LookDown(3f)));
+            t.Answers[1].Add(L(WarCouncilHud.SpeakerOldSipahi, _oldSipahi, R("asker", W, 8), () => _oldSipahi.LookDown(3f)));
 
             t = NewTalk("hekim", _hekim);
-            t.Greeting.Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", W, 0)));
             t.Greeting.Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", W, 2)));
             t.Questions[0] = "Ağaşehzademin başındaydın. Ne gördün?";
             t.Answers[0].Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", E, 0)));
-            t.Answers[0].Add(L(WarCouncilHud.SpeakerThought, null, "<i>" + R("ic_ses", E, 1) + "</i>"));
             t.Questions[1] = "“Yemekten dokundu” demişsin. Öyle mi?";
-            t.Answers[1].Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", W, 1)));
-            t.Answers[1].Add(L(WarCouncilHud.SpeakerHekim, _hekim, PoisonRumors.Deflect("hekim"), () => _hekim.LookDown(3f)));
+            t.Answers[1].Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", W, 1), () => _hekim.LookDown(3f)));
 
             t = NewTalk("asci", _cook);
             t.Greeting.Add(L(WarCouncilHud.SpeakerCook, _cook, R("asci", W, 0)));
             t.Questions[0] = "Ziyafetin yemeğini kim pişirdi?";
             t.Answers[0].Add(L(WarCouncilHud.SpeakerCook, _cook, R("asci", W, 1)));
             t.Questions[1] = "Kadehleri kim taşıdı?";
-            t.Answers[1].Add(L(WarCouncilHud.SpeakerCook, _cook, R("asci", W, 2)));
-            t.Answers[1].Add(L(WarCouncilHud.SpeakerCook, _cook, PoisonRumors.Deflect("asci"), () => _cook.LookDown(2.5f)));
+            t.Answers[1].Add(L(WarCouncilHud.SpeakerCook, _cook, R("asci", W, 2), () => _cook.LookDown(2.5f)));
 
             t = NewTalk("saka", _boy);
             t.Enabled = false; // kapıdaki sahneden sonra açılır
@@ -172,10 +167,8 @@ namespace MiniGames.WarCouncil
             t.Greeting.Add(L(WarCouncilHud.SpeakerHalfBrother, _brother1, R("uvey_kardes", W, 0)));
             t.Questions[0] = "Ağaşehzademin ölümüne ne dersiniz?";
             t.Answers[0].Add(L(WarCouncilHud.SpeakerHalfBrother, _brother2, R("uvey_kardes", E, 1)));
-            t.Answers[0].Add(L(WarCouncilHud.SpeakerThought, null, "<i>" + R("ic_ses", E, 4) + "</i>"));
             t.Questions[1] = "Anneniz ne diyor?";
             t.Answers[1].Add(L(WarCouncilHud.SpeakerHalfBrother, _brother1, R("uvey_kardes", E, 3)));
-            t.Answers[1].Add(L(WarCouncilHud.SpeakerHalfBrother, _brother2, PoisonRumors.Deflect("uvey_kardes")));
 
             t = NewTalk("lala", _lala);
             t.Enabled = false; // kapıda karşıladıktan sonra
@@ -222,8 +215,7 @@ namespace MiniGames.WarCouncil
             _hud.FadeTo(0f, 2.4f);
             yield return new WaitForSeconds(1.6f);
             LockPlayer(false);
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Irmağın öbür yakasında Karaca'nın ateşleri. Bu yakada babamınkiler.</i>", 4.0f);
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Ağabeyimin yerine ben geldim. Kimse sormadı.</i>", 3.4f);
+            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Karşı yakada Karaca'nın ateşleri. Ağabeyimin yerine ben geldim; kimse sormadı.</i>", 4.4f);
             ObjectiveHUD.Set("Otağa git", "Baban ve beyler seni bekliyor. Otağ, ordugâhın ortasındaki kırmızı kuşaklı büyük çadır.");
             _hud.SetGameplayUiVisible(true);
             _campBest = Flat(_player.transform.position, _env.DoorOutside);
@@ -365,11 +357,10 @@ namespace MiniGames.WarCouncil
                 CampTalk left = _activeTalk;
                 left.Open = false;
                 _activeTalk = null;
-                // Üvey kardeşler arkadan bir şey söyler (bir kez)
+                // (2026-12-05: üvey kardeşlerin arkadan sözü diyalog kısaltmasında çıkarıldı)
                 if (left.Key == "kardesler" && left.Greeted && !_brothersBehindDone)
                 {
                     _brothersBehindDone = true;
-                    Enqueue(WarCouncilHud.SpeakerHalfBrother, _brother2, "<i>(arkandan)</i> " + R("uvey_kardes", PoisonRumors.StageEarly, 2));
                 }
             }
         }
@@ -400,10 +391,9 @@ namespace MiniGames.WarCouncil
             const string W = PoisonRumors.StageWar;
             _gA1.SetLookAt(true, _gA2.HeadPosition);
             _gA2.SetLookAt(true, _gA1.HeadPosition);
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _gA1, R("asker", W, 2));
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _gA2, R("asker", W, 3));
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _gA1, R("asker", W, 4));
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _gA2, R("asker", W, 5), 3.6f);
+            // (2026-12-05 kısaltma: PoisonRumors asker W 2-5 iki satırda birleştirildi)
+            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _gA1, "Yaşlı bey oğlunu gömdü, bu yaşında kalktı geldi. Küçüğü de veliaht yaptı.", 4.2f);
+            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _gA2, "Veliaht ziyafette şerbet içmiş, sabahı görmemiş. Hekim 'yemekten dokundu' demiş. Yüksek sesle.", 4.6f);
             // Bey yaklaşınca: ani sessizlik
             Vector3 cam = mainCamera.transform.position;
             _gA1.SetLookAt(true, cam);
@@ -443,7 +433,6 @@ namespace MiniGames.WarCouncil
 
             yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperB, R("kamp", W, 3), 3.8f);
             _whisperA.SetLookAt(true, mainCamera.transform.position);
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperA, "Sus.", 1.6f);
             _whisperB.SetLookAt(true, mainCamera.transform.position);
             _whisperA.LookDown(3.2f);
             _whisperB.LookDown(3.2f);
@@ -452,11 +441,8 @@ namespace MiniGames.WarCouncil
             _whisperB.SetLookAt(false, Vector3.zero);
 
             _lala.FacePoint(_player.transform.position, false);
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Geldin mi, şehzadem. Baban içeride; Alp Ağa'yla Turgut haritayı açmışlar.");
             _lala.LookDown(2.6f);
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Öksürüğü artmış. Hekim 'yatsın' dedi; dinlemedi.", 3.4f);
-
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, R("lala", PoisonRumors.StageEarly, 0));
+            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Geldin mi, şehzadem. Baban içeride. Öksürüğü artmış; hekim 'yatsın' dedi, dinlemedi.", 4.4f);
 
             ObjectiveHUD.Set("Otağa gir", "Beyler içeride seni bekliyor.");
             _env.SetEnterInteractable(true);
@@ -502,7 +488,6 @@ namespace MiniGames.WarCouncil
             yield return SayWait(WarCouncilHud.SpeakerAkinci, _akinci1, R("asker", PoisonRumors.StageWar, 1));
             yield return SayWait(WarCouncilHud.SpeakerAkinci, _akinci2, R("kamp", PoisonRumors.StageWar, 4));
             _akinci1.SetLookAt(true, mainCamera.transform.position);
-            yield return SayWait(WarCouncilHud.SpeakerAkinci, _akinci1, PoisonRumors.Deflect("kamp"), 2.0f);
             _akinci1.LookDown(3f);
             _akinci2.LookDown(3f);
             yield return new WaitForSeconds(0.8f);
@@ -633,7 +618,6 @@ namespace MiniGames.WarCouncil
             _dawnWhisperStarted = true;
             Progress();
             yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperA, "…" + R("asker", PoisonRumors.StageWar, 9));
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperB, "Ağabeyi yaşasaydı, yanında o dururdu. Şerbeti de—");
             _whisperA.SetLookAt(true, mainCamera.transform.position);
             yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperA, "Sus! Şehzade çıktı.", 2.4f);
             _whisperA.Bow(1.6f);

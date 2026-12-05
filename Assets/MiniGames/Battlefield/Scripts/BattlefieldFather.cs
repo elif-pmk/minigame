@@ -65,7 +65,7 @@ namespace MiniGames.Battlefield
             _father.Cough(1.5f);
             yield return new WaitForSeconds(0.8f);
             _father.FacePoint(_rider.transform.position);
-            yield return SayWait(BattlefieldHud.SpeakerFather, "“Bu saatte konuşma. Bekle. Irmak acele edeni sever.”", 4.2f, _father, 0.6f);
+            yield return SayWait(BattlefieldHud.SpeakerFather, "“Bekle. Irmak acele edeni sever.”", 3.2f, _father, 0.6f);
             _father.FacePoint(BattlefieldWorld.CommandSpot + new Vector3(5f, 0f, 30f));
         }
 
@@ -156,8 +156,7 @@ namespace MiniGames.Battlefield
         {
             _audio.SetWind(0.3f);
             yield return LookAtSmooth(_fatherBodyPos + Vector3.up * 0.15f, 1.8f);
-            yield return new WaitForSeconds(1.6f);
-            yield return SayWait(BattlefieldHud.SpeakerThoughtPrince, "“Yüzünü örtmüşler.”", 3.0f, null, 1.0f);
+            yield return new WaitForSeconds(2.6f); // (2026-12-05: "Yüzünü örtmüşler." çıkarıldı; görüntü kendini anlatır)
 
             _turgutFoot.FacePoint(_fatherBodyPos, false);
             yield return SayWaitFigure(BattlefieldHud.SpeakerTurgut, "“Beni çıkarmaya indi.”", 2.8f, _turgutFoot, 1.0f);

@@ -43,6 +43,7 @@ namespace MiniGames.Battlefield
         private float _fadeAlpha, _fadeTarget, _fadeSpeed = 1f;
         private float _bars, _barsTarget;
         private float _captionAlpha, _captionTarget, _captionTimer;
+        private bool _captionQuick; // sol tıkla geçildi: hızlı söner
         private const float BarHeight = 64f;
 
         public float FadeAlpha => _fadeAlpha;
@@ -160,6 +161,18 @@ namespace MiniGames.Battlefield
             _caption.text = text;
             _captionTarget = 1f;
             _captionTimer = seconds;
+            _captionQuick = false;
+        }
+
+        /// <summary>Yer / vakit yazısı ("Sınır ırmağı — şafak", "Kuşluk vakti") şu an ekranda mı (sönmeye başlamadı)?</summary>
+        public bool CaptionVisible => _caption != null && _captionTimer > 0f;
+
+        /// <summary>Yer / vakit yazısını hızlıca söndürür (sol tıkla geçme).</summary>
+        public void HideCaption()
+        {
+            _captionTimer = 0f;
+            _captionTarget = 0f;
+            _captionQuick = true;
         }
 
         public void Say(string speaker, string line, float seconds)
@@ -214,7 +227,7 @@ namespace MiniGames.Battlefield
                     _captionTimer -= dt;
                     if (_captionTimer <= 0f) _captionTarget = 0f;
                 }
-                _captionAlpha = Mathf.MoveTowards(_captionAlpha, _captionTarget, dt * 0.8f);
+                _captionAlpha = Mathf.MoveTowards(_captionAlpha, _captionTarget, dt * (_captionQuick ? 6f : 0.8f));
                 Color c = _caption.color;
                 c.a = _captionAlpha;
                 _caption.color = c;

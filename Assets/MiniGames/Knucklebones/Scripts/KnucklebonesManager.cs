@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using Game.Story;
 using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -1572,19 +1573,22 @@ namespace MiniGames.Knucklebones
         private IEnumerator CaptionRoutine(string text)
         {
             const float fadeIn = 1.2f, hold = 3.4f, fadeOut = 1.0f;
+            TitleCardSkip card = new TitleCardSkip(); // sol tık ara yazının tamamını geçer (belirirken de; hızlı söner)
             float t = 0f;
-            while (t < fadeIn)
+            while (t < fadeIn && !card.Poll())
             {
                 t += Time.deltaTime;
                 _hud.SetCaption(text, t / fadeIn);
                 yield return null;
             }
-            yield return DialogueInput.Wait(hold);   // iç ses satırı: sol tıkla erken söner
+            float shownAlpha = Mathf.Clamp01(t / fadeIn);
+            yield return card.Wait(hold);
+            float outSeconds = card.Fade(fadeOut);
             t = 0f;
-            while (t < fadeOut)
+            while (t < outSeconds)
             {
                 t += Time.deltaTime;
-                _hud.SetCaption(null, 1f - t / fadeOut);
+                _hud.SetCaption(null, shownAlpha * (1f - t / outSeconds));
                 yield return null;
             }
             _hud.SetCaption(null, 0f);

@@ -243,6 +243,8 @@ namespace MiniGames.Battlefield
             _hud.Tick(dt);
             _audio.Tick(dt);
             TickCallouts(dt);
+            // Yer / vakit yazısı: sol tık söndürür (sözler önce geçer; hücumda Suppressed, brifingde kapalı).
+            if (_hud.CaptionVisible && DialogueInput.TryConsumeAdvance()) _hud.HideCaption();
 
             if (!_inAftermath)
             {
@@ -408,11 +410,8 @@ namespace MiniGames.Battlefield
             }
             _alp.FacePoint(spot + new Vector3(0f, 0f, 30f));
 
-            yield return SayWait(BattlefieldHud.SpeakerAlp, "“Beyim. Şehzadem. Saflar dediğiniz gibi dizildi.”", 3.2f, _alp);
+            // (2026-12-05 kısaltma: selam + diziliş tek satır; gözcü ve Lala satırları çıkarıldı)
             yield return SayWait(BattlefieldHud.SpeakerAlp, DeploymentLine(), 5.6f, _alp);
-            yield return SayWait(BattlefieldHud.SpeakerAlp, ScoutLine(), 4.6f, _alp);
-            _lala.FacePoint(_rider.transform.position);
-            yield return SayWait(BattlefieldHud.SpeakerLala, "“Bu tepede ağabeyin duracaktı… Şimdi sen duruyorsun, şehzadem.”", 4.2f, _lala);
             yield return FatherDawnRoutine();
             _lala.FacePoint(spot + new Vector3(0f, 0f, 30f));
             _herald.FacePoint(_rider.transform.position);
@@ -423,16 +422,8 @@ namespace MiniGames.Battlefield
 
         private string DeploymentLine()
         {
-            return "“Okçular " + BattlefieldPlan.At(_plan.Archers) + ", azap " + BattlefieldPlan.At(_plan.Azap) + ". Sipahi "
+            return "“Beyim, şehzadem: saflar dizildi. Okçular " + BattlefieldPlan.At(_plan.Archers) + ", azap " + BattlefieldPlan.At(_plan.Azap) + ". Sipahi "
                    + BattlefieldPlan.At(_plan.Sipahi) + ", Turgut'un akıncıları " + BattlefieldPlan.At(_plan.Akinci) + ".”";
-        }
-
-        private string ScoutLine()
-        {
-            if (_plan.Scouts <= 0) return "“Gözcü yollamadık. Irmağın öte yanı sis… Gözümüz kulağımız açık olsun, şehzadem.”";
-            if (_plan.Scouts == 1) return "“Gözcümüz döndü. Kampta ateş çokmuş; nereden geçecekleri belli değil.”";
-            return "“Gözcüler döndü. Gece kampta at kişnemesi çokmuş… Yola çıkınca ilk biz duyarız, şehzadem.”";
-
         }
 
         // ------------------------------------------------------------------

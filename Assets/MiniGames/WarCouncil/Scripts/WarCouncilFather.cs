@@ -82,8 +82,7 @@ namespace MiniGames.WarCouncil
             const string W = PoisonRumors.StageWar;
             _father.Cough(1.4f);
             yield return new WaitForSeconds(0.9f);
-            yield return SayWait(WarCouncilHud.SpeakerFather, _father, "Geldin.", 1.8f);
-            yield return SayWait(WarCouncilHud.SpeakerFather, _father, R("baba", W, 2));
+            yield return SayWait(WarCouncilHud.SpeakerFather, _father, "Geldin. " + R("baba", W, 2));
             _father.LookDown(2.4f);
             yield return new WaitForSeconds(0.9f);
             if (mainCamera != null)
@@ -147,9 +146,7 @@ namespace MiniGames.WarCouncil
             if (_father == null || _env.FatherHorse == null) yield break;
             yield return WaitQuiet();
             _father.Cough(1.6f);
-            yield return SayWait(WarCouncilHud.SpeakerFather, _father, "<i>(öksürür)</i> Uyuyabildin mi?", 2.6f);
-            yield return SayWait(WarCouncilHud.SpeakerHero, null, "Biraz, baba.", 2.0f);
-            yield return SayWait(WarCouncilHud.SpeakerFather, _father, "Ben ilk seferimden önce hiç uyumadım.", 3.0f);
+            yield return SayWait(WarCouncilHud.SpeakerFather, _father, "<i>(öksürür)</i> Uyuyabildin mi? Ben ilk seferimden önce hiç uyumadım.", 3.6f);
             yield return SayWait(WarCouncilHud.SpeakerFather, _father, "Bin atına. Irmakta görüşürüz.", 2.8f);
             if (!_fatherRiding) StartCoroutine(FatherRideOutRoutine());
         }

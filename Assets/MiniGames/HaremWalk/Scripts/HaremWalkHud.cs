@@ -129,6 +129,15 @@ namespace MiniGames.HaremWalk
             _ambientTimer = seconds;
         }
 
+        /// <summary>Ortam satırı şu an ekranda mı?</summary>
+        public bool AmbientVisible => _ambientTimer > 0f;
+
+        /// <summary>Ortam satırını söndürür (sol tıkla geçme).</summary>
+        public void HideAmbient()
+        {
+            _ambientTimer = 0f;
+        }
+
         public void HideSubtitle()
         {
             _subtitleTimer = 0f;

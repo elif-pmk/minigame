@@ -32,6 +32,7 @@ namespace MiniGames.WarCouncil
         private readonly List<Line> _queue = new List<Line>();
         private float _busyUntil;
         private bool _queuedLineShowing; // ekrandaki satır sıradan mı geldi (sol tıkla Update'te geçilir)
+        private int _lineWaits;          // LineWait ile beklenen satır sayısı (o sırada tığı LineWait tüketir)
         private WarFigure _speaker;
         private float _placementOpenedAt;
 
@@ -41,7 +42,7 @@ namespace MiniGames.WarCouncil
         private readonly Dictionary<WarFigure, Vector3> _gazePoint = new Dictionary<WarFigure, Vector3>();
 
         // Yan olaylar
-        private bool _eavesdropDone, _gossipDone, _servantDone, _drinking, _fatherLineDone;
+        private bool _eavesdropDone, _servantDone, _drinking, _fatherLineDone;
         private bool _commentFires, _commentVillage;
         private readonly HashSet<ScoutId> _scoutCommented = new HashSet<ScoutId>();
         private float _nextCommentAt;
@@ -69,7 +70,8 @@ namespace MiniGames.WarCouncil
         private void ProcessQueue()
         {
             // Sıradan gelen satır ekrandayken sol tık onu geçirir
-            if (_queuedLineShowing && Time.time < _busyUntil && DialogueInput.TryConsumeAdvance()) SkipLine();
+            // Kimsenin beklemediği satırlar da (yan olayların Say'leri, LineWait'ten uzun süren satırlar) tıkla geçer.
+            if ((_queuedLineShowing || _lineWaits == 0) && Time.time < _busyUntil && DialogueInput.TryConsumeAdvance()) SkipLine();
             if (_queue.Count == 0 || Time.time < _busyUntil) return;
             Line l = _queue[0];
             _queue.RemoveAt(0);
@@ -101,7 +103,9 @@ namespace MiniGames.WarCouncil
         private IEnumerator LineWait(float seconds)
         {
             float start = Time.time;
+            _lineWaits++;
             yield return DialogueInput.Wait(seconds);
+            _lineWaits--;
             if (Time.time - start < seconds - 0.02f) SkipLine();
         }
 
@@ -167,7 +171,6 @@ namespace MiniGames.WarCouncil
             yield return new WaitForSeconds(0.6f);
             yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Raporlar masada, şehzadem. Gece boyu geldiler.");
             yield return FatherOpeningRoutine();
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Babamın masası. Babamın adamları. Hepsi bana bakıyor; babam da.</i>", 4.0f);
         }
 
         // ------------------------------------------------------------------
@@ -179,13 +182,12 @@ namespace MiniGames.WarCouncil
             if (n.Initial && n.Region == WarRegions.Tepe && !_commentFires)
             {
                 _commentFires = true;
-                Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Ateş saymak kolaydır, şehzadem. Ateşin başındaki adamı saymak zor. Karaca bu oyunu bilir.");
-                Enqueue(WarCouncilHud.SpeakerTurgut, _turgut, "Ya da ateş neredeyse adam da oradadır. Bazen iş bu kadar basittir.");
+                Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Ateş saymak kolaydır, şehzadem. Ateşin başındaki adamı saymak zor.");
+                Enqueue(WarCouncilHud.SpeakerTurgut, _turgut, "Ya da ateş neredeyse adam da oradadır.");
             }
             else if (n.Initial && n.Region == WarRegions.Koy && !_commentVillage)
             {
-                _commentVillage = true;
-                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Korkmuş adam her sesi düşman sanır, şehzadem. Ama bazen düşman gerçekten oradadır.");
+                _commentVillage = true; // (2026-12-05: Lala'nın köy yorumu kısaltmada çıkarıldı)
             }
 
             if (n.HasScout && !_scoutCommented.Contains(n.Scout))
@@ -267,34 +269,8 @@ namespace MiniGames.WarCouncil
             else if (region == WarRegions.Yedek)
             {
                 if (k == "akinci") Opt(opts, true, "Akıncı yedekte mi? Akıncı beklemez, şehzadem, salınır!");
-                else Opt(opts, false, "Yedek iyidir. İlk hücum hep yanlış yere gider.");
             }
-            else if (k == "sipahi")
-            {
-                if (ford)
-                {
-                    Opt(opts, false, "Sipahiyi suya sokma, şehzadem. Suda at ağırlaşır.");
-                    Opt(opts, true, "Sipahi geçidi bir hamlede alır!");
-                }
-                else if (region == WarRegions.Koru) Opt(opts, false, "Ağaç arasında mızrak işe yaramaz, şehzadem.");
-                else Opt(opts, true, "Sipahi tepeye çıkarsa vadiyi görür. Görmek yarı zaferdir.");
-            }
-            else if (k == "okcu")
-            {
-                if (region == WarRegions.Tepe)
-                {
-                    Opt(opts, false, "Tepede okçu, iyi. Tepeyi önce biz tutarsak.");
-                    Opt(opts, true, "Okçu tepede bekler, savaş aşağıda biter.");
-                }
-                else if (ford) Opt(opts, true, "Okçular geçidin başında; suya gireni tek tek alırlar.");
-                else Opt(opts, false, "Koruda okçu ok atamaz, şehzadem; dal tutar.");
-            }
-            else if (k == "azap")
-            {
-                if (region == WarRegions.Koru) Opt(opts, false, "Azaplar koruda iyi saklanır. Ama koruda düşman varsa ilk onlar görür.");
-                else if (ford) Opt(opts, false, "Azaplar geçidi tutar, şehzadem. Kazık çaksınlar.");
-                else Opt(opts, true, "Yayayı tepeye mi? Çıkana kadar savaş biter, şehzadem.");
-            }
+            // (2026-12-05 kısaltma: sipahi / okçu / azap taşlarına yorum yapılmaz)
             else if (k == "akinci")
             {
                 if (region == WarRegions.Koru) Opt(opts, true, "Akıncı korudan dolanır, arkalarına çıkar. Bana bırakın!");
@@ -305,7 +281,7 @@ namespace MiniGames.WarCouncil
             if (opts.Count == 0) return;
             Line pick = opts[Random.Range(0, opts.Count)];
             Enqueue(pick.Speaker, pick.Who, pick.Text);
-            _nextCommentAt = Time.time + 7f;
+            _nextCommentAt = Time.time + 12f;
         }
 
         private void Opt(List<Line> opts, bool turgut, string text)
@@ -355,13 +331,6 @@ namespace MiniGames.WarCouncil
                 return;
             }
 
-            if (!_gossipDone && _placementOpen && _servantDone && !_asideRunning && Time.time > _placementOpenedAt + 45f && Idle())
-            {
-                _gossipDone = true;
-                StartCoroutine(GossipRoutine());
-                return;
-            }
-
             // Ara ara tartışma (sırayla; tükenince susarlar)
             if (_placementOpen && Idle() && Time.time >= _nextChatterAt && _held == null)
             {
@@ -385,18 +354,10 @@ namespace MiniGames.WarCouncil
                     if (_father != null)
                         Enqueue(WarCouncilHud.SpeakerFather, _father, "Ona sor.", 2.2f, () => _father.Nod(0.8f));
                     break;
-                case 1: Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Acele işe şeytan karışır. Babanız hep böyle der."); break;
-                case 2: Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Karaca yaşlı kurttur. Ateşi bir yerde yakar, sürüyü başka yerde tutar."); break;
-                case 3: Enqueue(WarCouncilHud.SpeakerTurgut, _turgut, "Geçidi tutan ırmağı tutar, ırmağı tutan vadiyi!"); break;
-                case 4:
+                // (2026-12-05 kısaltma: dolgu sözler çıkarıldı; 4 söz kaldı)
+                case 1: Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Karaca yaşlı kurttur. Ateşi bir yerde yakar, sürüyü başka yerde tutar."); break;
+                case 2:
                     Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Ağabeyiniz bu masada hep sağımda dururdu.", 3.4f, () => _alp.LookDown(4f));
-                    break;
-                case 5: Enqueue(WarCouncilHud.SpeakerLala, _lala, "Kim ne derse desin, karar senin, şehzadem. Ben yalnızca yaşlıyım."); break;
-                case 6: Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Yedeksiz savaşa giren, ikinci saatte dua eder."); break;
-                case 7: Enqueue(WarCouncilHud.SpeakerTurgut, _turgut, "Sabaha kadar düşünürsek sabah bizi düşünmez, şehzadem."); break;
-                case 8:
-                    if (_father != null)
-                        Enqueue(WarCouncilHud.SpeakerFather, _father, "<i>(öksürür)</i> …Devam edin.", 2.6f, () => _father.Cough(1.6f));
                     break;
             }
         }
@@ -416,14 +377,10 @@ namespace MiniGames.WarCouncil
             GazeOverride(_turgut, mainCamera.transform.position, 1.6f);
             yield return new WaitForSeconds(0.9f);
             _turgut.LookDown(2.6f);
-            Say(WarCouncilHud.SpeakerAlp, _alp, "Şehzadem.", 1.6f);
-            yield return LineWait(1.9f);
-            Say(WarCouncilHud.SpeakerAlp, _alp, "Savaştan sonra, şehzadem. Önce savaş.", 3.2f);
-            yield return LineWait(3.5f);
+            Say(WarCouncilHud.SpeakerAlp, _alp, "Şehzadem. …Savaştan sonra. Önce savaş.", 3.4f);
+            yield return LineWait(3.7f);
             // Turgut masanın doğusundaki yerine geçer (direğin kuzeyinden dolanarak)
             _turgut.WalkPath(new[] { new Vector3(-1.7f, 0f, 0.6f), new Vector3(1.7f, 0f, 0.6f), _env.TurgutPos }, 1.2f);
-            Say(WarCouncilHud.SpeakerThought, null, "<i>Sustular. Ben yaklaşınca hep susuyorlar.</i>", 3.6f);
-            yield return LineWait(3.8f);
             float guard = 0f;
             while (_turgut.IsWalking && guard < 8f)
             {
@@ -431,23 +388,6 @@ namespace MiniGames.WarCouncil
                 yield return null;
             }
             _turgut.FacePoint(_env.MapCenter, false);
-            _asideRunning = false;
-        }
-
-        private IEnumerator GossipRoutine()
-        {
-            _asideRunning = true;
-            GazeOverride(_turgut, _alp.HeadPosition, 3.6f);
-            Say(WarCouncilHud.SpeakerTurgut, _turgut, "<i>(Alp Ağa'ya)</i> Ordugâhta kimi Gülbahar Hatun diyor, kimi Nigâr Hatun. Kimi de…", 4.2f);
-            yield return LineWait(3.8f);
-            GazeOverride(_turgut, mainCamera.transform.position, 1.4f);
-            yield return new WaitForSeconds(1.2f);
-            _turgut.LookDown(2.6f);
-            GazeOverride(_alp, _turgut.HeadPosition, 3f);
-            Say(WarCouncilHud.SpeakerAlp, _alp, "Kimi de çenesini tutar, Turgut.", 2.8f);
-            yield return LineWait(3.2f);
-            Say(WarCouncilHud.SpeakerThought, null, "<i>Kimi de… Bitirmedi. Bitirmesine gerek yok.</i>", 3.6f);
-            yield return LineWait(3.8f);
             _asideRunning = false;
         }
 
@@ -480,7 +420,6 @@ namespace MiniGames.WarCouncil
             GazeOverride(_servant, _lala.HeadPosition, 1.3f);
             yield return new WaitForSeconds(1.2f);
             while (Time.time < _busyUntil) yield return null;
-            Say(WarCouncilHud.SpeakerThought, null, "<i>Eli titriyor. Herkes ne içtiğime bakıyor… ya da kime ne içirdiğime.</i>", 4.6f);
             _servant.Bow(1.2f);
             yield return LineWait(1.2f);
 
@@ -508,7 +447,7 @@ namespace MiniGames.WarCouncil
             LockPlayer(true, true);
             _queue.Clear();
 
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Dur, şehzadem.", 1.6f);
+            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Dur, şehzadem. Önce ben.", 2.0f);
             _lala.SetBlockerEnabled(false);
             Vector3 lalaHome = _lala.transform.position;
             _lala.WalkPath(new[] { new Vector3(-1.25f, 0f, -2.6f) }, 1.1f);
@@ -522,7 +461,6 @@ namespace MiniGames.WarCouncil
             _lala.HoldArm(true);
             yield return new WaitForSeconds(0.5f);
             yield return MoveCup(() => _lala.HandPosition + Vector3.down * 0.03f, 0.5f);
-            Say(WarCouncilHud.SpeakerLala, _lala, "Önce ben. Yaşlı adamın boğazı çabuk kurur.", 3.0f);
             yield return MoveCup(() => _lala.HeadPosition + _lala.transform.forward * 0.12f + Vector3.down * 0.08f, 0.7f);
             yield return HoldCup(() => _lala.HeadPosition + _lala.transform.forward * 0.12f + Vector3.down * 0.08f, 1.2f);
             yield return MoveCup(() => _lala.HandPosition + Vector3.down * 0.03f, 0.5f);

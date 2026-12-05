@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using Game.Story;
 using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -690,13 +691,14 @@ namespace MiniGames.NightmarePalace
 
             _hud.HideSubtitle();
             ObjectiveHUD.Hide();
+            TitleCardSkip card = new TitleCardSkip(); // sol tık ara yazının tamamını geçer (hızlı söner)
             _hud.ShowCenterText("Uyandım. Ağabeyim hala sağdı.\nBundan utandım.", 2f);
-            yield return DialogueInput.Wait(5.5f);
+            yield return card.Wait(5.5f);
 
             PlayerPrefs.SetInt(PrefsKey, _caughtCount);
             PlayerPrefs.Save();
-            _hud.HideCenterText(1.5f);
-            yield return new WaitForSeconds(2f);
+            _hud.HideCenterText(card.Fade(1.5f));
+            yield return card.Wait(2f);
 
             LeaveGame(true);
         }
