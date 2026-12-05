@@ -21,8 +21,14 @@ EditorBuildSettings:
     path: Assets/MiniGames/BoarChase/Scenes/BoarChase_Scene.unity
     guid: a1b2c3d400064a108b20000000000053
   - enabled: 1
-    path: Assets/Scenes/GetStarted_Scene.unity
-    guid: 6888813f2bd9e4521b9b1343abf0c60f
+    path: Assets/MiniGames/DivanCouncil/Scenes/DivanCouncil_Scene.unity
+    guid: c200000200014c108b20000000000002
+  - enabled: 1
+    path: Assets/MiniGames/DivanCall/Scenes/DivanCall_Scene.unity
+    guid: 3809eb5994e1439aa6b9ce046f128ec3
+  - enabled: 1
+    path: Assets/MiniGames/HaremWalk/Scenes/HaremWalk_Scene.unity
+    guid: dd08ae3a275e41649892c6d16baa46bf
   - enabled: 1
     path: Assets/MiniGames/HideAndSeek/Scenes/HideAndSeek_Scene.unity
     guid: 4b5c75d05b774e49a06063d2de3bb1f0
@@ -36,7 +42,19 @@ EditorBuildSettings:
     path: Assets/MiniGames/NightmareStable/Scenes/NightmareStable_Scene.unity
     guid: 7dc04c8c68ab43daafad96060ec520e3
   - enabled: 1
+    path: Assets/MiniGames/PrinceRoom/Scenes/PrinceRoom_Scene.unity
+    guid: 604a849b3ab648e3a95ecaf6227498e9
+  - enabled: 1
+    path: Assets/MiniGames/SageTea/Scenes/SageTea_Scene.unity
+    guid: f8ff945ea33e40048bf0fbb57ac08269
+  - enabled: 1
+    path: Assets/MiniGames/Stable/Scenes/Stable_Scene.unity
+    guid: 8049307bed8643229a40fa04c45c44d4
+  - enabled: 1
     path: Assets/MiniGames/TamburGazel/Scenes/TamburGazel_Scene.unity
     guid: 10c90274670f4b64861bcad14d8a99a5
+  - enabled: 1
+    path: Assets/Scenes/GetStarted_Scene.unity
+    guid: 6888813f2bd9e4521b9b1343abf0c60f
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

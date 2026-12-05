@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: DivanCouncil_Def
   m_EditorClassIdentifier: 
   miniGameId: divan_council
-  displayName: "Divan Kararlar\u0131 & \xC7ar\u015F\u0131"
-  ownerName: Elif
-  description: "Devlet belgelerini m\xFCh\xFCrle, tebdil-i k\u0131yafet \xE7ar\u015F\u0131ya in, halk\u0131 dinle ve yankesicilere m\xFCdahale et."
+  displayName: "Divan Kararları & Çarşı"
+  ownerName: "Elif"
+  description: "Devlet belgelerini mühürle, tebdil-i kıyafet çarşıya in, halkı dinle ve yankesicilere müdahale et."
   sceneName: DivanCouncil_Scene
   realm: 0
   worldPosition: {x: 42, y: 0, z: 30}
