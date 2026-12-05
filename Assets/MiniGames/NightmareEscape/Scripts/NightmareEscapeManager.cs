@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Text;
 using Game.Core;
 using TMPro;
 using UnityEngine;
@@ -22,6 +21,9 @@ namespace MiniGames.NightmareEscape
     {
         private const string SpeakerThought = "<color=#B9C8FF><i>Şehzade (içinden)</i></color>\n";
         private const string SpeakerMonster = "<color=#E89A8A><b>Canavar Sultan</b></color>\n";
+
+        private const float StandingEyeHeight = 1.66f;
+        private const float CrouchedEyeHeight = 0.90f;
 
         [Header("Kabus Kaçış Ayarları")]
         public float monsterBaseSpeed = 5.4f;
@@ -52,16 +54,23 @@ namespace MiniGames.NightmareEscape
         private TextMeshProUGUI _clashPromptText;
         private Image _clashBarFill;
 
-        // Durum
+        // Durum & 3 Kanatlı Takip
         private NightmareAct _act = NightmareAct.Act1_CorridorEscape;
         private bool _isTransitioning;
         private Vector3 _checkpointPos;
-        private float _monsterZ;
+        private float _checkpointYaw;
+        private Vector3 _checkpointMonsterPos;
+        private int _checkpointMonsterWp;
+
+        private Vector3 _monsterPos;
+        private int _monsterWpIndex;
         private float _stumbleTimer;
         private float _heartbeatTimer;
         private float _monsterStepTimer;
         private float _cameraShake;
         private int _doorsOpened;
+        private bool _announcedCorner1;
+        private bool _announcedCorner2;
 
         // 2B. Perde Kılıç Karşılaşması
         private int _strikesLanded;
@@ -78,15 +87,16 @@ namespace MiniGames.NightmareEscape
 
             MissionBriefing.Show(
                 "KABUSTAN KAÇIŞ",
-                "Babamız sultan bir canavar suretinde koridorlarda peşimizde. Taht salonuna ulaşıp ilk abimizin kılıcıyla ona karşı koy.",
+                "Babamız sultan bir canavar suretinde kıvrımlı saray koridorlarında peşimizde. 90 derecelik dönüşleri ve engelleri aşıp taht salonuna ulaş, ilk abinin kılıcıyla ona karşı koy.",
                 new[]
                 {
-                    "Koridorda [WASD] ve [Shift] ile koş, devrilmiş engellerden [Space] ile atla.",
-                    "Kapalı saray kapılarına yaklaşınca [E] ile aç ve yakalanmadan taht salonuna ulaş.",
+                    "Koridorlarda [WASD] + [Shift] ile koş; devrilmiş sütun ve yarıklardan [Space] ile atla.",
+                    "Alçak kırık kirişlerin altından [Ctrl] veya [C] ile eğilerek geç; devrilmiş mobilya ve sallanan avizelerden sıyrıl.",
+                    "Kapalı saray kapılarına yaklaşınca [E] ile aç, köşelerden dönerek taht salonuna ulaş.",
                     "Taht salonundaki kaideden ilk abinin kılıcını [E] ile al; canavar saldırırken [Space] veya [Sol Tık] ile 3 kez karşı koy.",
                     "Sabah uyandığında saray penceresine gidip [E] ile şehre bak."
                 },
-                "Koş: WASD + Shift  •  Atla: Space  •  Bak: Fare  •  Etkileşim: E  •  Kılıç: Space / Sol Tık  •  [H] Kart  •  [Tab] Çıkış");
+                "Koş: WASD + Shift  •  Atla: Space  •  Eğil: Ctrl / C  •  Etkileşim: E  •  Kılıç: Space / Sol Tık  •  [H] Kart  •  [Tab] Çıkış");
 
             StartNewGame();
         }
@@ -120,6 +130,7 @@ namespace MiniGames.NightmareEscape
             _fpsPlayer.walkSpeed = 6.4f;
             _fpsPlayer.sprintSpeed = 9.4f;
             _fpsPlayer.jumpVelocity = 8.4f;
+            _fpsPlayer.eyeHeight = StandingEyeHeight;
             _fpsPlayer.worldBoundaryRadius = 500f;
         }
 
@@ -143,7 +154,7 @@ namespace MiniGames.NightmareEscape
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "Kabustan Kaçış",
-                "WASD + Shift: Koş  •  Space: Atla / Kılıç  •  Fare: Bak  •  E: Kapı / Kılıç / Pencere  •  H: Kart  •  Tab: Rüya Alemi",
+                "WASD + Shift: Koş  •  Space: Atla / Kılıç  •  Ctrl / C: Eğil  •  E: Kapı / Kılıç / Pencere  •  H: Kart  •  Tab: Rüya Alemi",
                 "Rüya Alemi [Tab]",
                 StartNewGame,
                 () => MiniGameSession.ReturnToHub());
@@ -235,6 +246,8 @@ namespace MiniGames.NightmareEscape
             _strikesLanded = 0;
             _lungeActive = false;
             _cameraShake = 0f;
+            _announcedCorner1 = false;
+            _announcedCorner2 = false;
 
             EnterAct1Corridor();
         }
@@ -251,21 +264,28 @@ namespace MiniGames.NightmareEscape
             SetCenterPrompt(null);
 
             _checkpointPos = NightmareEscapeEnvironment.CorridorSpawn;
-            _monsterZ = -9.0f;
-            environment.MonsterTransform.position = new Vector3(0f, 0f, _monsterZ);
+            _checkpointYaw = 0f;
+            _checkpointMonsterPos = new Vector3(0f, 0f, -9.0f);
+            _checkpointMonsterWp = 0;
 
+            _monsterPos = _checkpointMonsterPos;
+            _monsterWpIndex = 0;
+            environment.MonsterTransform.position = _monsterPos;
+
+            _fpsPlayer.eyeHeight = StandingEyeHeight;
             _fpsPlayer.SetInputLocked(false);
             _fpsPlayer.Initialize(mainCamera, NightmareEscapeEnvironment.CorridorSpawn, 0f);
 
-            ObjectiveHUD.Set("Taht salonuna ulaş", "Engellerden atla [Space], kapıları aç [E] — yakalanma");
+            ObjectiveHUD.Set("Taht salonuna ulaş", "Atla [Space] • Eğil [Ctrl/C] • Kapıları aç [E] — yakalanma");
             PlaySfx("monster_roar", 0.90f);
-            ShowSubtitle(SpeakerThought + "Babamın sesi koridorda yankılanıyor... Ama bu artık o değil. Taht salonuna yetişmeliyim!", 4.2f);
+            ShowSubtitle(SpeakerThought + "Babamın sesi sarayda yankılanıyor... Ama bu artık o değil. Kanatları aşıp taht salonuna yetişmeliyim!", 4.2f);
             UpdateHUD();
         }
 
         private void EnterAct2AGrabSword()
         {
             _act = NightmareAct.Act2A_GrabSword;
+            _fpsPlayer.eyeHeight = StandingEyeHeight;
             ObjectiveHUD.Set("İlk abinin kılıcını al", "Taht salonunun ortasındaki kaideye yaklaşıp [E] tuşuna bas");
             ShowSubtitle(SpeakerThought + "Taht salonundayım! Orada... İlk abimin kılıcı kaidede parlıyor!", 3.8f);
             UpdateHUD();
@@ -274,6 +294,7 @@ namespace MiniGames.NightmareEscape
         private void EnterAct2BSwordConfrontation()
         {
             _act = NightmareAct.Act2B_SwordConfrontation;
+            _fpsPlayer.eyeHeight = StandingEyeHeight;
             _fpsPlayer.SetInputLocked(true);
             SetCenterPrompt(null);
             _crosshairDot.enabled = false;
@@ -282,14 +303,14 @@ namespace MiniGames.NightmareEscape
             environment.AttachFirstPersonSword(mainCamera.transform);
             PlaySfx("sword_pickup", 0.90f);
 
-            // Oyuncu kılıçla koridor girişine (canavara) döner
-            Vector3 standPos = new Vector3(0f, 1.66f, 114.5f);
+            // Oyuncu kılıçla taht salonu kapısına (canavara) döner (X = 38)
+            Vector3 standPos = new Vector3(38f, StandingEyeHeight, 96.0f);
             mainCamera.transform.position = standPos;
-            mainCamera.transform.LookAt(new Vector3(0f, 2.0f, 102f));
+            mainCamera.transform.LookAt(new Vector3(38f, 2.0f, 84.5f));
 
-            _monsterZ = 102f;
-            environment.MonsterTransform.position = new Vector3(0f, 0f, _monsterZ);
-            environment.MonsterTransform.LookAt(new Vector3(0f, 0f, 114.5f));
+            _monsterPos = new Vector3(38f, 0f, 84.5f);
+            environment.MonsterTransform.position = _monsterPos;
+            environment.MonsterTransform.LookAt(new Vector3(38f, 0f, 96.0f));
 
             _strikesLanded = 0;
             _lungeActive = false;
@@ -308,7 +329,6 @@ namespace MiniGames.NightmareEscape
             _clashPanel.SetActive(false);
             PlaySfx("monster_vanish", 0.95f);
 
-            // Canavar gölgeye karışıp kaybolurken ekran beyaza patlar (ani uyanış!)
             float vanishT = 0f;
             while (vanishT < 0.85f)
             {
@@ -321,16 +341,15 @@ namespace MiniGames.NightmareEscape
             environment.MonsterTransform.gameObject.SetActive(false);
             if (environment.FirstPersonSwordPivot != null) environment.FirstPersonSwordPivot.gameObject.SetActive(false);
 
-            // Sabah odasına geçiş
             _act = NightmareAct.Act3_MorningRoom;
             SetAtmosphere(isMorning: true);
             PlaySfx("morning_chime", 0.78f);
 
             _crosshairDot.enabled = true;
+            _fpsPlayer.eyeHeight = StandingEyeHeight;
             _fpsPlayer.SetInputLocked(false);
             _fpsPlayer.Initialize(mainCamera, NightmareEscapeEnvironment.MorningBedSpawn, 25f);
 
-            // Beyazdan berrak sabaha açılış
             float wakeT = 0f;
             while (wakeT < 1.1f)
             {
@@ -383,7 +402,7 @@ namespace MiniGames.NightmareEscape
             _hud.SummaryScoreText.text = "Yeni Bir Sabah";
             _hud.SummaryScoreText.fontSize = 34f;
             _hud.SummaryDetailsText.text =
-                "Koridorlardaki engelleri aşıp taht salonuna ulaştın ve ilk abinin kılıcıyla kâbusa karşı koydun.\n\n" +
+                "Sarayın üç kanadındaki engelleri aşıp taht salonuna ulaştın ve ilk abinin kılıcıyla kâbusa karşı koydun.\n\n" +
                 "<i>Artık yalnızca kendi hayatından değil, koca bir imparatorluğun geleceğinden de sorumlusun.</i>";
             _hud.SummaryPanel.SetActive(true);
             _isTransitioning = false;
@@ -426,11 +445,21 @@ namespace MiniGames.NightmareEscape
 
         private void UpdateAct1Corridor(float dt)
         {
+            Keyboard kb = Keyboard.current;
+            bool crouchHeld = kb != null && (kb.leftCtrlKey.isPressed || kb.cKey.isPressed);
+            float targetEye = crouchHeld ? CrouchedEyeHeight : StandingEyeHeight;
+            _fpsPlayer.eyeHeight = Mathf.MoveTowards(_fpsPlayer.eyeHeight, targetEye, 7.5f * dt);
+
             if (_stumbleTimer > 0f)
             {
                 _stumbleTimer = Mathf.Max(0f, _stumbleTimer - dt);
                 _fpsPlayer.walkSpeed = 3.2f;
                 _fpsPlayer.sprintSpeed = 4.6f;
+            }
+            else if (crouchHeld)
+            {
+                _fpsPlayer.walkSpeed = 4.6f;
+                _fpsPlayer.sprintSpeed = 6.2f;
             }
             else
             {
@@ -438,32 +467,143 @@ namespace MiniGames.NightmareEscape
                 _fpsPlayer.sprintSpeed = 9.4f;
             }
 
-            Vector3 p = _fpsPlayer.transform.position;
-            p.x = Mathf.Clamp(p.x, -3.1f, 3.1f);
-            p.z = Mathf.Clamp(p.z, -2f, 125f);
+            Vector3 p = ClampToMultiWingCorridor(_fpsPlayer.transform.position);
 
-            // Kapalı kapılar geçişi engeller; yaklaşınca [E] ile açılır
+            // 3D Kapı çarpışma ve [E] ile açma
             CorridorDoor nearestClosedDoor = null;
+            int nearestDoorIndex = -1;
             for (int i = 0; i < environment.Doors.Count; i++)
             {
                 CorridorDoor d = environment.Doors[i];
                 if (d.IsOpen) continue;
-                if (p.z > d.Z - 0.85f && p.z < d.Z + 0.5f) p.z = d.Z - 0.85f;
-                if (Mathf.Abs(d.Z - p.z) < 3.4f) nearestClosedDoor = d;
+
+                Vector3 rel = p - d.Position;
+                float along = Vector3.Dot(rel, d.AxisForward);
+                Vector3 right = new Vector3(d.AxisForward.z, 0f, -d.AxisForward.x);
+                float lateral = Vector3.Dot(rel, right);
+
+                if (Mathf.Abs(lateral) < 4.2f && along > -0.85f && along < 0.85f)
+                {
+                    Vector3 pushed = d.Position - d.AxisForward * 0.85f + right * lateral;
+                    p.x = pushed.x;
+                    p.z = pushed.z;
+                }
+                if (Mathf.Abs(lateral) < 4.0f && Mathf.Abs(along) < 3.4f)
+                {
+                    nearestClosedDoor = d;
+                    nearestDoorIndex = i;
+                }
             }
+
+            // 4 Farklı Engel Türü Kontrolü
+            for (int i = 0; i < environment.Obstacles.Count; i++)
+            {
+                CorridorObstacle o = environment.Obstacles[i];
+                if (o.Cooldown > 0f) o.Cooldown = Mathf.Max(0f, o.Cooldown - dt);
+
+                if (o.Kind == PalaceObstacleKind.SwingingHazard && o.AnimatedTransform != null)
+                {
+                    Vector3 bobWorld = o.AnimatedTransform.TransformPoint(new Vector3(0f, -4.35f, 0f));
+                    float distXZ = Vector2.Distance(new Vector2(p.x, p.z), new Vector2(bobWorld.x, bobWorld.z));
+                    if (distXZ < 1.15f && _fpsPlayer.eyeHeight > 1.08f && o.Cooldown <= 0f)
+                    {
+                        o.Cooldown = 1.25f;
+                        _stumbleTimer = 0.65f;
+                        PlaySfx("stumble", 0.88f);
+                        ShowSubtitle(SpeakerThought + "Sallanan avizeye çarptım! Zamanlayıp yanından geç ya da [Ctrl/C] ile eğil!", 2.1f);
+                    }
+                    continue;
+                }
+
+                Vector3 rel = p - o.Position;
+                float along = Vector3.Dot(rel, o.Forward);
+                float lateral = Vector3.Dot(rel, o.Right);
+
+                if (o.Kind == PalaceObstacleKind.SideBlock)
+                {
+                    if (Mathf.Abs(along) < o.HalfDepth + 0.35f && Mathf.Abs(lateral) < o.HalfWidth + 0.25f)
+                    {
+                        float pushSign = lateral >= 0f ? 1f : -1f;
+                        float targetLat = pushSign * (o.HalfWidth + 0.30f);
+                        Vector3 pushed = o.Position + o.Forward * along + o.Right * targetLat;
+                        p.x = pushed.x;
+                        p.z = pushed.z;
+
+                        if (o.Cooldown <= 0f)
+                        {
+                            o.Cooldown = 1.0f;
+                            _stumbleTimer = 0.38f;
+                            PlaySfx("stumble", 0.72f);
+                            ShowSubtitle(SpeakerThought + "Devrilmiş mobilyaya çarptım! Açık taraftan sıyrılmalıyım!", 1.8f);
+                        }
+                    }
+                }
+                else if (o.Kind == PalaceObstacleKind.JumpOver)
+                {
+                    if (o.Cooldown <= 0f && Mathf.Abs(along) < o.HalfDepth + 0.28f && Mathf.Abs(lateral) < o.HalfWidth && p.y < o.RequiredJumpHeight)
+                    {
+                        o.Cooldown = 1.2f;
+                        _stumbleTimer = 0.65f;
+                        PlaySfx("stumble", 0.85f);
+                        ShowSubtitle(SpeakerThought + "Engele takıldım! [Space] ile üzerinden atlamalıyım!", 1.8f);
+                    }
+                }
+                else if (o.Kind == PalaceObstacleKind.DuckUnder)
+                {
+                    if (o.Cooldown <= 0f && Mathf.Abs(along) < o.HalfDepth + 0.28f && Mathf.Abs(lateral) < o.HalfWidth && _fpsPlayer.eyeHeight > o.MaxDuckEyeHeight)
+                    {
+                        o.Cooldown = 1.2f;
+                        _stumbleTimer = 0.65f;
+                        PlaySfx("stumble", 0.85f);
+                        ShowSubtitle(SpeakerThought + "Kirişe çarptım! [Ctrl] veya [C] ile eğilerek altından geçmeliyim!", 2.0f);
+                    }
+                }
+            }
+
+            p = ClampToMultiWingCorridor(p);
             _fpsPlayer.transform.position = p;
 
             if (nearestClosedDoor != null)
             {
                 SetCenterPrompt("[E]  Saray kapısını aç");
-                Keyboard kb = Keyboard.current;
                 if (kb != null && kb.eKey.wasPressedThisFrame)
                 {
                     nearestClosedDoor.IsOpen = true;
                     _doorsOpened++;
-                    _checkpointPos = new Vector3(0f, 0f, nearestClosedDoor.Z + 1.5f);
                     PlaySfx("door_open", 0.85f);
                     ObjectiveHUD.SetDetail("Açılan kapı: " + _doorsOpened + " / " + environment.Doors.Count);
+
+                    if (nearestDoorIndex == 0)
+                    {
+                        _checkpointPos = new Vector3(0f, 0f, 36f);
+                        _checkpointYaw = 90f;
+                        _checkpointMonsterPos = new Vector3(0f, 0f, 23f);
+                        _checkpointMonsterWp = 0;
+                        if (!_announcedCorner1)
+                        {
+                            _announcedCorner1 = true;
+                            ShowSubtitle(SpeakerThought + "Sağa dön! Doğu galerisinden taht salonu kanadına geçmeliyim!", 2.8f);
+                        }
+                    }
+                    else if (nearestDoorIndex == 1)
+                    {
+                        _checkpointPos = new Vector3(38f, 0f, 36f);
+                        _checkpointYaw = 0f;
+                        _checkpointMonsterPos = new Vector3(25f, 0f, 36f);
+                        _checkpointMonsterWp = 1;
+                        if (!_announcedCorner2)
+                        {
+                            _announcedCorner2 = true;
+                            ShowSubtitle(SpeakerThought + "Sola dön! Taht salonu bu koridorun sonunda!", 2.8f);
+                        }
+                    }
+                    else
+                    {
+                        _checkpointPos = new Vector3(38f, 0f, 84.5f);
+                        _checkpointYaw = 0f;
+                        _checkpointMonsterPos = new Vector3(38f, 0f, 72f);
+                        _checkpointMonsterWp = 2;
+                    }
                 }
             }
             else
@@ -471,42 +611,26 @@ namespace MiniGames.NightmareEscape
                 SetCenterPrompt(null);
             }
 
-            // Engellerden atlama kontrolü
-            for (int i = 0; i < environment.Obstacles.Count; i++)
-            {
-                CorridorObstacle o = environment.Obstacles[i];
-                if (o.Cooldown > 0f) { o.Cooldown -= dt; continue; }
-                if (Mathf.Abs(p.z - o.Z) < o.HalfDepth + 0.3f && p.y < o.JumpHeight)
-                {
-                    o.Cooldown = 1.2f;
-                    _stumbleTimer = 0.65f;
-                    PlaySfx("stumble", 0.85f);
-                    ShowSubtitle(SpeakerThought + "Engele takıldım! [Space] ile üzerinden atlamalıyım!", 1.8f);
-                }
-            }
+            // 3 Kanatlı Köşe Takip Eden Canavar AI
+            UpdateMonsterCorridorChase(dt, p);
+            float routeGap = ComputeMonsterRouteGap(p);
+            UpdateChaseTensionAudio(dt, routeGap);
 
-            // Canavar Sultan koridorda peşimizden geliyor
-            float gap = p.z - _monsterZ;
-            float speed = monsterBaseSpeed + (gap > 16f ? 3.5f : (gap > 10f ? 1.4f : 0f));
-            _monsterZ += speed * dt;
-            environment.MonsterTransform.position = new Vector3(Mathf.Sin(Time.time * 2.2f) * 0.45f, 0f, _monsterZ);
-            environment.MonsterTransform.LookAt(new Vector3(p.x, 0f, p.z));
-
-            UpdateChaseTensionAudio(dt, gap);
-
-            // Yakalandıysa son kapı noktasından anında devam et
-            if (gap <= monsterCatchDist)
+            float directDist = Vector2.Distance(new Vector2(_monsterPos.x, _monsterPos.z), new Vector2(p.x, p.z));
+            if (directDist <= monsterCatchDist)
             {
                 PlaySfx("monster_roar", 0.95f);
-                _fpsPlayer.Initialize(mainCamera, _checkpointPos, 0f);
-                _monsterZ = _checkpointPos.z - 11.5f;
-                environment.MonsterTransform.position = new Vector3(0f, 0f, _monsterZ);
+                _fpsPlayer.eyeHeight = StandingEyeHeight;
+                _fpsPlayer.Initialize(mainCamera, _checkpointPos, _checkpointYaw);
+                _monsterPos = _checkpointMonsterPos;
+                _monsterWpIndex = _checkpointMonsterWp;
+                environment.MonsterTransform.position = _monsterPos;
                 ShowSubtitle(SpeakerMonster + "\"Kaçamazsın!\" — Son kapıdan tekrar fırladın!", 2.4f);
                 return;
             }
 
             // Taht salonuna ulaştı!
-            if (p.z >= 104.5f)
+            if (p.x > 33f && p.z >= 84.5f)
             {
                 EnterAct2AGrabSword();
                 return;
@@ -515,16 +639,116 @@ namespace MiniGames.NightmareEscape
             UpdateHUD();
         }
 
+        private void UpdateMonsterCorridorChase(float dt, Vector3 playerPos)
+        {
+            int playerSeg = GetWingSegmentIndex(playerPos);
+            Vector3 target;
+
+            if (_monsterWpIndex < playerSeg && environment.MonsterRouteWaypoints != null && _monsterWpIndex < environment.MonsterRouteWaypoints.Length)
+            {
+                target = environment.MonsterRouteWaypoints[_monsterWpIndex];
+                if (Vector2.Distance(new Vector2(_monsterPos.x, _monsterPos.z), new Vector2(target.x, target.z)) < 1.2f)
+                {
+                    _monsterWpIndex++;
+                }
+            }
+            else
+            {
+                target = new Vector3(playerPos.x, 0f, playerPos.z);
+            }
+
+            float gap = ComputeMonsterRouteGap(playerPos);
+            float speed = monsterBaseSpeed + (gap > 18f ? 3.8f : (gap > 11f ? 1.5f : 0f));
+
+            Vector3 dir = target - _monsterPos;
+            dir.y = 0f;
+            if (dir.sqrMagnitude > 0.01f)
+            {
+                Vector3 norm = dir.normalized;
+                _monsterPos += norm * (speed * dt);
+                Vector3 sway = new Vector3(-norm.z, 0f, norm.x) * (Mathf.Sin(Time.time * 2.4f) * 0.35f);
+                environment.MonsterTransform.position = _monsterPos + sway;
+                environment.MonsterTransform.LookAt(_monsterPos + norm * 3f);
+            }
+        }
+
+        private int GetWingSegmentIndex(Vector3 p)
+        {
+            if (p.x > 33.5f && p.z > 39.2f) return 2; // Kanat 3 veya Taht Salonu
+            if (p.x > 3.5f) return 1;                 // Kanat 2 (+X)
+            return 0;                                  // Kanat 1 (+Z)
+        }
+
+        private float ComputeMonsterRouteGap(Vector3 playerPos)
+        {
+            float dPlayer = ComputeRemainingRouteDistance(playerPos);
+            float dMonster = ComputeRemainingRouteDistance(_monsterPos);
+            return Mathf.Max(0f, dMonster - dPlayer);
+        }
+
+        private float ComputeRemainingRouteDistance(Vector3 p)
+        {
+            int seg = GetWingSegmentIndex(p);
+            if (seg == 0)
+            {
+                return Mathf.Max(0f, 36f - p.z) + 38f + 48.5f;
+            }
+            if (seg == 1)
+            {
+                return Mathf.Max(0f, 38f - p.x) + 48.5f;
+            }
+            return Mathf.Max(0f, 84.5f - p.z);
+        }
+
+        private Vector3 ClampToMultiWingCorridor(Vector3 p)
+        {
+            // 4 koridor/salon dikdörtgeninin birleşimine en yakın noktaya pürüzsüz kilitleme
+            Vector2 pt = new Vector2(p.x, p.z);
+            Vector2 best = pt;
+            float bestDistSq = float.MaxValue;
+
+            CheckClampRect(pt, -3.2f, 3.2f, -2.0f, 39.2f, ref best, ref bestDistSq);    // Kanat 1
+            CheckClampRect(pt, -3.2f, 41.2f, 32.8f, 39.2f, ref best, ref bestDistSq);   // Kanat 2
+            CheckClampRect(pt, 34.8f, 41.2f, 32.8f, 85.0f, ref best, ref bestDistSq);   // Kanat 3
+            CheckClampRect(pt, 28.5f, 47.5f, 83.5f, 108.0f, ref best, ref bestDistSq);  // Taht Salonu
+
+            p.x = best.x;
+            p.z = best.y;
+            return p;
+        }
+
+        private static void CheckClampRect(Vector2 pt, float minX, float maxX, float minZ, float maxZ, ref Vector2 best, ref float bestDistSq)
+        {
+            Vector2 c = new Vector2(Mathf.Clamp(pt.x, minX, maxX), Mathf.Clamp(pt.y, minZ, maxZ));
+            float dSq = (pt - c).sqrMagnitude;
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                best = c;
+            }
+        }
+
         private void UpdateAct2AGrabSword(float dt)
         {
             Vector3 p = _fpsPlayer.transform.position;
-            p.x = Mathf.Clamp(p.x, -9.5f, 9.5f);
-            p.z = Mathf.Clamp(p.z, 103f, 124f);
+            p.x = Mathf.Clamp(p.x, 28.5f, 47.5f);
+            p.z = Mathf.Clamp(p.z, 83.5f, 108.0f);
             _fpsPlayer.transform.position = p;
 
-            // Canavar koridordan taht salonu kapısına doğru yaklaşıyor (ama kılıcı alana kadar 100m'de bekler)
-            _monsterZ = Mathf.MoveTowards(_monsterZ, 101f, monsterBaseSpeed * dt);
-            environment.MonsterTransform.position = new Vector3(0f, 0f, _monsterZ);
+            // Canavar koridordan taht salonu kapısına (38, 0, 81.5) kadar gelip orada bekler
+            Vector3 waitSpot = new Vector3(38f, 0f, 81.5f);
+            if (_monsterWpIndex < 2 && environment.MonsterRouteWaypoints != null && _monsterWpIndex < environment.MonsterRouteWaypoints.Length)
+            {
+                Vector3 wp = environment.MonsterRouteWaypoints[_monsterWpIndex];
+                _monsterPos = Vector3.MoveTowards(_monsterPos, wp, monsterBaseSpeed * dt);
+                if (Vector3.Distance(_monsterPos, wp) < 1.0f) _monsterWpIndex++;
+            }
+            else
+            {
+                _monsterPos = Vector3.MoveTowards(_monsterPos, waitSpot, monsterBaseSpeed * dt);
+            }
+            environment.MonsterTransform.position = _monsterPos;
+            environment.MonsterTransform.LookAt(new Vector3(p.x, 0f, p.z));
 
             float distToSword = Vector2.Distance(
                 new Vector2(p.x, p.z),
@@ -547,14 +771,14 @@ namespace MiniGames.NightmareEscape
 
         private void UpdateAct2BConfrontation(float dt)
         {
-            Vector3 baseCam = new Vector3(0f, 1.66f, 114.5f);
+            Vector3 baseCam = new Vector3(38f, StandingEyeHeight, 96.0f);
             if (_cameraShake > 0f)
             {
                 _cameraShake = Mathf.Max(0f, _cameraShake - dt * 1.8f);
                 baseCam += new Vector3((Random.value - 0.5f) * _cameraShake * 0.35f, (Random.value - 0.5f) * _cameraShake * 0.35f, 0f);
             }
             mainCamera.transform.position = baseCam;
-            mainCamera.transform.LookAt(new Vector3(0f, 2.0f, _monsterZ));
+            mainCamera.transform.LookAt(new Vector3(38f, 2.0f, _monsterPos.z));
 
             if (!_lungeActive)
             {
@@ -571,8 +795,8 @@ namespace MiniGames.NightmareEscape
 
             _lungeProgress += dt / 1.45f;
             float clamped = Mathf.Clamp01(_lungeProgress);
-            _monsterZ = Mathf.Lerp(102.5f, 112.2f, clamped);
-            environment.MonsterTransform.position = new Vector3(0f, 0f, _monsterZ);
+            _monsterPos = new Vector3(38f, 0f, Mathf.Lerp(84.5f, 93.8f, clamped));
+            environment.MonsterTransform.position = _monsterPos;
             if (_clashBarFill != null) _clashBarFill.rectTransform.sizeDelta = new Vector2(714f * clamped, -6f);
 
             Keyboard kb = Keyboard.current;
@@ -589,8 +813,8 @@ namespace MiniGames.NightmareEscape
                 _cameraShake = 0.35f;
                 _lungeActive = false;
                 _betweenLungeTimer = 0.80f;
-                _monsterZ = 102.5f;
-                environment.MonsterTransform.position = new Vector3(0f, 0f, _monsterZ);
+                _monsterPos = new Vector3(38f, 0f, 84.5f);
+                environment.MonsterTransform.position = _monsterPos;
                 if (_clashBarFill != null) _clashBarFill.rectTransform.sizeDelta = new Vector2(0f, -6f);
 
                 ObjectiveHUD.SetDetail("Karşı koyma: " + _strikesLanded + " / " + swordStrikesRequired);
@@ -609,13 +833,12 @@ namespace MiniGames.NightmareEscape
 
             if (clamped >= 1f)
             {
-                // Zamanında vuramadıysa geri savrulup aynı hamleyi tekrar dener
                 _cameraShake = 0.42f;
                 PlaySfx("stumble", 0.90f);
                 _lungeActive = false;
                 _betweenLungeTimer = 0.75f;
-                _monsterZ = 102.5f;
-                environment.MonsterTransform.position = new Vector3(0f, 0f, _monsterZ);
+                _monsterPos = new Vector3(38f, 0f, 84.5f);
+                environment.MonsterTransform.position = _monsterPos;
                 if (_clashBarFill != null) _clashBarFill.rectTransform.sizeDelta = new Vector2(0f, -6f);
                 ShowSubtitle(SpeakerThought + "Sendeledim — kılıcı daha hızlı savurmalıyım!", 1.8f);
             }
@@ -650,7 +873,7 @@ namespace MiniGames.NightmareEscape
 
         private void UpdateChaseTensionAudio(float dt, float gap)
         {
-            float prox = 1f - Mathf.Clamp01((gap - monsterCatchDist) / 14f);
+            float prox = 1f - Mathf.Clamp01((gap - monsterCatchDist) / 16f);
             _heartbeatTimer -= dt;
             if (_heartbeatTimer <= 0f)
             {
@@ -700,7 +923,7 @@ namespace MiniGames.NightmareEscape
                 mainCamera.clearFlags = CameraClearFlags.SolidColor;
                 mainCamera.backgroundColor = new Color(0.06f, 0.03f, 0.08f, 1f);
                 RenderSettings.fogColor = new Color(0.08f, 0.04f, 0.10f, 1f);
-                RenderSettings.fogDensity = 0.032f;
+                RenderSettings.fogDensity = 0.028f;
                 RenderSettings.ambientIntensity = 0.45f;
                 if (sun != null)
                 {
@@ -715,9 +938,11 @@ namespace MiniGames.NightmareEscape
             if (_hud == null) return;
             if (_act == NightmareAct.Act1_CorridorEscape)
             {
-                float rem = Mathf.Max(0f, 104.5f - _fpsPlayer.transform.position.z);
+                float rem = ComputeRemainingRouteDistance(_fpsPlayer.transform.position);
+                int seg = GetWingSegmentIndex(_fpsPlayer.transform.position);
+                string wingLabel = seg == 0 ? "1. Kanat (Giriş)" : (seg == 1 ? "2. Kanat (Doğu Galerisi)" : "3. Kanat (Taht Geçidi)");
                 _hud.ScoreText.text = "Taht Salonuna: " + Mathf.CeilToInt(rem) + " m";
-                _hud.AttemptsText.text = "Kabus Koridoru";
+                _hud.AttemptsText.text = wingLabel;
                 _hud.HistoryText.text = Cursor.lockState == CursorLockMode.Locked ? "Fare kilitli (Esc ile aç)" : "Etrafa bakmak için ekrana tıkla";
             }
             else if (_act == NightmareAct.Act2A_GrabSword || _act == NightmareAct.Act2B_SwordConfrontation)
