@@ -1,0 +1,224 @@
+{
+  "character": "abi2",
+  "displayName": "Abi 2",
+  "pixelsPerUnit": 540,
+  "seated": false,
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.49965
+      ],
+      "tip": [
+        0,
+        0.49965
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.49965
+      ],
+      "tip": [
+        -0.05259,
+        1.1335
+      ],
+      "pivot": [
+        0.5733,
+        0.07772
+      ]
+    },
+    {
+      "name": "Head",
+      "parent": "Body",
+      "sprite": "Head.png",
+      "order": 20,
+      "position": [
+        -0.04279,
+        1.11683
+      ],
+      "tip": [
+        -0.04279,
+        1.57239
+      ],
+      "pivot": [
+        0.53094,
+        0.08577
+      ]
+    },
+    {
+      "name": "UpperArm_R",
+      "parent": "Body",
+      "sprite": "UpperArm_R.png",
+      "order": 15,
+      "position": [
+        -0.19106,
+        0.92979
+      ],
+      "tip": [
+        -0.26906,
+        0.73516
+      ],
+      "pivot": [
+        0.73127,
+        0.8778
+      ]
+    },
+    {
+      "name": "Forearm_R",
+      "parent": "UpperArm_R",
+      "sprite": "Forearm_R.png",
+      "order": 14,
+      "position": [
+        -0.26695,
+        0.75287
+      ],
+      "tip": [
+        -0.25149,
+        0.47441
+      ],
+      "pivot": [
+        0.46948,
+        0.90509
+      ]
+    },
+    {
+      "name": "Leg_R",
+      "parent": "Hips",
+      "sprite": "Leg_R.png",
+      "order": 3,
+      "position": [
+        -0.07151,
+        0.49595
+      ],
+      "tip": [
+        -0.07865,
+        0.15306
+      ],
+      "pivot": [
+        0.55578,
+        0.92554
+      ]
+    },
+    {
+      "name": "Foot_R",
+      "parent": "Leg_R",
+      "sprite": "Foot_R.png",
+      "order": 4,
+      "position": [
+        -0.07641,
+        0.17329
+      ],
+      "tip": [
+        -0.25511,
+        0.01759
+      ],
+      "pivot": [
+        0.78295,
+        0.83838
+      ]
+    },
+    {
+      "name": "UpperArm_L",
+      "parent": "Body",
+      "sprite": "UpperArm_L.png",
+      "order": 15,
+      "position": [
+        0.12604,
+        0.92082
+      ],
+      "tip": [
+        0.21493,
+        0.73132
+      ],
+      "pivot": [
+        0.24996,
+        0.87066
+      ]
+    },
+    {
+      "name": "Forearm_L",
+      "parent": "UpperArm_L",
+      "sprite": "Forearm_L.png",
+      "order": 14,
+      "position": [
+        0.21192,
+        0.74871
+      ],
+      "tip": [
+        0.228,
+        0.47029
+      ],
+      "pivot": [
+        0.46517,
+        0.90554
+      ]
+    },
+    {
+      "name": "Leg_L",
+      "parent": "Hips",
+      "sprite": "Leg_L.png",
+      "order": 3,
+      "position": [
+        0.07151,
+        0.50335
+      ],
+      "tip": [
+        0.07922,
+        0.16093
+      ],
+      "pivot": [
+        0.53972,
+        0.92882
+      ]
+    },
+    {
+      "name": "Foot_L",
+      "parent": "Leg_L",
+      "sprite": "Foot_L.png",
+      "order": 4,
+      "position": [
+        0.07029,
+        0.18144
+      ],
+      "tip": [
+        0.249,
+        0.02574
+      ],
+      "pivot": [
+        0.21538,
+        0.84715
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [
+      "UpperArm_R",
+      "Forearm_R"
+    ],
+    "armL": [
+      "UpperArm_L",
+      "Forearm_L"
+    ],
+    "legR": [
+      "Leg_R",
+      "Foot_R"
+    ],
+    "legL": [
+      "Leg_L",
+      "Foot_L"
+    ]
+  }
+}
