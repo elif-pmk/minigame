@@ -20,6 +20,10 @@ namespace MiniGames.Battlefield
         public const string SpeakerSoldier2 = "<color=#B5AE9E><b>Öteki asker</b></color>\n";
         public const string SpeakerEnvoy = "<color=#9AA4C8><b>Karaca Bey'in elçisi</b></color>\n";
         public const string SpeakerThought = "<color=#B9C8FF><i>Bey (içinden)</i></color>\n";
+        // 2026-12-05: babası meydanda düşene kadar kahraman veliahttır (iç sesi "Şehzade"); Alp Ağa'nın ilk "Beyim"inden sonra "Bey".
+        public const string SpeakerThoughtPrince = "<color=#B9C8FF><i>Şehzade (içinden)</i></color>\n";
+        public const string SpeakerFather = "<color=#E89A8A><b>Baban</b></color>\n";
+
         public const string SpeakerFatherMemory = "<color=#E89A8A><i>Baban (hatıra)</i></color>\n";
         public const string SpeakerChildMemory = "<color=#B9C8FF><i>Şehzade (hatıra)</i></color>\n";
 

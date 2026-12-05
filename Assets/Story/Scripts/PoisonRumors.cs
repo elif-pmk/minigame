@@ -17,6 +17,10 @@ namespace Game.Story
     /// Not (2026-12-05): Ziyafet / haber / kuşanma / baba yatağı sahneleri oynanmaz; Chapter III seferde başlar ve oyuncu
     ///   ağabeyin ölümünü ordugâhtaki askerlerden öğrenir. ch3_early satırları yine de bu sahnelerde kullanılabilir.
     ///   Yeni satırlar dizilerin SONUNA eklenir (sahneler sıra numarasıyla okur).
+    /// Not (2026-12-05, kullanıcı kararı: "Baba savaşta ölsün."): Baba yatalak değildir; yaşına rağmen seferi kendisi yönetir
+    ///   ve Karaca'ya karşı meydanda düşer. ch3_early / ch3_war boyunca kahraman VELİAHTTIR ("şehzadem"; "bey" = baba);
+    ///   ch3_after_war'da kahraman beydir ("beyim") ve baba ölüdür: "baba" ch3_after_war satırları yalnızca kâbus / hatıra sesidir.
+    ///   Kaçamak cevaplar (Deflect) savaştan önceki konuşmalar için yazılmıştır ("şehzadem").
     /// Şüphe değerleri: "gulbahar" | "nigar" | "sen" | "kimse" | "karaca".
     /// </summary>
     public static class PoisonRumors
@@ -38,7 +42,7 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Ağzına ne koyduğuna dikkat et beyim. Gerisini sonra konuşuruz.",
+                    "Ağzına ne koyduğuna dikkat et şehzadem. Gerisini sonra konuşuruz.",
                     "Kim yaptı diye sorma. Sorarsan cevap verirler; doğrusunu değil.",
                     "Şerbetini önce ben tadarım. Yaşlıyım, kaybım az.",
                     "Konuşsunlar. Saray konuşmadan duramaz.",
@@ -46,7 +50,7 @@ namespace Game.Story
                 [StageWar] = new[]
                 {
                     "Otağda kimse zehirden söz etmez. Kılıçtan söz eder. İyi.",
-                    "Karaca'nın adamı mı? Olabilir. Herkes olabilir beyim.",
+                    "Karaca'nın adamı mı? Olabilir. Herkes olabilir şehzadem.",
                     "Askerin gözü senin elinde. Kadehine değil, kılıcına baksınlar.",
                 },
                 [StageAfterWar] = new[]
@@ -104,8 +108,8 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Babam ölünce yerine o geçecekti. Şimdi kim geçti, bak.",
-                    "Şerbetin tadı nasıldı beyim? Seninki tuhaf değil miydi?",
+                    "Babam ölünce yerine o geçecekti. Şimdi kim geçecek, bak.",
+                    "Şerbetin tadı nasıldı şehzadem? Seninki tuhaf değil miydi?",
                     "Ahırdan gelir, ahıra gider. O gece de ahırdaymış. Kim görmüş?",
                     "Annemin adını bir daha ağzına alan olursa…",
                 },
@@ -128,7 +132,7 @@ namespace Game.Story
                 {
                     "İki oğul büyüttüm. Bir oğlu zehirlemek ne demek, bilirim.",
                     "Nigâr o gece başım dönüyor deyip erken kalktı. Başı mı dönüyordu?",
-                    "Beni mi soruyorsun beyim? Sor. Sor da herkes duysun.",
+                    "Beni mi soruyorsun şehzadem? Sor. Sor da herkes duysun.",
                     "Ağabeyin oğullarımı korkuturdu. Ağlamadım diye mi suçluyum?",
                 },
                 [StageWar] = new[]
@@ -151,7 +155,7 @@ namespace Game.Story
                     "O gece kusuyordum. Hekime sorun. Gebe kadın zehir mi taşır?",
                     "Gülbahar Hatun ağlamadı. Bir damla bile.",
                     "Ağabeyin bana 'doğurduğun gün görürüz' demişti. Bunu da söylesinler.",
-                    "Benim çocuğumu kimseden korumanıza gerek yok beyim. Sizden de.",
+                    "Benim çocuğumu kimseden korumanıza gerek yok şehzadem. Sizden de.",
                 },
                 [StageWar] = new[]
                 {
@@ -170,14 +174,14 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Şerbetçiyi kilere kapattık beyim. Ağlıyor, yemin ediyor.",
-                    "Dışarıdan biri beyim. O gece çalgıcılar da gelmişti.",
-                    "Bu işi uzatmayalım beyim. Uzadıkça kapıda konuşan çoğalır.",
+                    "Şerbetçiyi kilere kapattık şehzadem. Ağlıyor, yemin ediyor.",
+                    "Dışarıdan biri şehzadem. O gece çalgıcılar da gelmişti.",
+                    "Bu işi uzatmayalım şehzadem. Uzadıkça kapıda konuşan çoğalır.",
                     "Kilerin anahtarı değişti. Kopyası yalnız sizde ve bende.",
                 },
                 [StageWar] = new[]
                 {
-                    "Karaca'nın ırmağı geçmesi tesadüf değil beyim. Bizi yasta yakaladı.",
+                    "Karaca'nın ırmağı geçmesi tesadüf değil şehzadem. Bizi yasta yakaladı.",
                     "Ordunun azığını ben saydım, ben mühürledim. İçiniz rahat olsun.",
                 },
                 [StageAfterWar] = new[]
@@ -191,7 +195,7 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Hepsine aynı güğümden koydum beyim. Aynı güğümden!",
+                    "Hepsine aynı güğümden koydum şehzadem. Aynı güğümden!",
                     "Kadehleri ben dizmedim. Tepsi harem kapısından geldi.",
                     "Tepsiyi Nigâr Hatun'un cariyesi tuttu. Ben yalnız döktüm.",
                     "Otuz yıldır bu sarayda şerbet dökerim. Bir kere elim titremedi.",
@@ -211,7 +215,7 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "O gece harem kapısından kim geçti, sormayın beyim. Hepsi geçti.",
+                    "O gece harem kapısından kim geçti, sormayın şehzadem. Hepsi geçti.",
                     "Gülbahar Hatun'un odasında kandil sabaha kadar yandı.",
                     "Ben bir şey demedim. Kandili söyledim, o kadar.",
                 },
@@ -230,10 +234,10 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Başın sağ olsun. Beyim mi diyeyim, şehzadem mi, bilemedim.",
+                    "Başın sağ olsun, şehzadem. Veliaht mı demeli artık, bilemedim.",
                     "Ambardaki sıçanotu kesesi biraz eksik gibi. Fareler… neyse. Fareler yemiştir.",
                     "O gece buradaydın, Kır'ın yanında. Ben gördüm. Gördüm, değil mi?",
-                    "Zehir de yem gibidir beyim. Ölçüsünü bilen verir.",
+                    "Zehir de yem gibidir şehzadem. Ölçüsünü bilen verir.",
                 },
                 [StageWar] = new[]
                 {
@@ -251,13 +255,13 @@ namespace Game.Story
                 [StageEarly] = new[]
                 {
                     "Rahmetli askerin içinde büyüdü. Askerin içinde ölmeliydi; sofrada değil.",
-                    "Şehzadem… beyim. Dilim alışmadı. Alışır mı, göreceğiz.",
+                    "Şehzadem… veliaht şehzadem. Dilim alışmadı. Alışır mı, göreceğiz.",
                     "O gece sofradan erken kalktınız. Ahıra, dediler. Ahırda şahit olmaz.",
-                    "Ahırcı şehzade bey oldu. Zehir kimin işine yaradıysa…",
+                    "Ahırcı şehzade veliaht oldu. Zehir kimin işine yaradıysa…",
                 },
                 [StageWar] = new[]
                 {
-                    "Otağda harita var beyim, kadeh yok. Burada herkes ne içtiğini bilir.",
+                    "Otağda harita var şehzadem, kadeh yok. Burada herkes ne içtiğini bilir.",
                     "Babanız da ilk savaşından önce susardı. Siz de susuyorsunuz. İyi.",
                 },
                 [StageAfterWar] = new[]
@@ -271,7 +275,7 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Kim yaptıysa yaptı beyim. Ölen öldü. Karaca sınırda bekliyor.",
+                    "Kim yaptıysa yaptı şehzadem. Ölen öldü. Karaca sınırda bekliyor.",
                     "Bana sorarsanız Karaca'nın parmağı var. Ama bana kimse sormuyor.",
                     "Rahmetli bizi sevmezdi. Akıncıya 'çapulcu' derdi.",
                 },
@@ -292,26 +296,28 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Yeni bey ahırdan gelmiş derler. Atı iyi bilir bari.",
+                    "Yeni veliaht ahırdan gelmiş derler. Atı iyi bilir bari.",
                     "Veliahdı şerbetle götürdüler. Kılıçla götüremezlerdi.",
-                    "Sus. Bey geçiyor.",
+                    "Sus. Şehzade geçiyor.",
                 },
                 [StageWar] = new[]
                 {
-                    "Beyin kadehini Lala tadıyormuş. Bizimkini kim tadıyor?",
-                    "Karşı yakadan bağırıyorlar: kardeş katili bey, diye.",
+                    "Şehzadenin kadehini Lala tadıyormuş. Bizimkini kim tadıyor?",
+                    "Karşı yakadan bağırıyorlar: kardeş katili şehzade, diye.",
                     // Ordugâh (WarCouncil kamp girişi) — ateş başı fısıltısı (2-5), yaşlı sipahi (6-8)
-                    "Yaşlı bey nüzulden beri yataktan kalkamıyormuş. Sol yanı tutmuyor.",
-                    "Beyliği sağlığında küçüğe bıraktı. Büyüğü toprağa gireli daha bir ay olmadı.",
+                    "Yaşlı bey bu yaşta sefere çıkılmaz derdi. Oğlunu gömdü, kalktı geldi. Attan inerken öksürüyordu.",
+                    "Küçüğü veliaht yaptı. Büyüğü toprağa gireli daha bir ay olmadı.",
                     "Veliahtlık ziyafetinde şerbet içmiş. Gece yarısı karnını tutup kalkmış, sabahı görmemiş.",
                     "Hekim 'yemekten dokundu' demiş. Yüksek sesle. Alçak sesle ne dediyse—",
-                    "Babanız nasıl, beyim? Ata binemez olmuş diyorlar.",
-                    "Nüzulden önceki bahar gördüm. Dizgini sol eliyle tutardı. Şimdi kaşığı tutamıyormuş.",
-                    "O gece kapıda nöbetteydim beyim. Tepsiyi taşıyanı gördüm, yüzünü görmedim. Görmedim de diyeyim.",
+                    "Babanız nasıl, şehzadem? Bütün gece öksürdü diyorlar.",
+                    "Bu akşam, atının üstünde. Dizgini eskiden tek eliyle tutardı; bugün iki eliyle tuttu. Yarın ön safa çıkmasın, şehzadem.",
+                    "O gece kapıda nöbetteydim şehzadem. Tepsiyi taşıyanı gördüm, yüzünü görmedim. Görmedim de diyeyim.",
+                    // (9) şafak fısıltısı: babanın ön safa çıkması
+                    "Yaşlı bey ön safta duracakmış. Hekim yalvarmış, dinlememiş.",
                 },
                 [StageAfterWar] = new[]
                 {
-                    "Bey ön safta at sürdü. Gördüm. Zehirci ön safa çıkmaz.",
+                    "Yeni bey ön safta at sürdü. Gördüm. Zehirci ön safa çıkmaz.",
                     "Ben hâlâ derim ki… neyse. Demem.",
                 },
             },
@@ -339,15 +345,17 @@ namespace Game.Story
             {
                 [StageEarly] = new[]
                 {
-                    "Dudakları morarmıştı beyim. Karnı taş gibiydi. Gerisini söyleyemem.",
+                    "Dudakları morarmıştı şehzadem. Karnı taş gibiydi. Gerisini söyleyemem.",
                     "Sıçanotu da olur, mantar da, bozuk et de. Ben hekimim, kadı değilim.",
                     "Bu sarayda bir şey yazarsam okuyan çok olur. Yazmadım.",
                 },
                 [StageWar] = new[]
                 {
-                    "Sefere hekim gerek beyim. Ama ilaçlarımı da önce biri tatsın.",
+                    "Sefere hekim gerek şehzadem. Ama ilaçlarımı da önce biri tatsın.",
                     // Ordugâh (WarCouncil kamp girişi): "yüksek sesle" söylediği
-                    "Herkesin duyacağı yerde 'yemekten dokundu' dedim beyim. Herkesin duyması gereken oydu.",
+                    "Herkesin duyacağı yerde 'yemekten dokundu' dedim şehzadem. Herkesin duyması gereken oydu.",
+                    // (2) babanın göğsü
+                    "Babanızın göğsü hırıltılı. 'Ata binmeyin' dedim; dinlemedi. Siz söyleyin, belki sizi dinler.",
                 },
                 [StageAfterWar] = new[]
                 {
@@ -368,8 +376,10 @@ namespace Game.Story
                 [StageWar] = new[]
                 {
                     "Karaca benim zamanımda ırmağın öbür yakasında beklerdi.",
-                    "Git. Dönünce anlatırsın. Anlatmasan da olur.",
+                    "Sen söyle.",
+                    "Ağabeyin olsa taşları şimdiden dizmişti.",
                 },
+                // Baba meydanda ölür (2026-12-05): bu satırlar yalnızca kâbusta / hatırada duyulur.
                 [StageAfterWar] = new[]
                 {
                     "Döndün mü? …Hangin döndü?",
@@ -410,14 +420,14 @@ namespace Game.Story
                 {
                     "Otağa su getiren çocuğa bak. Önce kendisi içiyor.",
                     "Karaca yas gecesi geçti ırmağı. Haberi biri vermiş.",
-                    "Bey haritaya bakıyor, kadehine bakmıyor. Bakması lazım.",
+                    "Şehzade haritaya bakıyor, kadehine bakmıyor. Bakması lazım.",
                     // Ordugâh (WarCouncil kamp girişi): otağ kapısı (3), akıncı ateşi, arkadan (4)
                     "Haremde kimi Gülbahar Hatun der, kimi Nigâr Hatun. Ordugâhta da kimi—",
-                    "Kimin işine yaradı, ona bakmalı. Bak bakalım kim bey oldu.",
+                    "Kimin işine yaradı, ona bakmalı. Bak bakalım kim veliaht oldu.",
                 },
                 [StageAfterWar] = new[]
                 {
-                    "Bey ön safa çıktı. Zehirci ön safa çıkmaz.",
+                    "Yeni bey ön safa çıktı. Zehirci ön safa çıkmaz.",
                     "Karacalı esir yemin etti, 'biz zehir bilmeyiz' diye. Esirin yemini olur mu?",
                     "Gülbahar Hatun'un oğulları da iyi dövüştü. Anneleri duysun.",
                     "Kimin yaptığını meydan söylemez. Meydan yalnız kimin kaldığını söyler.",
@@ -431,7 +441,7 @@ namespace Game.Story
                 [StageWar] = new[]
                 {
                     "Kazanı ben kaynatırım, kepçeyi ben tutarım. Beyin tasına başka el değmez.",
-                    "Ziyafetin tepsisi haremin mutfağından gelmiş beyim. Benim kazanımdan değil.",
+                    "Ziyafetin tepsisi haremin mutfağından gelmiş şehzadem. Benim kazanımdan değil.",
                     "Tepsiyi Nigâr Hatun'un cariyesi tuttu derler. Derler işte. Ben kazanın başındaydım.",
                 },
             },
@@ -441,8 +451,8 @@ namespace Game.Story
             {
                 [StageWar] = new[]
                 {
-                    "Lala Ağa öyle buyurdu beyim. Ben içerim, bir şey olmazsa siz içersiniz.",
-                    "Korkarım beyim. Ama bu su, şerbet değil.",
+                    "Lala Ağa öyle buyurdu şehzadem. Ben içerim, bir şey olmazsa siz içersiniz.",
+                    "Korkarım şehzadem. Ama bu su, şerbet değil.",
                 },
             },
 
@@ -451,7 +461,7 @@ namespace Game.Story
             {
                 [StageWar] = new[]
                 {
-                    "Kır hazır, beyim. Bu sabah kimseyi yanına yaklaştırmadı; sizi bekledi.",
+                    "Kır hazır, şehzadem. Bu sabah kimseyi yanına yaklaştırmadı; sizi bekledi.",
                 },
             },
         };
@@ -496,27 +506,28 @@ namespace Game.Story
         // Kahraman bir şey sorduğunda alınan kaçamak cevap (konuşma başına en fazla bir iki soru).
         static readonly Dictionary<string, string> DeflectionTable = new Dictionary<string, string>
         {
-            ["lala"] = "Sordun, ben de duymadım say beyim.",
+            ["lala"] = "Sordun, ben de duymadım say şehzadem.",
             ["anne"] = "Çayın soğuyor oğlum.",
             ["kardes"] = "Bilmiyorum ağabey. Bilmek de istemiyorum.",
             ["uvey_kardes"] = "Bunu bize mi soruyorsun? Asıl biz sana soralım.",
-            ["gulbahar"] = "Bana soracağına aynaya sor beyim.",
-            ["nigar"] = "Başım dönüyor beyim. Sonra konuşalım.",
-            ["kahya"] = "Bakarız beyim. Divan bekliyor.",
-            ["serbetci"] = "Ben yalnız döktüm beyim. Yalnız döktüm.",
-            ["harem_agasi"] = "Harem kapısı konuşmaz beyim. Ben de kapıyım.",
+            ["gulbahar"] = "Bana soracağına aynaya sor şehzadem.",
+            ["nigar"] = "Başım dönüyor şehzadem. Sonra konuşalım.",
+            ["kahya"] = "Bakarız şehzadem. Divan bekliyor.",
+            ["serbetci"] = "Ben yalnız döktüm şehzadem. Yalnız döktüm.",
+            ["harem_agasi"] = "Harem kapısı konuşmaz şehzadem. Ben de kapıyım.",
             ["hasan"] = "Kır'ın nalı gevşemiş, ona bir bakalım mı?",
-            ["alp_aga"] = "Bunu bir askere sormazlar beyim.",
-            ["turgut"] = "Ben atı bilirim beyim, kadehi bilmem.",
-            ["asker"] = "Bir şey bilmeyiz beyim. Bilmeyiz.",
+            ["alp_aga"] = "Bunu bir askere sormazlar şehzadem.",
+            ["turgut"] = "Ben atı bilirim şehzadem, kadehi bilmem.",
+            ["asker"] = "Bir şey bilmeyiz şehzadem. Bilmeyiz.",
             ["cariye"] = "Duyduğumu söyledim, gördüğümü değil.",
-            ["hekim"] = "Ölü konuşmaz beyim. Ben de onun hekimiydim.",
+            ["hekim"] = "Ölü konuşmaz şehzadem. Ben de onun hekimiydim.",
             ["baba"] = "Sen içtiğine bak.",
             ["ic_ses"] = "Sorsam ne olacak?",
-            ["kamp"] = "Sus. Bey geliyor.",
-            ["asci"] = "Kazan taşıyor beyim, kusura bakmayın.",
-            ["saka"] = "Ben su taşırım beyim. Başka bir şey bilmem.",
-            ["seyis"] = "Ben atı bilirim beyim.",
+            ["kamp"] = "Sus. Şehzade geliyor.",
+
+            ["asci"] = "Kazan taşıyor şehzadem, kusura bakmayın.",
+            ["saka"] = "Ben su taşırım şehzadem. Başka bir şey bilmem.",
+            ["seyis"] = "Ben atı bilirim şehzadem.",
         };
 
         /// <summary>Konuşanın o aşamadaki bütün satırları. Yoksa boş dizi (null dönmez).</summary>
@@ -560,7 +571,7 @@ namespace Game.Story
         public static string Deflect(string speakerId)
         {
             string s;
-            return speakerId != null && DeflectionTable.TryGetValue(speakerId, out s) ? s : "Bilmem beyim.";
+            return speakerId != null && DeflectionTable.TryGetValue(speakerId, out s) ? s : "Bilmem şehzadem.";
         }
 
         /// <summary>Tanımlı bütün konuşan kimlikleri.</summary>

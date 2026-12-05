@@ -694,6 +694,14 @@ namespace MiniGames.BoarChase
             float t4 = t3 + innerVoiceHold;
             float t5 = t4 + summaryDelay;
 
+            // Hikâye modunda (yalnızca): satır ekrandayken sol tık o satırın kalan süresini atlar.
+            if (_outroStep >= 1 && _outroStep <= 3 && _manager != null && _manager.IsStoryMode
+                && DialogueInput.TryConsumeAdvance())
+            {
+                float next = _outroStep == 1 ? t2 : (_outroStep == 2 ? t3 : t4);
+                if (_outroTimer < next) _outroTimer = next;
+            }
+
             if (_outroStep == 0 && _outroTimer >= t1)
             {
                 _outroStep = 1;

@@ -555,11 +555,11 @@ namespace MiniGames.NightmarePalace
                 }
             }
             if (far != null) far.PlayWhimper(0.9f);
-            _hud.ShowSubtitle(SpeakerChildFar + "“Ağabey… saklandık. Bizi bul.”", 4.2f);
-            yield return new WaitForSeconds(4.8f);
+            _hud.ShowSubtitle(SpeakerChildFar + "“Ağabey… saklandık. Bizi bul.”", 4.2f, false);
+            yield return LineWait(4.8f);
 
-            _hud.ShowSubtitle(Inner("Ağabeyim nerede?"), 3f);
-            yield return new WaitForSeconds(4.6f); // cevap yok
+            _hud.ShowSubtitle(Inner("Ağabeyim nerede?"), 3f, false);
+            yield return LineWait(4.6f); // cevap yok
 
             _hud.ShowSubtitle(Inner("Beş kardeşi bul, elinden tut, ışıklı daireye getir. Koridor onun. Odalara sığmaz."), 5.5f);
             LockPlayer(false);
@@ -588,7 +588,7 @@ namespace MiniGames.NightmarePalace
             yield return new WaitForSeconds(0.4f);
 
             _spider.Speak();
-            _hud.ShowSubtitle(SpeakerBrother + CaughtLines[Random.Range(0, CaughtLines.Length)], 4.2f);
+            _hud.ShowSubtitle(SpeakerBrother + CaughtLines[Random.Range(0, CaughtLines.Length)], 4.2f, false);
 
             TeleportPlayer(_safe, YawOf(_corr.DirA));
             _spider.ResetTo(_corr.Corner, -_corr.DirA, 3, 1);
@@ -615,7 +615,9 @@ namespace MiniGames.NightmarePalace
             }
             UpdateCounters();
 
-            yield return new WaitForSeconds(4.4f);
+            // Karanlıktaki yakalanma satırı: tıkla geçer. Örümcek AI'ı bu sırada kapalı; geçmek yalnızca
+            // bekleyişi kısaltır, AI yine aynı RespawnGrace ile açılır (kovalamaca mantığı değişmez).
+            yield return LineWait(4.4f);
             _hud.FadeTo(0f, 1.4f);
             yield return new WaitForSeconds(0.5f);
 
@@ -667,14 +669,14 @@ namespace MiniGames.NightmarePalace
             yield return new WaitForSeconds(2.4f);
 
             _spider.Speak();
-            _hud.ShowSubtitle(SpeakerBrother + "“Hepsini topladın.”", 3.6f);
-            yield return new WaitForSeconds(4.0f);
+            _hud.ShowSubtitle(SpeakerBrother + "“Hepsini topladın.”", 3.6f, false);
+            yield return LineWait(4.0f);
             _spider.Speak();
-            _hud.ShowSubtitle(SpeakerBrother + "“Ben kimseyi toplayamadım.”", 4.0f);
-            yield return new WaitForSeconds(4.4f);
+            _hud.ShowSubtitle(SpeakerBrother + "“Ben kimseyi toplayamadım.”", 4.0f, false);
+            yield return LineWait(4.4f);
             _spider.Speak();
-            _hud.ShowSubtitle(SpeakerBrother + "“…Ağabeyim nerede, diye sormuştun.”", 4.6f);
-            yield return new WaitForSeconds(5.0f);
+            _hud.ShowSubtitle(SpeakerBrother + "“…Ağabeyim nerede, diye sormuştun.”", 4.6f, false);
+            yield return LineWait(5.0f);
 
             _audio.SetDroneLevel(0f);
             _hud.FadeTo(1f, 3.5f);
@@ -683,7 +685,7 @@ namespace MiniGames.NightmarePalace
             _hud.HideSubtitle();
             ObjectiveHUD.Hide();
             _hud.ShowCenterText("Uyandım. Ağabeyim hala sağdı.\nBundan utandım.", 2f);
-            yield return new WaitForSeconds(5.5f);
+            yield return DialogueInput.Wait(5.5f);
 
             PlayerPrefs.SetInt(PrefsKey, _caughtCount);
             PlayerPrefs.Save();
@@ -1311,6 +1313,25 @@ namespace MiniGames.NightmarePalace
             _player.Initialize(mainCamera, position, yaw);
             _lastPlayerPos = position;
             _trail.Clear();
+        }
+
+        /// <summary>
+        /// Coroutine'in yönettiği bir altyazı satırının süresi: sol tıkla erken biter (DialogueInput),
+        /// geçilirse altyazı asılı kalmaz (sıradaki satır gelir ya da gizlenir).
+        /// </summary>
+        private IEnumerator LineWait(float seconds)
+        {
+            DialogueInput.MarkLineActive();
+            yield return null;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (DialogueInput.TryConsumeAdvance())
+                {
+                    if (_hud != null) _hud.HideSubtitle();
+                    yield break;
+                }
+                yield return null;
+            }
         }
 
         private void LockPlayer(bool locked)

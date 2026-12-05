@@ -62,12 +62,64 @@ namespace Game.Core
             SyncCameraImmediate();
         }
 
+        /// <summary>Girdi kilitli mi?</summary>
+        public bool IsInputLocked => _inputLocked;
+
+        /// <summary>Kilit "yumuşak" mı (sol tıkla geri alınabilir)? Kilitli değilken false.</summary>
+        public bool IsSoftLocked => _inputLocked && _softLock;
+
+        /// <summary>
+        /// Oyuncu kontrolü sol tıkla geri aldığında (yumuşak kilit açıldı) çağrılır. Sahne kendi "kilitli" bayrağını
+        /// buna göre güncelleyebilir. Her sahne yüklenişinde temizlenir.
+        /// </summary>
+        public static event System.Action<FirstPersonController> ControlRecovered;
+
+        private bool _softLock;
+        private float _lockedAt;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            ControlRecovered = null;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoadedClear;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoadedClear;
+        }
+
+        private static void OnSceneLoadedClear(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
+        {
+            if (m == UnityEngine.SceneManagement.LoadSceneMode.Single) ControlRecovered = null;
+        }
+
+        /// <summary>
+        /// Eski davranış: SERT kilit (sinematik, diyalog, seçim paneli…). Sol tık bu kilidi asla açmaz;
+        /// yalnızca sahne SetInputLocked(false) ile açar.
+        /// </summary>
         public void SetInputLocked(bool locked)
         {
-            _inputLocked = locked;
+            SetInputLocked(locked, false);
+        }
+
+        /// <summary>
+        /// <paramref name="softLock"/> true: YUMUŞAK kilit (kararmadan açılış, giriş bekleyişi gibi gerçekte hiçbir
+        /// sinematiğin gerektirmediği kilitler). Ekranda bir diyalog satırı yokken (<see cref="DialogueInput.IsLineActive"/>),
+        /// sol tık oyun girdisi değilken (<see cref="DialogueInput.Suppressed"/>), kart / duraklatma yokken sol tık bu
+        /// kilidi açar ve imleci kilitler. Sert kilit üstüne yumuşak kilit istenirse sert kalır (sahne açana dek).
+        /// </summary>
+        public void SetInputLocked(bool locked, bool softLock)
+        {
             if (locked)
             {
+                // Zaten sert kilitliyken yumuşak kilit istemek kilidi gevşetmez.
+                bool keepHard = _inputLocked && !_softLock;
+                if (!_inputLocked) _lockedAt = Time.unscaledTime;
+                _softLock = softLock && !keepHard;
+                _inputLocked = true;
                 UnlockCursor();
+            }
+            else
+            {
+                _inputLocked = false;
+                _softLock = false;
             }
         }
 
@@ -82,9 +134,32 @@ namespace Game.Core
             UnlockCursor();
         }
 
+        /// <summary>
+        /// Yumuşak kilitte sol tıkla kontrolü geri alma. Gerçek bir sinematik / diyalog bu kilide ihtiyaç duymuyorsa çalışır:
+        /// satır ekranda değil, sol tık oyun girdisi değil, kart / duraklatma (timeScale 0) yok, UI'ye tıklanmadı,
+        /// kilit en az 0.4 sn'dir sürüyor (kilitlendiği karedeki tık kilidi hemen açmasın).
+        /// </summary>
+        private bool TryRecoverFromSoftLock()
+        {
+            if (!_softLock) return false;
+            Mouse mouse = Mouse.current;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return false;
+            if (Time.timeScale <= 0f || MissionBriefing.BlocksInput) return false;
+            if (DialogueInput.Suppressed || DialogueInput.IsLineActive) return false;
+            if (Time.unscaledTime - _lockedAt < 0.4f) return false;
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return false;
+
+            _inputLocked = false;
+            _softLock = false;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            ControlRecovered?.Invoke(this);
+            return true;
+        }
+
         private void Update()
         {
-            if (_inputLocked) return;
+            if (_inputLocked && !TryRecoverFromSoftLock()) return;
 
             float dt = Time.deltaTime;
             Keyboard kb = Keyboard.current;

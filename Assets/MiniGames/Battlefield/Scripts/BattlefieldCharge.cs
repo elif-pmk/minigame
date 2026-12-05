@@ -11,6 +11,8 @@ namespace MiniGames.Battlefield
     /// ıskalayınca menzil büyür). Düşmanlar yaklaşınca atın iki yanına yanaşır, vurursa yalnızca sarsıntı (ölüm yok).
     /// Sipahi ve muhafızlar birkaç saniye sonra arkadan gelir. Turgut'a yetişip biraz çarpışınca (ya da en geç 85 sn'de)
     /// düşman bozulur. Oyuncu yönünü kaybederse at Turgut'a doğru hafifçe çekilir; hiç sürmezse kendisi tırısa kalkar.
+    /// 2026-12-05: baba önden inmiştir; düşman bozulduğu anda baba düşer ("Bey düştü!"), at onun yanına yürür, ekran kararır.
+    /// Hücum boyunca sol tık kılıçtır: DialogueInput.Suppressed = true (düşman bozulunca false; sonraki satırlar tıkla geçer).
     /// </summary>
     public partial class BattlefieldManager
     {
@@ -39,10 +41,11 @@ namespace MiniGames.Battlefield
             _audio.MehterCharge(999f);
             _audio.SetDin(0.85f);
             _audio.Play("kos", 0.9f);
-            ObjectiveHUD.Set("Turgut'a yetiş", "Yokuş aşağı sür. Yanından geçenlere kılıç savur.");
+            DialogueInput.Suppressed = true; // sol tık = kılıç
+            ObjectiveHUD.Set("Babanın ardından", "Yokuş aşağı sür; baban Turgut'a indi. Yanından geçenlere kılıç savur.");
             _hud.SetControls(GameInput.Hint("W: Sür  •  Shift: Dörtnal  •  Fare / A-D: Yön  •  Sol tık: Kılıç  •  Tab: Çıkış",
                 "Sol çubuk: Sür  •  B / L3: Dörtnal  •  Sağ çubuk: Yön  •  RT: Kılıç  •  View: Çıkış"));
-            Callout(BattlefieldHud.SpeakerAlp, "“Beyim—! …Ya Allah! Beyin ardından!”", 2.8f, _alp, true);
+            Callout(BattlefieldHud.SpeakerAlp, "“Şehzadem—! …Ya Allah! Ardından!”", 2.8f, _alp, true);
 
             // yarma kolunun halkadaki yerleri + yol üstündeki dağınık düşmanlar
             _home.Clear();
@@ -69,26 +72,30 @@ namespace MiniGames.Battlefield
             _chargeActive = true;
             _chargeTime = 0f;
             while (!_rescued) yield return null;
+            DialogueInput.Suppressed = false; // kılıç bitti; satırlar tıkla geçer
 
-            yield return new WaitForSeconds(1.2f);
+            yield return new WaitForSeconds(1.0f);
             _turgut.FacePoint(_rider.transform.position);
-            _hud.Say(BattlefieldHud.SpeakerTurgut, "“Beyim! …Siz mi geldiniz? Kendiniz?”", 3.2f);
-            _turgut.Talk(2.6f);
-            yield return new WaitForSeconds(3.4f);
-            _hud.Say(BattlefieldHud.SpeakerAlp, "“Dönüyorlar! Irmağa dönüyorlar!”", 2.8f);
-            _alp.Talk(2.2f);
-            yield return new WaitForSeconds(3f);
+            _callouts.Clear();
+            yield return SayWait(BattlefieldHud.SpeakerTurgut, "“Şehzadem! …Siz de mi geldiniz?”", 2.8f, _turgut, 0.5f);
 
-            // at yavaşlar, kılıç iner
+            // baba düşmüştür (Rescue → FatherFalls); at onun yanına yürür, kılıç iner
             _rider.minimumGait = 0;
             _rider.AssistWeight = 0f;
             _rider.AutoSpeed = 1.6f;
-            _rider.AutoTarget = _rider.transform.position + _rider.Forward * 5f;
+            Vector3 toFather = _father != null ? _father.FallenPosition - _rider.transform.position : _rider.Forward * 5f;
+            toFather.y = 0f;
+            _rider.AutoTarget = _father != null && toFather.magnitude > 3f
+                ? _father.FallenPosition - toFather.normalized * 2.5f
+                : _rider.transform.position + _rider.Forward * 3f;
             _sword.Show(false);
             _hud.SetDot(false);
             _hud.SetControls("");
-            ObjectiveHUD.Set("Düşman çekiliyor", "");
-            yield return new WaitForSeconds(2.5f);
+            ObjectiveHUD.Hide();
+            _callouts.Clear();
+            yield return SayWait(BattlefieldHud.SpeakerSoldier, "“Bey! …Bey düştü!”", 2.6f, null, 0.8f);
+            _audio.SetDin(0.05f);
+            yield return SayWait(BattlefieldHud.SpeakerThoughtPrince, "“Baba.”", 2.4f, null, 0.6f);
             _hud.FadeTo(1f, 2.5f);
             yield return new WaitForSeconds(2.8f);
             _chargeActive = false;
@@ -135,7 +142,8 @@ namespace MiniGames.Battlefield
             if (dBp < 13f)
             {
                 _nearTimer += dt;
-                if (Once("arriveTurgut")) Callout(BattlefieldHud.SpeakerTurgut, "“Beyim?!”", 1.6f, _turgut, true);
+                if (Once("arriveTurgut")) Callout(BattlefieldHud.SpeakerTurgut, "“Şehzadem?!”", 1.6f, _turgut, true);
+
             }
 
             if (!_rescued) EnemiesReactToHero(dt, hp);

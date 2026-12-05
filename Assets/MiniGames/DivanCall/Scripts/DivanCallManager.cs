@@ -74,6 +74,7 @@ namespace MiniGames.DivanCall
         private float _stageTimer;
         private float _bestProgress;
         private float _scribeTimer = 2f;
+        private DivanFigure _lastSpeaker;
 
         // Sinematik kamera: oyuncu yürüyemez ama konuşana bakarken fareyle biraz etrafa bakabilir.
         private bool _cine;
@@ -661,8 +662,8 @@ namespace MiniGames.DivanCall
             _hud.FadeTo(1f, 1.6f);
             _audio.SetMurmur(0f, 1.6f);
             _audio.SetMehter(0.05f, 1.6f);
-            _hud.ShowSubtitle(DivanCallHud.SpeakerThought + "<i>Nizam-ı âlem için… Gerisini bilmek istemiyorum.</i>", 3.8f);
-            yield return new WaitForSeconds(4.0f);
+            yield return SayFor(DivanCallHud.SpeakerThought, null, "<i>Nizam-ı âlem için… Gerisini bilmek istemiyorum.</i>", 3.8f, 4.0f, false);
+            while (_hud.FadeAlpha < 0.999f) yield return null; // satır geçilse de kararma tamamlansın
             _hud.HideSubtitle();
             ObjectiveHUD.Hide();
             yield return new WaitForSeconds(0.4f);
@@ -688,7 +689,12 @@ namespace MiniGames.DivanCall
         private void Update()
         {
             float dt = Time.deltaTime;
-            if (_hud != null) _hud.Tick(dt);
+            if (_hud != null && _hud.Tick(dt))
+            {
+                // Kendiliğinden sönen satır sol tıkla geçildi: sıradaki satır/tepki beklemesin.
+                _busyUntil = Time.time;
+                if (_lastSpeaker != null) _lastSpeaker.StopTalking();
+            }
             if (_audio != null) _audio.Tick(dt);
             UpdateLeavers();
             UpdateScribe(dt);
@@ -1010,21 +1016,68 @@ namespace MiniGames.DivanCall
         // Konuşma yardımcıları
         // ------------------------------------------------------------------
 
+        /// <summary>Kendiliğinden sönen satır (beklenmez). Sol tıkla erken söner (HUD Tick → DialogueInput).</summary>
         private void Say(string speaker, DivanFigure who, string text, float seconds, bool lookAtSpeaker = true)
         {
-            _hud.ShowSubtitle(speaker + text, seconds);
+            ShowLine(speaker, who, text, seconds, lookAtSpeaker, false);
+        }
+
+        private int ShowLine(string speaker, DivanFigure who, string text, float seconds, bool lookAtSpeaker, bool held)
+        {
+            int id = _hud.ShowSubtitle(speaker + text, seconds, held);
             _busyUntil = Time.time + seconds;
+            _lastSpeaker = who;
             if (who != null)
             {
                 who.TalkFor(seconds - 0.4f);
                 if (_cine && lookAtSpeaker) LookAtFigure(who);
             }
+            return id;
         }
 
+        /// <summary>Satırı gösterir ve süresi + ara kadar bekler; sol tıkla satır geçilir (ara kısalır).</summary>
         private IEnumerator SayWait(string speaker, DivanFigure who, string text, float seconds, float gap, bool lookAtSpeaker = true)
         {
-            Say(speaker, who, text, seconds, lookAtSpeaker);
-            yield return new WaitForSeconds(seconds + gap);
+            bool skipped = false;
+            yield return SayFor(speaker, who, text, seconds, seconds, lookAtSpeaker, s => skipped = s);
+            float g = skipped ? Mathf.Min(gap, 0.15f) : gap;
+            if (g > 0f) yield return new WaitForSeconds(g);
+        }
+
+        /// <summary>
+        /// Satırı <paramref name="seconds"/> boyunca gösterir, akışı <paramref name="wait"/> kadar bekletir; sol tıkla
+        /// bekleme biter ve satır söner (araya başka satır girdiyse ona dokunmaz). wait &lt; seconds ise satırın kalan
+        /// süresi HUD'da kendiliğinden sönen satır olarak sürer (yine tıkla geçilebilir).
+        /// </summary>
+        private IEnumerator SayFor(string speaker, DivanFigure who, string text, float seconds, float wait,
+            bool lookAtSpeaker = true, System.Action<bool> onDone = null)
+        {
+            int id = ShowLine(speaker, who, text, seconds, lookAtSpeaker, true);
+            DialogueInput.MarkLineActive();
+            yield return null; // satırı açan kare tığı geçirmesin
+            bool skipped = false;
+            float t = 0f;
+            while (t < wait)
+            {
+                if (DialogueInput.TryConsumeAdvance())
+                {
+                    skipped = true;
+                    break;
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+            if (skipped && _hud.CurrentSubtitleId == id)
+            {
+                _hud.HideSubtitle(id);
+                if (Time.time < _busyUntil) _busyUntil = Time.time;
+                if (who != null) who.StopTalking();
+            }
+            else
+            {
+                _hud.ReleaseSubtitle(id);
+            }
+            onDone?.Invoke(skipped);
         }
 
         private IEnumerator WaitNotBusy()

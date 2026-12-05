@@ -27,6 +27,9 @@ namespace MiniGames.WarCouncil
         public Vector3 LalaDoorPos => new Vector3(-1.2f, 0f, DoorZ + 1.9f);
 
         public Transform KirSaddle { get; private set; }
+        /// <summary>Babanın atı (yağız, al haşalı). Yalnızca şafakta görünür; baba eğerdedir (WarCouncilFather.cs).</summary>
+        public Transform FatherHorse { get; private set; }
+        public Vector3 FatherHorsePos => new Vector3(3.0f, 0f, 10.8f);
 
         private BoxCollider _doorBlocker;
         private GameObject _enterTrigger;
@@ -149,6 +152,7 @@ namespace MiniGames.WarCouncil
             Random.state = saved;
 
             BuildKir(t, log);
+            BuildFatherHorse(t);
         }
 
         private static void AddTentCollider(Transform tent, float r)
@@ -182,14 +186,41 @@ namespace MiniGames.WarCouncil
         /// <summary>Beyin atı Kır: kır donlu, eğerli, kuzeye (ırmağa) bakar. Yalnızca şafakta görünür.</summary>
         private void BuildKir(Transform parent, Material log)
         {
-            Transform h = new GameObject("Kir").transform;
+            Transform h = BuildHorse(parent, "Kir", KirPos, 0f, M(0.66f, 0.64f, 0.60f, 0.2f), M(0.82f, 0.80f, 0.76f, 0.1f),
+                M(0.55f, 0.11f, 0.09f, 0.15f), out Transform saddle);
+            KirSaddle = saddle;
+
+            _kirTrigger = new GameObject("Interact_kir");
+            _kirTrigger.transform.SetParent(h, false);
+            _kirTrigger.transform.localPosition = new Vector3(0f, 1.1f, 0.1f);
+            BoxCollider kt = _kirTrigger.AddComponent<BoxCollider>();
+            kt.isTrigger = true;
+            kt.size = new Vector3(1.1f, 2.0f, 2.4f);
+            WarInteractable wi = _kirTrigger.AddComponent<WarInteractable>();
+            wi.Kind = WarInteractKind.Horse;
+            wi.Id = "kir";
+            _kirTrigger.SetActive(false);
+
+            _kir = h.gameObject;
+            _kir.SetActive(false);
+        }
+
+        /// <summary>Babanın atı: yağız (kara) don, al haşa. Ordugâh girişinde görünmez; şafakta baba eğerde bekler.</summary>
+        private void BuildFatherHorse(Transform parent)
+        {
+            FatherHorse = BuildHorse(parent, "BabaninAti", FatherHorsePos, 180f, M(0.10f, 0.08f, 0.08f, 0.3f), M(0.05f, 0.04f, 0.04f, 0.1f),
+                M(0.40f, 0.07f, 0.11f, 0.2f), out Transform saddle);
+            FatherHorse.gameObject.SetActive(false);
+        }
+
+        /// <summary>Eğerli at gövdesi (çarpışmalı). saddle: eğerin oturak noktası (yerel y = 1.5).</summary>
+        private Transform BuildHorse(Transform parent, string name, Vector3 pos, float yaw, Material hm, Material mane, Material cloth, out Transform saddle)
+        {
+            Transform h = new GameObject(name).transform;
             h.SetParent(parent, false);
-            h.position = KirPos;
-            h.rotation = Quaternion.identity;
-            Material hm = M(0.66f, 0.64f, 0.60f, 0.2f);
-            Material mane = M(0.82f, 0.80f, 0.76f, 0.1f);
+            h.position = pos;
+            h.rotation = Quaternion.Euler(0f, yaw, 0f);
             Material leather = M(0.30f, 0.18f, 0.10f, 0.35f);
-            Material cloth = M(0.55f, 0.11f, 0.09f, 0.15f);
             Material gold = M(0.80f, 0.62f, 0.26f, 0.6f, 0.7f);
             Part("Body", PrimitiveType.Capsule, h, new Vector3(0f, 1.15f, 0f), new Vector3(90f, 0f, 0f), new Vector3(0.5f, 0.75f, 0.55f), hm);
             Part("Neck", PrimitiveType.Capsule, h, new Vector3(0f, 1.55f, 0.65f), new Vector3(35f, 0f, 0f), new Vector3(0.24f, 0.38f, 0.3f), hm);
@@ -206,35 +237,23 @@ namespace MiniGames.WarCouncil
             // Eğer: kırmızı haşa + deri eğer + üzengiler
             Part("Hasa", PrimitiveType.Cube, h, new Vector3(0f, 1.43f, -0.02f), Vector3.zero, new Vector3(0.62f, 0.04f, 0.7f), cloth);
             Part("HasaKenar", PrimitiveType.Cube, h, new Vector3(0f, 1.42f, -0.02f), Vector3.zero, new Vector3(0.66f, 0.02f, 0.74f), gold);
-            KirSaddle = new GameObject("Eger").transform;
-            KirSaddle.SetParent(h, false);
-            KirSaddle.localPosition = new Vector3(0f, 1.5f, 0f);
-            Part("EgerOturak", PrimitiveType.Cube, KirSaddle, Vector3.zero, Vector3.zero, new Vector3(0.36f, 0.08f, 0.44f), leather);
-            Part("EgerKas", PrimitiveType.Cube, KirSaddle, new Vector3(0f, 0.08f, 0.2f), new Vector3(-15f, 0f, 0f), new Vector3(0.24f, 0.12f, 0.05f), leather);
+            saddle = new GameObject("Eger").transform;
+            saddle.SetParent(h, false);
+            saddle.localPosition = new Vector3(0f, 1.5f, 0f);
+            Part("EgerOturak", PrimitiveType.Cube, saddle, Vector3.zero, Vector3.zero, new Vector3(0.36f, 0.08f, 0.44f), leather);
+            Part("EgerKas", PrimitiveType.Cube, saddle, new Vector3(0f, 0.08f, 0.2f), new Vector3(-15f, 0f, 0f), new Vector3(0.24f, 0.12f, 0.05f), leather);
             for (int s = -1; s <= 1; s += 2)
             {
                 Part("UzengiKayis", PrimitiveType.Cube, h, new Vector3(s * 0.3f, 1.15f, 0f), Vector3.zero, new Vector3(0.02f, 0.5f, 0.04f), leather);
                 Part("Uzengi", PrimitiveType.Cube, h, new Vector3(s * 0.3f, 0.88f, 0f), Vector3.zero, new Vector3(0.06f, 0.03f, 0.1f), gold);
             }
-            GameObject col = new GameObject("KirCollider");
+            GameObject col = new GameObject(name + "Collider");
             col.transform.SetParent(h, false);
             col.transform.localPosition = new Vector3(0f, 1.0f, 0.1f);
             col.AddComponent<BoxCollider>().size = new Vector3(0.7f, 2.0f, 2.1f);
-
-            _kirTrigger = new GameObject("Interact_kir");
-            _kirTrigger.transform.SetParent(h, false);
-            _kirTrigger.transform.localPosition = new Vector3(0f, 1.1f, 0.1f);
-            BoxCollider kt = _kirTrigger.AddComponent<BoxCollider>();
-            kt.isTrigger = true;
-            kt.size = new Vector3(1.1f, 2.0f, 2.4f);
-            WarInteractable wi = _kirTrigger.AddComponent<WarInteractable>();
-            wi.Kind = WarInteractKind.Horse;
-            wi.Id = "kir";
-            _kirTrigger.SetActive(false);
-
-            _kir = h.gameObject;
-            _kir.SetActive(false);
+            return h;
         }
+
 
         public void SetKirVisible(bool on)
         {

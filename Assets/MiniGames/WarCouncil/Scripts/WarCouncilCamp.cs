@@ -7,18 +7,21 @@ using UnityEngine;
 namespace MiniGames.WarCouncil
 {
     /// <summary>
-    /// Ordugâh girişi ve şafak (Chapter III'ün açılışı; 2026-12-05 kullanıcı kararı: ziyafet, haber, kılıç kuşanma ve babanın
-    /// yatağı sahneleri oynanmaz, bölüm seferde başlar, ağabeyin ölümü askerlerden öğrenilir).
+    /// Ordugâh girişi ve şafak (Chapter III'ün açılışı; 2026-12-05 kullanıcı kararı: ziyafet, haber ve kılıç kuşanma sahneleri
+    /// oynanmaz, bölüm seferde başlar, ağabeyin ölümü askerlerden öğrenilir. İkinci karar: "Baba savaşta ölsün." — baba yatalak
+    /// değildir; yaşına rağmen seferi kendisi yönetir, kahraman veliahttır ve meydanda babası düşünce bey olur).
     ///  - "Dört yıl sonra"dan sonra akşamüstü ordugâhın kuzey ucunda açılır (ırmağa, Karaca'nın ateşlerine bakarak). Görev: "Otağa git".
-    ///  - Yolda iki kaçınılmaz konuşma: ateş başında fısıldaşan iki nefer (baba nüzulden yatalak, beylik sağlığında devredildi,
-    ///    veliaht ziyafette şerbetten sonra gece yarısı kıvranıp sabahı görmedi, hekimin "yemekten dokundu"su; bey yaklaşınca
-    ///    "Sus. Bey geçiyor."), otağ kapısında su getiren çocuğun önce kendisi içmesi ve yarım kalan "kimi Gülbahar, kimi Nigâr…".
+    ///  - Yolda iki kaçınılmaz konuşma: ateş başında fısıldaşan iki nefer (yaşlı bey oğlunu gömüp bu yaşta sefere çıktı, attan
+    ///    inerken öksürüyordu; küçüğü veliaht yaptı; veliaht ziyafette şerbetten sonra gece yarısı kıvranıp sabahı görmedi, hekimin
+    ///    "yemekten dokundu"su; şehzade yaklaşınca "Sus. Şehzade geçiyor."), otağ kapısında su getiren çocuğun önce kendisi
+    ///    içmesi ve yarım kalan "kimi Gülbahar, kimi Nigâr…"; kapıda Lala babanın öksürüğünü söyler.
     ///    Kahraman kadeh değişimini yalnızca iç sesle, tek bir hatırlanan sözle bilir.
     ///  - İsteğe bağlı [E] Konuş (konuşma başına en fazla iki soru, [1] / [2]; ikinci soruya çoğunlukla kaçamak cevap): yaşlı sipahi,
     ///    hekim, aşçı, saka çocuğu, üvey kardeşler, kapıda Lala; bir de akıncı ateşinin yanından geçerken fısıltı.
     ///  - Kapıda Lala karşılar → [E] Otağa gir → perde açılır, Lala önden girer, oyuncu yürüyerek girer → çok kısa kararma (ışık
     ///    gece iç mekânına döner) → meclis (IntroRoutine, değişmedi).
-    ///  - Şafak: oyuncu otağdan kendi yürüyerek çıkar → iki neferin fısıltısı → "Atına bin" → [E] Atına bin → kararma → Battlefield.
+    ///  - Şafak: oyuncu otağdan kendi yürüyerek çıkar → iki neferin fısıltısı (yaşlı bey ön safta duracak) → baba atının üstünde
+    ///    bekler, iki söz söyler, önden ırmağa sürer → "Atına bin" → [E] Atına bin → kararma → Battlefield.
     /// Zehir hiçbir zaman görev olmaz ve hiçbir satır cevabı vermez (docs/senaryo-zehir.md).
     /// </summary>
     public partial class WarCouncilManager
@@ -125,7 +128,8 @@ namespace MiniGames.WarCouncil
 
             t = NewTalk("hekim", _hekim);
             t.Greeting.Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", W, 0)));
-            t.Questions[0] = "Ağabeyimin başındaydın. Ne gördün?";
+            t.Greeting.Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", W, 2)));
+            t.Questions[0] = "Ağaşehzademin başındaydın. Ne gördün?";
             t.Answers[0].Add(L(WarCouncilHud.SpeakerHekim, _hekim, R("hekim", E, 0)));
             t.Answers[0].Add(L(WarCouncilHud.SpeakerThought, null, "<i>" + R("ic_ses", E, 1) + "</i>"));
             t.Questions[1] = "“Yemekten dokundu” demişsin. Öyle mi?";
@@ -142,7 +146,7 @@ namespace MiniGames.WarCouncil
 
             t = NewTalk("saka", _boy);
             t.Enabled = false; // kapıdaki sahneden sonra açılır
-            t.Greeting.Add(L(WarCouncilHud.SpeakerBoy, _boy, "Beyim… su ister misiniz? Ben önce içtim.", () => _boy.Bow(1.2f)));
+            t.Greeting.Add(L(WarCouncilHud.SpeakerBoy, _boy, "Şehzadem… su ister misiniz? Ben önce içtim.", () => _boy.Bow(1.2f)));
             t.Questions[0] = "Suyu neden önce sen içiyorsun?";
             t.Answers[0].Add(L(WarCouncilHud.SpeakerBoy, _boy, R("saka", W, 0)));
             t.Questions[1] = "Korkmuyor musun?";
@@ -151,7 +155,7 @@ namespace MiniGames.WarCouncil
             t = NewTalk("kardesler", _brother1);
             t.Who2 = _brother2;
             t.Greeting.Add(L(WarCouncilHud.SpeakerHalfBrother, _brother1, R("uvey_kardes", W, 0)));
-            t.Questions[0] = "Ağabeyimin ölümüne ne dersiniz?";
+            t.Questions[0] = "Ağaşehzademin ölümüne ne dersiniz?";
             t.Answers[0].Add(L(WarCouncilHud.SpeakerHalfBrother, _brother2, R("uvey_kardes", E, 1)));
             t.Answers[0].Add(L(WarCouncilHud.SpeakerThought, null, "<i>" + R("ic_ses", E, 4) + "</i>"));
             t.Questions[1] = "Anneniz ne diyor?";
@@ -203,9 +207,9 @@ namespace MiniGames.WarCouncil
             _hud.FadeTo(0f, 2.4f);
             yield return new WaitForSeconds(1.6f);
             LockPlayer(false);
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Irmağın öbür yakasında Karaca'nın ateşleri. Bu yakada benimkiler.</i>", 4.0f);
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Benimkiler. Dilim hâlâ alışmadı.</i>", 3.0f);
-            ObjectiveHUD.Set("Otağa git", "Beyler seni bekliyor. Otağ, ordugâhın ortasındaki kırmızı kuşaklı büyük çadır.");
+            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Irmağın öbür yakasında Karaca'nın ateşleri. Bu yakada babamınkiler.</i>", 4.0f);
+            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Ağabeyimin yerine ben geldim. Kimse sormadı.</i>", 3.4f);
+            ObjectiveHUD.Set("Otağa git", "Baban ve beyler seni bekliyor. Otağ, ordugâhın ortasındaki kırmızı kuşaklı büyük çadır.");
             _hud.SetGameplayUiVisible(true);
             _campBest = Flat(_player.transform.position, _env.DoorOutside);
             Progress();
@@ -433,7 +437,10 @@ namespace MiniGames.WarCouncil
             _whisperB.SetLookAt(false, Vector3.zero);
 
             _lala.FacePoint(_player.transform.position, false);
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Geldin mi, beyim. Alp Ağa'yla Turgut içeride; haritayı açmışlar.");
+            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Geldin mi, şehzadem. Baban içeride; Alp Ağa'yla Turgut haritayı açmışlar.");
+            _lala.LookDown(2.6f);
+            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Öksürüğü artmış. Hekim 'yatsın' dedi; dinlemedi.", 3.4f);
+
             yield return SayWait(WarCouncilHud.SpeakerLala, _lala, R("lala", PoisonRumors.StageEarly, 0));
 
             ObjectiveHUD.Set("Otağa gir", "Beyler içeride seni bekliyor.");
@@ -514,7 +521,7 @@ namespace MiniGames.WarCouncil
                 new Vector3(-0.3f, 0f, _env.DoorZ + 0.8f), _env.DoorInside + new Vector3(-0.3f, 0f, 0f),
                 new Vector3(-2.2f, 0f, 2.0f), new Vector3(-2.3f, 0f, -2.6f), _env.LalaPos
             }, 1.3f);
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Buyur, beyim.", 1.8f);
+            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Buyur, şehzadem.", 1.8f);
         }
 
         private IEnumerator StartCouncilRoutine()
@@ -551,18 +558,18 @@ namespace MiniGames.WarCouncil
             _lastProgress = Time.time - CampHintDelay * 0.35f;
             if (_entering)
             {
-                Enqueue(WarCouncilHud.SpeakerLala, _lala, "İçeri gir, beyim. Seni bekliyoruz.");
+                Enqueue(WarCouncilHud.SpeakerLala, _lala, "İçeri gir, şehzadem. Seni bekliyoruz.");
                 SetPulse(_env.Flap);
             }
             else if (_beatBDone && _enterOpen)
             {
-                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Kapı burada, beyim. Gir de beyler ayağa kalksın.");
+                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Kapı burada, şehzadem. Gir de beyler ayağa kalksın.");
                 SetPulse(_env.Flap);
             }
             else
             {
                 _lala.Point(2.0f);
-                Enqueue(WarCouncilHud.SpeakerLala, _lala, "<i>(uzaktan)</i> Beyim! Otağ burada; kırmızı kuşaklı çadır.");
+                Enqueue(WarCouncilHud.SpeakerLala, _lala, "<i>(uzaktan)</i> Şehzadem! Otağ burada; kırmızı kuşaklı çadır.");
             }
         }
 
@@ -609,12 +616,14 @@ namespace MiniGames.WarCouncil
         {
             _dawnWhisperStarted = true;
             Progress();
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperA, "…ağabeyi yaşasaydı, bugün başımızda o olurdu. Şerbeti de—");
-            _whisperB.SetLookAt(true, mainCamera.transform.position);
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperB, "Sus! Bey çıktı.", 2.4f);
+            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperA, "…" + R("asker", PoisonRumors.StageWar, 9));
+            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperB, "Ağabeyi yaşasaydı, yanında o dururdu. Şerbeti de—");
+            _whisperA.SetLookAt(true, mainCamera.transform.position);
+            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperA, "Sus! Şehzade çıktı.", 2.4f);
             _whisperA.Bow(1.6f);
             _whisperB.Bow(1.6f);
             yield return new WaitForSeconds(1.0f);
+            yield return DawnFatherRoutine();
             ObjectiveHUD.Set("Atına bin", "Kır, seyisin yanında bekliyor.");
             _env.SetKirInteractable(true);
             _horseReady = true;
@@ -628,12 +637,12 @@ namespace MiniGames.WarCouncil
             _lastProgress = Time.time - hintDelay * 0.4f;
             if (!_dawnWhisperStarted)
             {
-                Enqueue(WarCouncilHud.SpeakerSeyis, _seyis, "<i>(dışarıdan)</i> Gün ağardı, beyim. Atlar eğerli.");
+                Enqueue(WarCouncilHud.SpeakerSeyis, _seyis, "<i>(dışarıdan)</i> Gün ağardı, şehzadem. Atlar eğerli.");
                 SetPulse(_env.Flap);
             }
             else if (_horseReady)
             {
-                Enqueue(WarCouncilHud.SpeakerSeyis, _seyis, "Beyim! Kır burada.");
+                Enqueue(WarCouncilHud.SpeakerSeyis, _seyis, "Şehzadem! Kır burada.");
                 SetPulse(_env.KirSaddle);
             }
         }
@@ -668,7 +677,8 @@ namespace MiniGames.WarCouncil
             cam.rotation = toRot;
             _seyis.HoldArm(false);
             _hud.SetCinematic(true);
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Bu yükü ben istemedim. Ama atı ben süreceğim.</i>", 4.4f);
+            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Babam önde. Bu yükü ben istemedim… ama atı ben süreceğim.</i>", 4.4f);
+
 
             _hud.FadeTo(1f, 2.2f);
             _audio.FadeAll();

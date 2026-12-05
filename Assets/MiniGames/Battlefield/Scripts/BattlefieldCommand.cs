@@ -82,7 +82,7 @@ namespace MiniGames.Battlefield
             _audio.PlayAt("horn", BattlefieldWorld.CampCenter, 1f);
             _audio.Play("horn", 0.35f);
             yield return new WaitForSeconds(1.2f);
-            Callout(BattlefieldHud.SpeakerAlp, "“Karaca'nın borusu. Kıpırdadılar, beyim.”", 3.2f, _alp);
+            Callout(BattlefieldHud.SpeakerAlp, "“Karaca'nın borusu. Kıpırdadılar, şehzadem.”", 3.2f, _alp);
             ObjectiveHUD.Set("Savaşı yönet", "Düşman ırmağa inince emir ver. Bölüklerin hâli sancaklarından okunur.");
             _hud.SetControls(GameInput.Hint("Fare: Bak  •  Sağ tık: Dikkatle bak  •  H: Kart  •  Tab: Çıkış",
                 "Sağ çubuk: Bak  •  LT: Dikkatle bak  •  Menu: Kart  •  View: Çıkış"));
@@ -229,7 +229,7 @@ namespace MiniGames.Battlefield
                 && (_es == EnemyState.Crossing || _es == EnemyState.Landing || _es == EnemyState.Engaged))
             {
                 _lastOrderTime = _cmdTime;
-                Callout(BattlefieldHud.SpeakerAlp, "“İzninizle, beyim.”", 2.2f, _alp);
+                Callout(BattlefieldHud.SpeakerAlp, "“İzninizle, şehzadem.”", 2.2f, _alp);
                 if (_es == EnemyState.Crossing && _cool[0] <= 0f) IssueOrder(0, true);
                 else if (_cool[2] <= 0f) IssueOrder(2, true);
                 else if (_cool[0] <= 0f) IssueOrder(0, true);
@@ -285,15 +285,15 @@ namespace MiniGames.Battlefield
                             if (_plan.Crossing != BattlefieldPlan.Koru)
                             {
                                 bool inRange = _archers.Alive > 0 && Flat(_archers.LiveCenter(), _front) < 85f;
-                                Callout(BattlefieldHud.SpeakerAlp, inRange ? "“Suya girdiler, beyim! Okçular menzilde.”"
-                                    : "“Suya girdiler… Okçularımız uzakta kaldı, beyim.”", 3.2f, _alp, true);
+                                Callout(BattlefieldHud.SpeakerAlp, inRange ? "“Suya girdiler, şehzadem! Okçular menzilde.”"
+                                    : "“Suya girdiler… Okçularımız uzakta kaldı, şehzadem.”", 3.2f, _alp, true);
                             }
                         }
                     }
                 }
                 if (_es == EnemyState.Crossing && _esTime > 7f && _plan.Crossing != BattlefieldPlan.Koru && Once("stuck"))
                 {
-                    Callout(BattlefieldHud.SpeakerAlp, "“Çamura saplandılar! Sipahi için an bu, beyim!”", 3.2f, _alp);
+                    Callout(BattlefieldHud.SpeakerAlp, "“Çamura saplandılar! Sipahi için an bu, şehzadem!”", 3.2f, _alp);
                 }
             }
 
@@ -301,7 +301,7 @@ namespace MiniGames.Battlefield
             {
                 if (_plan.Crossing == BattlefieldPlan.Koru && Once("koruEmerge"))
                 {
-                    Callout(BattlefieldHud.SpeakerAlp, "“Korudan! Beyim, korudan çıkıyorlar!”", 3f, _alp, true);
+                    Callout(BattlefieldHud.SpeakerAlp, "“Korudan! Şehzadem, korudan çıkıyorlar!”", 3f, _alp, true);
                     if (!_revealed) Reveal();
                 }
                 // kıyıdan en yakın bölüğümüze yürü
@@ -368,7 +368,7 @@ namespace MiniGames.Battlefield
             _engagedWith = u;
             _es = EnemyState.Engaged;
             if (_engageTime < 0f) _engageTime = _cmdTime;
-            if (u == _azap) Callout(BattlefieldHud.SpeakerAlp, "“Azap karşıladı. Hat tutsun, beyim!”", 3f, _alp, true);
+            if (u == _azap) Callout(BattlefieldHud.SpeakerAlp, "“Azap karşıladı. Hat tutsun, şehzadem!”", 3f, _alp, true);
             else if (u == _archers) Callout(BattlefieldHud.SpeakerAlp, "“Okçuların üstüne yürüyorlar! Azap yetişemedi!”", 3.2f, _alp, true);
             else Callout(BattlefieldHud.SpeakerAlp, "“Çarpıştılar!”", 2.2f, _alp, true);
         }
@@ -384,7 +384,7 @@ namespace MiniGames.Battlefield
             _revealed = true;
             if (!_plan.GuessRight)
             {
-                string line = "“Beyim… " + BattlefieldPlan.From(_plan.Crossing) + " geliyorlar! Biz "
+                string line = "“Şehzadem… " + BattlefieldPlan.From(_plan.Crossing) + " geliyorlar! Biz "
                               + (_plan.Guess == BattlefieldPlan.Kamp ? "kampta beklerler sanıyorduk." : BattlefieldPlan.From(_plan.Guess) + " bekliyorduk.") + "”";
                 Callout(BattlefieldHud.SpeakerAlp, line, 3.8f, _alp, true);
                 if (Once("lalaGuess")) Callout(BattlefieldHud.SpeakerLala, "“Tahmin tutmadı. Olur. Şimdi ne yapacağına bak.”", 3.4f, _lala);
@@ -418,9 +418,9 @@ namespace MiniGames.Battlefield
             _audio.SetDin(Mathf.Lerp(0.35f, 0.6f, 1f - _em));
             _audio.MoveDin(u.LiveCenter());
 
-            if (u == _azap && u.Morale < 0.45f && Once("azapWaver")) Callout(BattlefieldHud.SpeakerAlp, "“Azap sallanıyor, beyim!”", 2.6f, _alp);
+            if (u == _azap && u.Morale < 0.45f && Once("azapWaver")) Callout(BattlefieldHud.SpeakerAlp, "“Azap sallanıyor, şehzadem!”", 2.6f, _alp);
             if (_cmdTime - _engageTime > 10f && !_akinciOut && _akinci.Alive > 0 && Once("turgutFlank"))
-                Callout(BattlefieldHud.SpeakerTurgut, "“Beyim, kanat açık! Bir işaret yeter!”", 3f, _turgut);
+                Callout(BattlefieldHud.SpeakerTurgut, "“Şehzadem, kanat açık! Bir işaret yeter!”", 3f, _turgut);
         }
 
         private void AccLoss(TroopUnit u, float amount)
@@ -447,7 +447,7 @@ namespace MiniGames.Battlefield
                 _flankSpawned = true;
                 _flank.SetAllHidden(false);
                 _flank.Teleport(new Vector3(-84f, 0f, 30f), 100f);
-                Callout(BattlefieldHud.SpeakerAlp, "“Korudan! Korudan da çıkıyorlar, beyim!”", 3f, _alp, true);
+                Callout(BattlefieldHud.SpeakerAlp, "“Korudan! Korudan da çıkıyorlar, şehzadem!”", 3f, _alp, true);
                 _audio.PlayAt("horn", new Vector3(-90f, 2f, 30f), 0.8f);
             }
             if (!_flankSpawned || _flank.Routing) return;
@@ -475,7 +475,7 @@ namespace MiniGames.Battlefield
                 AccLoss(_flank, 0.15f * dt);
                 _flankTarget.Engaged = 1f;
                 _flank.Engaged = 1f;
-                if (Once("flankHit")) Callout(BattlefieldHud.SpeakerAlp, "“Okçular sıkıştı! Birini gönderin, beyim!”", 3f, _alp);
+                if (Once("flankHit")) Callout(BattlefieldHud.SpeakerAlp, "“Okçular sıkıştı! Birini gönderin, şehzadem!”", 3f, _alp);
             }
             // akıncı ya da sipahi üstlerine çökerse dağılırlar
             if (_flankEngagedBy > 0f)
@@ -571,7 +571,7 @@ namespace MiniGames.Battlefield
             if (_archers.Alive == 0 || _archers.Routing) return;
             if (_cool[0] > 0f)
             {
-                if (!byAlp && Once("archCool" + Mathf.FloorToInt(_cmdTime / 10f))) Callout(BattlefieldHud.SpeakerHerald, "“Okçular yay geriyor, beyim.”", 2f, _herald);
+                if (!byAlp && Once("archCool" + Mathf.FloorToInt(_cmdTime / 10f))) Callout(BattlefieldHud.SpeakerHerald, "“Okçular yay geriyor, şehzadem.”", 2f, _herald);
                 return;
             }
             Signal(ColArchers, _archers);
@@ -579,7 +579,7 @@ namespace MiniGames.Battlefield
             if (target == null || _es == EnemyState.Waiting)
             {
                 _cool[0] = 3f;
-                Callout(BattlefieldHud.SpeakerAlp, "“Menzilde kimse yok, beyim. Oklar boşa gider.”", 2.8f, _alp);
+                Callout(BattlefieldHud.SpeakerAlp, "“Menzilde kimse yok, şehzadem. Oklar boşa gider.”", 2.8f, _alp);
                 return;
             }
             _cool[0] = 7f;
@@ -591,7 +591,7 @@ namespace MiniGames.Battlefield
             if (_sipahiWithAlp || _sipahi.Alive == 0) return;
             if (_cool[1] > 0f || _sipahiCharging)
             {
-                if (Once("sipCool" + Mathf.FloorToInt(_cmdTime / 10f))) Callout(BattlefieldHud.SpeakerHerald, "“Sipahi atlarını topluyor, beyim.”", 2.2f, _herald);
+                if (Once("sipCool" + Mathf.FloorToInt(_cmdTime / 10f))) Callout(BattlefieldHud.SpeakerHerald, "“Sipahi atlarını topluyor, şehzadem.”", 2.2f, _herald);
                 return;
             }
             TroopUnit target;
@@ -599,7 +599,7 @@ namespace MiniGames.Battlefield
             else target = _enemy;
             if (target == _enemy && (_es == EnemyState.Approach || _es == EnemyState.Waiting))
             {
-                Callout(BattlefieldHud.SpeakerAlp, "“Irmağın öte yakasına mı, beyim? Su atları boğar. Bekleyelim.”", 3.4f, _alp);
+                Callout(BattlefieldHud.SpeakerAlp, "“Irmağın öte yakasına mı, şehzadem? Su atları boğar. Bekleyelim.”", 3.4f, _alp);
                 return;
             }
             Signal(ColSipahi, _sipahi);
@@ -655,7 +655,7 @@ namespace MiniGames.Battlefield
                         _enemy.Kill(3, _sipahi.LiveCenter());
                         AccLoss(_sipahi, 5f);
                         _sipahi.Morale = Mathf.Max(0.3f, _sipahi.Morale - 0.3f);
-                        Callout(BattlefieldHud.SpeakerAlp, "“Mızrak duvarına çarptılar! Erkendi, beyim.”", 3f, _alp);
+                        Callout(BattlefieldHud.SpeakerAlp, "“Mızrak duvarına çarptılar! Erkendi, şehzadem.”", 3f, _alp);
                     }
                 }
             }
@@ -691,7 +691,7 @@ namespace MiniGames.Battlefield
             }
             else if (_es != EnemyState.Engaged || _engagedWith != _azap)
             {
-                Callout(BattlefieldHud.SpeakerHerald, "“Azap kalkanları dikti, beyim.”", 2.4f, _herald);
+                Callout(BattlefieldHud.SpeakerHerald, "“Azap kalkanları dikti, şehzadem.”", 2.4f, _herald);
             }
             else
             {
@@ -720,7 +720,7 @@ namespace MiniGames.Battlefield
             else target = _enemy;
             if (target == _enemy && (_es == EnemyState.Approach || _es == EnemyState.Waiting))
             {
-                Callout(BattlefieldHud.SpeakerTurgut, "“Irmağın öte yanına mı, beyim? Bir emredin, geçeriz… ama erken.”", 3.4f, _turgut);
+                Callout(BattlefieldHud.SpeakerTurgut, "“Irmağın öte yanına mı, şehzadem? Bir emredin, geçeriz… ama erken.”", 3.4f, _turgut);
                 _cool[3] = 3f;
                 return;
             }
@@ -752,14 +752,14 @@ namespace MiniGames.Battlefield
                 if (t == _flank)
                 {
                     _flankEngagedBy = Mathf.Max(_flankEngagedBy, 0.01f);
-                    Callout(BattlefieldHud.SpeakerTurgut, "“Korudakileri biz alırız, beyim!”", 2.6f, _turgut);
+                    Callout(BattlefieldHud.SpeakerTurgut, "“Korudakileri biz alırız, şehzadem!”", 2.6f, _turgut);
                 }
                 else if (_es == EnemyState.Engaged)
                 {
                     _em = Mathf.Max(0.05f, _em - 0.18f);
                     _enemy.Kill(6, _akinci.LiveCenter());
                     AccLoss(_akinci, 1f);
-                    Callout(BattlefieldHud.SpeakerTurgut, "“Kanattan girdik, beyim!”", 2.4f, _turgut);
+                    Callout(BattlefieldHud.SpeakerTurgut, "“Kanattan girdik, şehzadem!”", 2.4f, _turgut);
                 }
                 else if (_es == EnemyState.Crossing)
                 {
@@ -773,7 +773,7 @@ namespace MiniGames.Battlefield
                     _em = Mathf.Max(0.05f, _em - 0.05f);
                     AccLoss(_akinci, 4f);
                     _akinci.Morale = Mathf.Max(0.3f, _akinci.Morale - 0.25f);
-                    Callout(BattlefieldHud.SpeakerTurgut, "“Erken saldık, beyim! Saflarını bozamadık!”", 3f, _turgut);
+                    Callout(BattlefieldHud.SpeakerTurgut, "“Erken saldık, şehzadem! Saflarını bozamadık!”", 3f, _turgut);
                 }
             }
             if (_akinciArrived)
@@ -866,9 +866,9 @@ namespace MiniGames.Battlefield
             }
             float mul = 1f;
             string line = null;
-            if (_es == EnemyState.Crossing) { mul = 2.2f; line = "“Suya düşüyorlar! Bir daha, beyim!”"; }
+            if (_es == EnemyState.Crossing) { mul = 2.2f; line = "“Suya düşüyorlar! Bir daha, şehzadem!”"; }
             else if (_es == EnemyState.Landing && _esTime < 8f) { mul = 1.5f; line = "“Kıyıda yakaladık!”"; }
-            else if (_es == EnemyState.Engaged) { mul = 0.6f; line = "“Dikkat, beyim — kendi azabımız da orada.”"; }
+            else if (_es == EnemyState.Engaged) { mul = 0.6f; line = "“Dikkat, şehzadem — kendi azabımız da orada.”"; }
             else if (_es == EnemyState.Approach) { mul = 0.7f; line = "“Uzaktan ancak sıyırdık.”"; }
             _em = Mathf.Max(0.05f, _em - 0.06f * mul);
             t.Kill(Mathf.RoundToInt(3f * mul), null);
@@ -953,16 +953,19 @@ namespace MiniGames.Battlefield
             Callout(BattlefieldHud.SpeakerAlp, "“Azap dağıldı! Hat yarıldı!”", 2.6f, _alp, true);
             Callout(BattlefieldHud.SpeakerAlp, "“Turgut… Turgut'u kuşattılar!”", 2.8f, _alp);
             ObjectiveHUD.Set("Hat yarıldı", "Turgut'un akıncıları kuşatıldı.");
-            yield return new WaitForSeconds(5.8f);
+            yield return new WaitForSeconds(4.6f);
+
+            // 2026-12-05: baba önce kendisi atılır (Alp Ağa babaya "Beyim", oğluna "Şehzadem" der)
+            yield return FatherChargesRoutine();
 
             _alp.FacePoint(_rider.transform.position);
             _callouts.Clear();
-            _hud.Say(BattlefieldHud.SpeakerAlp, "“Beyim, kalın burada!”", 3.2f);
+            ShowLine(BattlefieldHud.SpeakerAlp, "“Şehzadem, kalın burada!”", 3.2f);
             _alp.Talk(2.5f);
             _audio.SetHeart(0.5f);
-            yield return new WaitForSeconds(1.2f);
+            yield return LineWait(1.2f);
 
-            ObjectiveHUD.Set("Karar senin", "Turgut'a sür ya da tepede kal.");
+            ObjectiveHUD.Set("Karar senin", "Babanın ardından sür ya da tepede kal.");
             float waited = 0f;
             bool decided = false;
             bool lalaSaid = false;
@@ -970,7 +973,7 @@ namespace MiniGames.Battlefield
             while (!decided)
             {
                 if (!MissionBriefing.IsOpen) waited += Time.deltaTime;
-                _hud.SetPrompt(GameInput.Hint("[W] Turgut'a sür     •     [E] Tepede kal", "[Sol çubuk ileri] Turgut'a sür     •     [X] Tepede kal"));
+                _hud.SetPrompt(GameInput.Hint("[W] Babanın ardından sür     •     [E] Tepede kal", "[Sol çubuk ileri] Babanın ardından sür     •     [X] Tepede kal"));
                 if (!MissionBriefing.BlocksInput)
                 {
                     if (GameInput.Move.y > 0.5f) { _charged = true; decided = true; }
@@ -981,7 +984,7 @@ namespace MiniGames.Battlefield
                     lalaSaid = true;
                     _hud.SetPrompt(null);
                     _lala.FacePoint(_rider.transform.position);
-                    yield return SayWait(BattlefieldHud.SpeakerLala, "“Baban da giderdi.”", 2.8f, _lala, 0.4f);
+                    yield return SayWait(BattlefieldHud.SpeakerLala, "“Baban gitti, şehzadem.”", 2.8f, _lala, 0.4f);
                     _charged = true;
                     decided = true;
                     _rider.minimumGait = 1; // at kendiliğinden yokuşa iner
@@ -1010,7 +1013,7 @@ namespace MiniGames.Battlefield
             _ordersEnabled = true;
             _sipahiWithAlp = true;
             _sipahiCharging = false;
-            yield return SayWait(BattlefieldHud.SpeakerAlp, "“Doğru, beyim. Ben inerim. Sipahi, ardımdan!”", 3f, _alp);
+            yield return SayWait(BattlefieldHud.SpeakerAlp, "“Beyin ardından ben inerim. Sipahi, ardımdan!”", 3f, _alp);
             Vector3 approach = _bp + _toUs * 6f;
             _alp.RidePath(new[] { BattlefieldWorld.CommandSpot + new Vector3(-4f, 0f, 12f), approach }, 8.5f);
             _sipahi.SetTarget(_bp, 7f);
@@ -1030,7 +1033,7 @@ namespace MiniGames.Battlefield
                     arrived = true;
                     _breachKillRate = 0.55f;
                     _sipahi.Engaged = 1f;
-                    Callout(BattlefieldHud.SpeakerHerald, "“Alp Ağa yetişti, beyim!”", 2.4f, _herald);
+                    Callout(BattlefieldHud.SpeakerHerald, "“Alp Ağa yetişti, şehzadem!”", 2.4f, _herald);
                 }
                 if (arrived) AccLoss(_sipahi, 0.07f * Time.deltaTime);
                 yield return null;
@@ -1038,11 +1041,11 @@ namespace MiniGames.Battlefield
             _ordersEnabled = false;
             _hud.SetOrders(null);
             _sipahi.Kill(2, _bp);
-            Rescue();
-            Callout(BattlefieldHud.SpeakerHerald, "“Alp Ağa Turgut'u çıkardı, beyim! Düşman ırmağa dönüyor!”", 3.6f, _herald, true);
-            yield return new WaitForSeconds(4.5f);
-            Callout(BattlefieldHud.SpeakerLala, "“…Bitti mi?”", 2.4f, _lala);
-            yield return new WaitForSeconds(3f);
+            Rescue(); // baba da burada düşer (FatherFalls)
+            _callouts.Clear();
+            yield return SayWait(BattlefieldHud.SpeakerHerald, "“Alp Ağa Turgut'u çıkardı! Düşman ırmağa dönüyor!”", 3.6f, _herald, 0.9f);
+            // babanın atı boş döner
+            yield return FatherHorseReturnsRoutine();
             _hud.FadeTo(1f, 2.5f);
             yield return new WaitForSeconds(2.8f);
         }
@@ -1066,6 +1069,8 @@ namespace MiniGames.Battlefield
             _audio.SetDin(0.2f);
             _audio.StopMehterCharge();
             _audio.SetMehter(0.32f);
+            FatherFalls();
         }
+
     }
 }

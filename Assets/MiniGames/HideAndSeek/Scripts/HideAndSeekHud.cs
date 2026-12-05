@@ -238,6 +238,9 @@ namespace MiniGames.HideAndSeek
             _subtitleTimer = seconds;
         }
 
+        /// <summary>Altyazı şu an ekranda mı (süresi dolmadı mı)?</summary>
+        public bool SubtitleVisible => _subtitleTimer > 0f;
+
         public void HideSubtitle()
         {
             _subtitleTimer = 0f;

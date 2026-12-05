@@ -3,9 +3,9 @@ using UnityEngine;
 namespace MiniGames.NightmareFather
 {
     /// <summary>
-    /// Kâbus 3'ün prosedürel sesleri: alçak uğultu, mesafeye göre hızlanan kalp atışı, oyuncunun nefes nefese
-    /// kalması, babanın ağır adımları ve boğuk sesi (3D), yakalanma vuruşu, kapıdan geçiş uğultusu.
-    /// Sonda her şey susar: itirafın ardından gelen sessizlik bilinçli olarak boş bırakılır.
+    /// Kâbus 3'ün prosedürel sesleri: alçak uğultu, ruh yaklaştıkça hızlanan kalp atışı, babanın ağır adımları ve
+    /// boğuk sesi (3D), yakalanma vuruşu, görülme sızısı, saklanırken kumaş hışırtısı, itilme uğultusu.
+    /// Sonda her şey susar: son cümlenin ardından gelen sessizlik bilinçli olarak boş bırakılır.
     /// </summary>
     public class NightmareFatherAudio : MonoBehaviour
     {
@@ -16,15 +16,14 @@ namespace MiniGames.NightmareFather
 
         private AudioSource _drone;
         private AudioSource _heart;
-        private AudioSource _breath;
         private AudioSource _ui;
         private AudioClip _heartClip;
         private AudioClip _caughtClip;
         private AudioClip _stingClip;
         private AudioClip _passClip;
+        private AudioClip _rustleClip;
         private float _heartTimer;
         private float _droneTarget = 0.3f;
-        private float _breathTarget;
         private bool _silenced;
 
         public void Build()
@@ -33,10 +32,6 @@ namespace MiniGames.NightmareFather
             _drone.clip = CreateDroneClip();
             _drone.Play();
 
-            _breath = Add2DSource(true, 0f);
-            _breath.clip = CreatePantClip();
-            _breath.Play();
-
             _heart = Add2DSource(false, 1f);
             _ui = Add2DSource(false, 0.85f);
 
@@ -44,6 +39,7 @@ namespace MiniGames.NightmareFather
             _caughtClip = CreateCaughtClip();
             _stingClip = CreateStingClip();
             _passClip = CreatePassClip();
+            _rustleClip = CreateRustleClip();
         }
 
         private AudioSource Add2DSource(bool loop, float volume)
@@ -79,24 +75,16 @@ namespace MiniGames.NightmareFather
             _droneTarget = volume;
         }
 
-        /// <summary>0 = nefes yerinde, 1 = tükenmiş.</summary>
-        public void SetBreathless(float value01)
-        {
-            _breathTarget = Mathf.Clamp01(value01) * 0.55f;
-        }
-
-        /// <summary>Uğultu, kalp ve nefes dahil her şeyi yavaşça susturur.</summary>
+        /// <summary>Uğultu ve kalp dahil her şeyi yavaşça susturur.</summary>
         public void Silence()
         {
             _silenced = true;
             _droneTarget = 0f;
-            _breathTarget = 0f;
         }
 
         public void Tick(float threat01, float dt)
         {
             if (_drone != null) _drone.volume = Mathf.MoveTowards(_drone.volume, _droneTarget, dt * 0.25f);
-            if (_breath != null) _breath.volume = Mathf.MoveTowards(_breath.volume, _breathTarget, dt * 0.6f);
 
             if (_heart == null || _silenced) return;
             if (threat01 <= 0.05f)
@@ -127,6 +115,11 @@ namespace MiniGames.NightmareFather
         public void PlayPass()
         {
             if (_ui != null) _ui.PlayOneShot(_passClip, 0.7f);
+        }
+
+        public void PlayRustle()
+        {
+            if (_ui != null) _ui.PlayOneShot(_rustleClip, 0.55f);
         }
 
         // ------------------------------------------------------------------
@@ -186,10 +179,10 @@ namespace MiniGames.NightmareFather
             return MakeClip("NF_Drone", data);
         }
 
-        /// <summary>2 sn'lik döngü: hızlı, hırıltılı nefes alıp verme (filtreli gürültü).</summary>
-        private static AudioClip CreatePantClip()
+        /// <summary>Kumaş hışırtısı (perde, minder): kısa, bant geçiren gürültü, iki dalga.</summary>
+        private static AudioClip CreateRustleClip()
         {
-            const float len = 2f;
+            const float len = 0.55f;
             int n = Mathf.FloorToInt(SampleRate * len);
             float[] data = new float[n];
             System.Random rng = new System.Random(77);
@@ -199,17 +192,13 @@ namespace MiniGames.NightmareFather
             {
                 float t = (float)i / SampleRate;
                 float raw = (float)rng.NextDouble() * 2f - 1f;
-                lp += 0.18f * (raw - lp);
-                lp2 += 0.05f * (lp - lp2);
+                lp += 0.35f * (raw - lp);
+                lp2 += 0.04f * (lp - lp2);
                 float band = lp - lp2;
-                // 4 nefes / 2 sn; verirken daha güçlü.
-                float ph = (t * 2f) % 1f;
-                float env = ph < 0.4f
-                    ? Mathf.Sin(Mathf.PI * ph / 0.4f) * 0.55f
-                    : Mathf.Sin(Mathf.PI * (ph - 0.4f) / 0.6f) * 1f;
-                data[i] = band * env * 1.6f;
+                float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / len)) * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 5f * t));
+                data[i] = band * env * 1.3f;
             }
-            return MakeClip("NF_Pant", data);
+            return MakeClip("NF_Rustle", data);
         }
 
         private static AudioClip CreateHeartbeatClip()

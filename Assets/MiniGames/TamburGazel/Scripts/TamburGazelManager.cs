@@ -104,6 +104,7 @@ namespace MiniGames.TamburGazel
         private TamburResult _rhythmResult;
         private bool _hasRhythmResult;
         private float _feedbackTimer;
+        private int _lineSkips;
 
         private string _rhythmHintKey;
 
@@ -281,13 +282,13 @@ namespace MiniGames.TamburGazel
 
             SayLala("Ders vakti, şehzadem. Hicaz'dan bir taksim geçelim.", 3.4f);
             _lala.Nod();
-            yield return new WaitForSeconds(3.0f);
+            yield return WaitLine(3.0f);
 
             SayLala(GameInput.Hint(
                 "Ben dem tutarım, sen tellere bas. D, F, J, K — notayı çizgide yakala.",
                 "Ben dem tutarım, sen tellere bas. LT, LB, RB, RT — notayı çizgide yakala."), 4.2f);
             _lala.Nod(0.7f);
-            yield return new WaitForSeconds(1.4f);
+            yield return WaitLine(1.4f);
 
             StartRhythm();
         }
@@ -394,12 +395,14 @@ namespace MiniGames.TamburGazel
 
             SayLala(line, 3.6f);
             if (_lala != null) _lala.Nod();
-            yield return new WaitForSeconds(1.2f);
+            // Tek satır (3.6 sn); 1.2 sn'de tambur paneli kapanır. Tıkla geçilirse panel yine kapanır, kalan süre atlanır.
+            int skipsBefore = _lineSkips;
+            yield return WaitLine(1.2f);
             _rhythm.SetVisible(false);
-            yield return new WaitForSeconds(2.4f);
+            if (_lineSkips == skipsBefore) yield return WaitLine(2.4f);
 
             SayLala("Şimdi istersen kalemi al. Gönlünde ne varsa kağıda dök — dökmezsen de olur.", 3.4f);
-            yield return new WaitForSeconds(1.0f);
+            yield return WaitLine(1.0f);
 
             ObjectiveHUD.Hide();
             yield return MoveToDesk();
@@ -557,7 +560,7 @@ namespace MiniGames.TamburGazel
 
             SayLala(line, 3.0f);
             if (_lala != null) _lala.Nod();
-            yield return new WaitForSeconds(3.4f);
+            yield return WaitLine(3.4f);
 
             // Sonuç menüsü yok: Lala gazelin havasına göre tek cümleyle karşılık verir, sonra doğrudan odadan çıkış başlar.
             string reaction = result.LalaFinalLine;
@@ -566,7 +569,7 @@ namespace MiniGames.TamburGazel
                 float dur = Mathf.Clamp(reaction.Length * 0.055f, 3.6f, 9f);
                 SayLala(reaction, dur);
                 if (_lala != null) _lala.Nod(1.2f);
-                yield return new WaitForSeconds(dur + 0.3f);
+                yield return WaitLine(dur + 0.3f);
             }
 
             yield return ExitRoomSequence();
@@ -930,6 +933,13 @@ namespace MiniGames.TamburGazel
         private void UpdateFeedbackFade()
         {
             if (_hud == null || _hud.FeedbackGroup == null) return;
+            // Lala'nın satırı tam görünürken sol tık satırı geçer: hızla söner, bekleyen akış (WaitLine) devam eder.
+            // (Ritim tellere klavye/pad ile basılır, gazel butonları UI'dır — sol tık oyun girdisi değil.)
+            if (_feedbackTimer > 0.6f && DialogueInput.TryConsumeAdvance())
+            {
+                _feedbackTimer = 0.25f;
+                _lineSkips++;
+            }
             if (_feedbackTimer > 0f)
             {
                 _feedbackTimer -= Time.deltaTime;
@@ -937,6 +947,21 @@ namespace MiniGames.TamburGazel
                 {
                     _hud.FeedbackGroup.alpha = Mathf.Clamp01(_feedbackTimer / 0.6f);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Lala satırının ekranda kalma beklemesi: <paramref name="seconds"/> kadar bekler; satır bu arada sol tıkla
+        /// geçilirse (UpdateFeedbackFade tıkı tüketir) hemen biter.
+        /// </summary>
+        private IEnumerator WaitLine(float seconds)
+        {
+            int skips = _lineSkips;
+            float t = 0f;
+            while (t < seconds && _lineSkips == skips)
+            {
+                t += Time.deltaTime;
+                yield return null;
             }
         }
 

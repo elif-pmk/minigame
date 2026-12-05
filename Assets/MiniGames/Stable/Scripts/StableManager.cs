@@ -127,6 +127,7 @@ namespace MiniGames.Stable
         private float _talkEnd;
         private bool _reactHorse, _reactFoal, _reactGoat, _reactDog, _reactFeed;
         private bool _leaving;
+        private bool _sayActive;
 
         private string _lastObjective;
         private string _lastDetail;
@@ -314,7 +315,8 @@ namespace MiniGames.Stable
             float yaw = Mathf.Atan2(_front.x, _front.z) * Mathf.Rad2Deg;
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
-            LockPlayer(true, true);
+            // Açılış kararması: yalnızca "yerleşme" kilidi; sol tıkla geri alınabilir (yumuşak).
+            LockPlayer(true, true, true);
         }
 
         /// <summary>Ahırın içi çatı altında kalır: koridordaki işaretçilere sıcak, gölgesiz fener ışıkları.</summary>
@@ -617,8 +619,7 @@ namespace MiniGames.Stable
             _hud.FadeTo(1f, 1.8f);
             _ambienceTarget = 0f;
             yield return new WaitForSeconds(1.1f);
-            _hud.ShowSubtitle(Inner("Arkamdan atlar kişnedi."), 2.4f);
-            yield return new WaitForSeconds(2.2f);
+            yield return Say(null, Inner("Arkamdan atlar kişnedi."), 2.2f);
             GoToNextMiniGame();
         }
 
@@ -626,7 +627,25 @@ namespace MiniGames.Stable
         {
             if (_hud != null) _hud.ShowSubtitle(text, seconds);
             if (who != null) who.Nod(Mathf.Min(1.2f, seconds * 0.4f));
-            yield return new WaitForSeconds(seconds);
+            _sayActive = true;
+            yield return DialogueInput.Wait(seconds);
+            _sayActive = false;
+            // Satır geçildiyse altyazı asılı kalmasın (sıradaki satır aynı karede yenisini gösterir).
+            if (_hud != null) _hud.HideSubtitle();
+        }
+
+        /// <summary>
+        /// Say dışında gösterilen serbest altyazılar (çiftçinin kısa tepkileri, iç ses, "Ah… sen de gördün"):
+        /// ekrandayken sol tık altyazıyı kapatır ve tepki bekleyişini bitirir.
+        /// </summary>
+        private void UpdateFreeSubtitleSkip()
+        {
+            if (_sayActive || _hud == null || !_hud.SubtitleVisible) return;
+            if (DialogueInput.TryConsumeAdvance())
+            {
+                _hud.HideSubtitle();
+                _reactionUntil = 0f;
+            }
         }
 
         /// <summary>Can çekişen at görüş alanında mı? (yakın ya da ~9 m içinde, ona bakıyor ve araya engel girmiyor)</summary>
@@ -666,6 +685,7 @@ namespace MiniGames.Stable
             else if (_hud != null) _hud.SetPrompt(null);
 
             UpdateAttention();
+            if (!inputBlocked) UpdateFreeSubtitleSkip();
 
             if (_stage != Stage.Intro && _stage != Stage.Leaving)
             {
@@ -1125,10 +1145,10 @@ namespace MiniGames.Stable
         // Genel yardımcılar
         // ------------------------------------------------------------------
 
-        private void LockPlayer(bool locked, bool keepCursorHidden = false)
+        private void LockPlayer(bool locked, bool keepCursorHidden = false, bool softLock = false)
         {
             if (_player == null) return;
-            _player.SetInputLocked(locked);
+            _player.SetInputLocked(locked, softLock);
             if (!locked || keepCursorHidden)
             {
                 Cursor.lockState = CursorLockMode.Locked;

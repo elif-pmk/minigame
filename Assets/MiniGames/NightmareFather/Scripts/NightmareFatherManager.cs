@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
 using UnityEngine;
@@ -7,13 +6,16 @@ using UnityEngine;
 namespace MiniGames.NightmareFather
 {
     /// <summary>
-    /// Kâbus 3 — Layık (Chapter III sonu). Babanın ruhu bizi kovalar; sarayın bozulmuş parçaları (divan, harem
-    /// koridoru, ahır, ziyafet sofrası, mabeyn) birbirine açılır. Yakalanmak oyun sonu değildir: kısa bir donma,
-    /// babanın cümlesi ("Bana layık olamadın." …), bizim cevabımız ("Elimden geleni yaptım."), bir itilme ve devam.
-    /// Her parçanın bir ana sahnesi vardır: o parçada yakalanırsan orada, hiç yakalanmadan son kapıya varırsan
-    /// ruh kapının önünde belirir ve orada söylenir. Son kapı yine divana açılır; kaçacak yer kalmaz. Oyuncu
-    /// durup ona döndüğünde [E] itiraf gelir: "Ben bunu hiç istemedim." Ruh son kez bakar, uzaklaşır, yere çöker.
-    /// Sessizlik, kararma, ardından doğrudan final sahnesi (FinalOffice). Hub'a hiç dönülmez (Tab yalnızca geliştirici kısayolu).
+    /// Kâbus 3 — Layık (Chapter III sonu). Baba bugün meydanda düştü; bu, o gecenin rüyası. Tek mekân: babanın divanı,
+    /// gece. Babanın ruhu divanda bizi arar: saklambaç ve kovalamaca. Saklanma yerleri (kapı kanatları, sütunlar, minderler,
+    /// perdeler, taht) [E] ile; ruh görürse kovalar, görmezse saklanma yerlerine tek tek bakar. Her tur kısa (~40-70 sn):
+    /// süre dolunca ruh nerede olduğunu bilir, saklıysan yerine yürür, kaçıyorsan sonunda yetişir. Tam üç yakalanma:
+    ///  1. "Bana layık olamadın." → "Elimden geleni yapıyorum, baba."
+    ///  2. "Tahta layık olamadın." → "Böyle olsun istememiştim."
+    ///  3. "Uğruna öldüğüm beyliğe layık olmadın." → "Ben hiç bey olmak istemiyorum."
+    /// Her yakalanıştan sonra bey kapının dibine itilir, ruh yine tahtın gölgesinden kalkar. Üçüncüden sonra sessizlik:
+    /// ruh son kez bakar, tahta yürür, omzunun üstünden bakar, duvardaki gölgesine çöker. Kararma → doğrudan FinalOffice.
+    /// Hub'a hiç dönülmez (Tab yalnızca geliştirici kısayolu). Bütün söz beklemeleri sol tıkla geçer (DialogueInput).
     /// </summary>
     public class NightmareFatherManager : MonoBehaviour
     {
@@ -21,139 +23,108 @@ namespace MiniGames.NightmareFather
         public const string MiniGameId = "nightmare_father";
         public const string PrefsDone = "ch3_nightmare_done";
         public const string PrefsCaught = "nightmare3_caught_count";
-        private const string BattleOutcomeKey = "ch3_battle_outcome";
 
         private const string FinalDefResource = "MiniGames/FinalOffice_Def";
         private const string FinalSceneFallback = "FinalOffice_Scene";
         private const string FinalIdFallback = "final_office";
+
+        private const int TotalCatches = 3;
 
         private enum GameState
         {
             Intro,
             Playing,
             Beat,
-            Transition,
-            Final,
-            Confession
+            Ending
         }
 
         [Header("Oyuncu")]
         public float eyeHeight = 1.6f;
-        public float walkSpeed = 3.5f;
-        public float sprintSpeed = 5.6f;
-        [Tooltip("Tam nefesle kaç saniye koşulabilir.")]
-        public float sprintSeconds = 4.5f;
+        public float walkSpeed = 3.2f;
+        public float sprintSpeed = 5.2f;
+        public float catchDistance = 1.2f;
+        public float hidePromptDistance = 1.5f;
 
-        [Header("Ruh")]
-        public float spiritFarSpeed = 2.3f;
-        public float spiritNearSpeed = 4.6f;
-        public float spiritBlindSpeed = 1.3f;
-        public float catchDistance = 1.25f;
-
-        [Header("Atmosfer")]
-        public Color fogColor = new Color(0.03f, 0.018f, 0.055f, 1f);
-        public float fogStart = 2f;
-        public float fogEnd = 16f;
+        [Header("Tur")]
+        [Tooltip("Turun kaçıncı saniyesinde ruh oyuncunun yerini 'bilir' (tur başına).")]
+        public float[] findAfterSeconds = { 46f, 40f, 34f };
 
         [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
         public Camera mainCamera;
 
-        // Dünya
-        private NightmareFatherWorld.Zone[] _zones;
-        private int _zoneIndex;
-        private int _exitIndex;
-        private readonly bool[] _beatDone = new bool[5];
+        private static readonly Color FogColor = new Color(0.075f, 0.065f, 0.13f, 1f);
 
-        // Aktörler
+        private NightmareFatherWorld _world;
         private FirstPersonController _player;
         private NightmareFatherSpirit _spirit;
         private NightmareFatherHud _hud;
         private NightmareFatherAudio _audio;
         private Vector3 _lastPlayerPos;
         private const float PlayerRadius = 0.3f;
-        private const float PlayerProbeHeight = 0.9f;
+        private const float PlayerProbeHeight = 1.0f;
 
-        // Durum
         private GameState _state = GameState.Intro;
         private bool _leaving;
         private float _time;
+        private int _round;
+        private float _roundTime;
+        private bool _huntStarted;
+        private bool _fragmentShown;
         private int _catches;
-        private int _repeatLine;
-        private int _sealCount;
-        private int _threadSeed;
-        private float _breath = 1f;
-        private bool _exhausted;
-        private bool _exhaustedOnce;
         private float _stingCooldown;
-        private float _finalTimer;
-        private int _finalHints;
-        private bool _confessReady;
+        private NightmareFatherWorld.HideSpot _hidden;
+        private float _eye;
+        private bool _camTrack;
+        private Vector3? _camFixed;
 
-        // Kolaylaşan kovalamaca: her yakalanışta ruh biraz yavaşlar, itilme sonrası nefes payı uzar.
-        private static readonly float[] SpeedMul = { 1f, 0.9f, 0.83f, 0.77f, 0.72f };
-        private static readonly float[] RespawnGrace = { 2.5f, 3.5f, 4.5f, 5.5f, 6.5f };
-        private int Assist => Mathf.Clamp(_catches, 0, SpeedMul.Length - 1);
-
-        // Konuşanlar
         private const string SpeakerFather = "<color=#9C8CD8><b>Baban</b></color> <size=26><i>(gölge)</i></size>\n";
         private const string SpeakerHero = "<color=#F2D27A><b>Bey</b></color>\n";
 
-        private static readonly string[] RepeatFatherLines =
+        private static readonly string[] CatchFatherLines =
         {
-            "“Deden zamanında kimse aç yatmazdı.”",
-            "“Otur. Sen otur zaten.”",
-            "“Yine mi kaçıyorsun?”",
-            "“Bak. Şuradaki. Ona kimse bakmıyor.”",
-            "“Arkana bakma. Önüne bak.”"
+            "“Bana layık olamadın.”",
+            "“Tahta layık olamadın.”",
+            "“Uğruna öldüğüm beyliğe layık olmadın.”"
         };
 
-        private static readonly string[] RepeatHeroLines =
+        private static readonly string[] CatchHeroLines =
         {
-            "“Yapıyorum, baba…”",
-            "“Elimden geleni yapıyorum.”",
-            "“Elimden… gelen bu.”"
+            "“Elimden geleni yapıyorum, baba.”",
+            "“Böyle olsun istememiştim.”",
+            "“Ben hiç bey olmak istemiyorum.”"
         };
 
-        private static readonly string[] SealLines =
+        // Ararken tek bir söz (tur başına).
+        private static readonly string[] SearchFragments =
         {
-            "Kapı mühürlendi. …Başka bir kapı yanıyor.",
-            "Bu da kapandı.",
-            "Mühür. Yine başka bir kapı.",
-            "Kapılar yer değiştiriyor."
+            "“Neredesin, oğul?”",
+            "“Saklanma benden.”",
+            "“Hep böyle saklandın.”"
         };
 
-        private static readonly string[] ZoneEntryLines =
+        // Turun başında iç ses (ilk tur girişte).
+        private static readonly string[] RoundStartInner =
         {
             null,
-            "Haremin koridoru… ama kapılar yanlış yerde.",
-            "Ahır. Akça'nın bölmesi boş.",
-            "Selamlık. Sofra hâlâ kurulu. İki kadeh, yan yana.",
-            "Mabeyn. Tepeden ipler sarkıyor; her birinin ucunda bir mühür."
+            "Yine kapının dibindeyim.",
+            "Bir daha… bulmasın."
         };
-
-        private struct Line
-        {
-            public string Text;
-            public float Seconds;
-            public bool Father;
-
-            public Line(string text, float seconds, bool father)
-            {
-                Text = text;
-                Seconds = seconds;
-                Father = father;
-            }
-        }
 
         // ------------------------------------------------------------------
         // Ruhun okuduğu oyuncu bilgileri
         // ------------------------------------------------------------------
 
-        public Vector3 PlayerPosition => _player != null ? Flat(_player.transform.position) : Vector3.zero;
+        public Vector3 PlayerPosition => _player != null ? Ground(_player.transform.position) : Vector3.zero;
 
         public Vector3 PlayerEyePosition => mainCamera != null
             ? mainCamera.transform.position
             : PlayerPosition + Vector3.up * eyeHeight;
+
+        /// <summary>Oyuncunun saklandığı yer (açıktaysa null).</summary>
+        public NightmareFatherWorld.HideSpot PlayerHideSpot => _state == GameState.Playing ? _hidden : null;
+
+        public bool PlayerRunning => _state == GameState.Playing && _hidden == null
+                                     && GameInput.SprintHeld && GameInput.Move.sqrMagnitude > 0.01f;
 
         // ------------------------------------------------------------------
         // Kurulum
@@ -161,16 +132,12 @@ namespace MiniGames.NightmareFather
 
         private void Start()
         {
-            _zones = NightmareFatherWorld.Build(transform);
+            _world = NightmareFatherWorld.Build(transform);
             ConfigureAtmosphere();
             SetupCamera();
             SetupPlayer();
 
-            _spirit = NightmareFatherSpirit.Create(this, transform);
-            _spirit.farSpeed = spiritFarSpeed;
-            _spirit.nearSpeed = spiritNearSpeed;
-            _spirit.blindSpeed = spiritBlindSpeed;
-            ApplyDifficulty();
+            _spirit = NightmareFatherSpirit.Create(this, _world, transform);
 
             _audio = gameObject.AddComponent<NightmareFatherAudio>();
             _audio.Build();
@@ -181,21 +148,19 @@ namespace MiniGames.NightmareFather
 
             MissionBriefing.Show(
                 "KÂBUS — LAYIK",
-                "Babanın ruhu seni kovalıyor. Sarayın bozulmuş odaları birbirine açılıyor.",
+                "Gece. Babanın divanı. Ruhu seni arıyor.",
                 new[]
                 {
-                    "Yanan kapıya koş. Kapılar mühürlenip yer değiştirir; sıradaki yanan kapıyı bul.",
-                    "Ruh seni görürken yaklaştıkça hızlanır. Sütunların, duvarların ardına geçince yavaşlar.",
-                    "Koşmak nefesini tüketir; nefesin kesilince yürümek zorundasın.",
-                    "Yakalanmak oyunun sonu değil. Dinle; sonra kaç."
+                    "Saklan: kapı kanatlarının, sütunların, perdelerin ardına, minderlerin arasına, tahtın arkasına. Yanındayken [E].",
+                    "Adımları yaklaştıkça yükselir; elindeki kandilin soğuk ışığı duvarlarda gezer.",
+                    "Seni görürse kovalar. Görüş hattını kes ya da gözden uzakta saklan.",
+                    "Yakalanmak oyunun sonu değil. Dinle."
                 },
                 GameInput.Hint(
-                    "Yürü: WASD  •  Bak: Fare  •  Koş: Shift  •  Etkileşim: E  •  Çıkış: Tab",
-                    "Yürü: Sol çubuk  •  Bak: Sağ çubuk  •  Koş: L3 / B  •  Etkileşim: X  •  Çıkış: View"));
+                    "Yürü: WASD  •  Bak: Fare  •  Koş: Shift  •  Saklan / Çık: E  •  Sözü geç: Sol tık  •  Çıkış: Tab",
+                    "Yürü: Sol çubuk  •  Bak: Sağ çubuk  •  Koş: L3 / B  •  Saklan / Çık: X  •  Çıkış: View"));
 
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-
+            LockCursor();
             StartCoroutine(IntroRoutine());
         }
 
@@ -205,16 +170,19 @@ namespace MiniGames.NightmareFather
             Cursor.visible = true;
         }
 
+        /// <summary>
+        /// Okunaklı gece: üç tonlu mor-lacivert ortam (karaya yakın değil), açık ama hafif sis, soğuk ay dolgusu
+        /// (gölgesiz yönlü ışık). Asıl ay huzmeleri, kubbe ışığı ve kandiller dünyada (<see cref="NightmareFatherWorld"/>).
+        /// </summary>
         private void ConfigureAtmosphere()
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = fogColor;
-            RenderSettings.fogStartDistance = fogStart;
-            RenderSettings.fogEndDistance = fogEnd;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.05f, 0.04f, 0.075f, 1f);
-            RenderSettings.reflectionIntensity = 0.15f;
+            RenderSettings.fogColor = FogColor;
+            RenderSettings.fogStartDistance = 9f;
+            RenderSettings.fogEndDistance = 52f;
+            LocationAtmosphere.SetAmbient(new Color(0.15f, 0.14f, 0.25f), 1.35f, 0.45f);
+            RenderSettings.reflectionIntensity = 0.3f;
             RenderSettings.skybox = null;
 
             Light moon = null;
@@ -227,14 +195,14 @@ namespace MiniGames.NightmareFather
             }
             if (moon == null)
             {
-                GameObject moonGo = new GameObject("NF_Moon");
+                GameObject moonGo = new GameObject("NF_MoonFill");
                 moon = moonGo.AddComponent<Light>();
                 moon.type = LightType.Directional;
             }
-            moon.color = new Color(0.42f, 0.44f, 0.78f, 1f);
-            moon.intensity = 0.1f;
-            moon.shadows = LightShadows.Soft;
-            moon.transform.rotation = Quaternion.Euler(58f, 150f, 0f);
+            moon.color = new Color(0.50f, 0.56f, 0.92f, 1f);
+            moon.intensity = 0.22f;
+            moon.shadows = LightShadows.None;
+            moon.transform.rotation = Quaternion.LookRotation((-_world.Right * 0.8f + Vector3.down * 0.6f).normalized, Vector3.up);
             RenderSettings.sun = moon;
         }
 
@@ -249,11 +217,15 @@ namespace MiniGames.NightmareFather
                 camGo.AddComponent<AudioListener>();
             }
             mainCamera.nearClipPlane = 0.05f;
-            mainCamera.farClipPlane = 60f;
+            mainCamera.farClipPlane = 80f;
             mainCamera.fieldOfView = 70f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Nightmare);
+            LocationAtmosphere.ApplyPostFx(mainCamera, new LocationAtmosphere.PostFx
+            {
+                Bloom = 0.65f, BloomThreshold = 0.95f, Vignette = 0.22f, Exposure = 0.45f,
+                Contrast = 8f, Saturation = -12f, Tint = new Color(0.9f, 0.92f, 1f, 1f)
+            });
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = fogColor;
+            mainCamera.backgroundColor = new Color(0.06f, 0.055f, 0.11f, 1f);
         }
 
         private void SetupPlayer()
@@ -261,19 +233,13 @@ namespace MiniGames.NightmareFather
             GameObject playerGo = new GameObject("NF_Player");
             _player = playerGo.AddComponent<FirstPersonController>();
             _player.eyeHeight = eyeHeight;
+            _eye = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
             _player.jumpVelocity = 0f;
             _player.worldBoundaryRadius = 1000f;
-            NightmareFatherWorld.Zone z = _zones[NightmareFatherWorld.ZoneDivan];
-            TeleportPlayer(z.Spawn, z.SpawnYaw);
+            TeleportPlayer(_world.PlayerStart, YawOf(_world.Forward));
             LockPlayer(true);
-        }
-
-        private void ApplyDifficulty()
-        {
-            if (_spirit == null) return;
-            _spirit.speedMultiplier = SpeedMul[Assist];
         }
 
         // ------------------------------------------------------------------
@@ -283,81 +249,39 @@ namespace MiniGames.NightmareFather
         private IEnumerator IntroRoutine()
         {
             _state = GameState.Intro;
-            NightmareFatherWorld.Zone divan = _zones[NightmareFatherWorld.ZoneDivan];
-            EnterZone(NightmareFatherWorld.ZoneDivan, false);
             ObjectiveHUD.Hide();
+            _world.SetWallShadow(1f, 0f);
+            _audio.SetDroneLevel(0.3f);
+            _hud.FadeTo(0f, 2.5f);
+            yield return new WaitForSeconds(1.8f);
 
-            _audio.SetDroneLevel(0.34f);
-            _hud.FadeTo(0f, 3f);
-            yield return new WaitForSeconds(2.2f);
-
-            _hud.ShowSubtitle(Inner("Divan. Gece. Taht boş."), 3.4f);
-            yield return new WaitForSeconds(3.8f);
-            _hud.ShowSubtitle(Inner("Tahtın ardındaki duvarda bir gölge. Kavuklu, dimdik. Yüzü yok."), 4.2f);
-            yield return new WaitForSeconds(4.6f);
-
-            _hud.ShowSubtitle(SpeakerFather + "“Oğul.”", 2.8f);
-            yield return new WaitForSeconds(2.2f);
+            yield return Say(Inner("Divan. Gece. Babamın tahtı boş."), 3.2f);
+            yield return Say(Inner("Bugün meydanda düştü. Mezarının toprağı daha kurumadı."), 4f);
+            yield return Say(Inner("Tahtın ardında bir gölge. Kavuklu, dimdik. Yüzü yok."), 3.6f);
 
             // Gölge duvardan kopar: tahtın önünde yerden doğrulur.
-            if (divan.WallShadow != null) divan.WallShadow.SetActive(false);
+            _world.SetWallShadow(0f, 1.6f);
             _audio.PlaySting();
-            _spirit.SetBounds(divan.Min + new Vector3(0.4f, 0f, 0.4f), divan.Max - new Vector3(0.4f, 0f, 0.4f));
-            _spirit.Emerge(divan.Emerge, PlayerPosition - divan.Emerge, 1.6f, true, 3.2f);
-            yield return new WaitForSeconds(1.2f);
+            _spirit.Emerge(_world.SpiritRise, PlayerPosition - _world.SpiritRise, 1.6f, false, 0f);
+            yield return new WaitForSeconds(1.5f);
+            yield return Say(SpeakerFather + "“Oğul.”", 2.4f, true);
 
-            _hud.ShowSubtitle(Inner("Kaç."), 2.4f);
-            OpenExit(0);
+            _hud.ShowSubtitle(Inner("Saklan."), 2.4f);
             ObjectiveHUD.Show();
-            ObjectiveHUD.Set("Kaç — yanan kapıya git");
+            ObjectiveHUD.Set("Saklan.");
+            StartRound(0);
+            _spirit.BeginSearch(1.2f);
+        }
+
+        private void StartRound(int round)
+        {
+            _round = round;
+            _roundTime = 0f;
+            _huntStarted = false;
+            _fragmentShown = false;
             LockPlayer(false);
             _state = GameState.Playing;
         }
-
-        private void EnterZone(int index, bool final)
-        {
-            _zoneIndex = index;
-            _exitIndex = 0;
-            NightmareFatherWorld.Zone z = _zones[index];
-            for (int i = 0; i < z.Exits.Count; i++)
-            {
-                if (z.Exits[i].State != NightmareFatherWorld.DoorState.Sealed)
-                    z.Exits[i].SetState(NightmareFatherWorld.DoorState.Closed);
-            }
-            if (z.Entry != null) z.Entry.SetState(NightmareFatherWorld.DoorState.Sealed);
-            _spirit.SetBounds(z.Min + new Vector3(0.4f, 0f, 0.4f), z.Max - new Vector3(0.4f, 0f, 0.4f));
-
-            if (final)
-            {
-                for (int i = 0; i < z.Exits.Count; i++) z.Exits[i].SetState(NightmareFatherWorld.DoorState.Sealed);
-                if (z.WallShadow != null) z.WallShadow.SetActive(true);
-                TeleportPlayer(z.FinalSpawn, 0f);
-            }
-            else
-            {
-                TeleportPlayer(z.Spawn, z.SpawnYaw);
-            }
-        }
-
-        private void OpenExit(int i)
-        {
-            NightmareFatherWorld.Zone z = _zones[_zoneIndex];
-            _exitIndex = i;
-            if (i >= 0 && i < z.Exits.Count) z.Exits[i].SetState(NightmareFatherWorld.DoorState.Open);
-        }
-
-        private NightmareFatherWorld.Door ActiveExit
-        {
-            get
-            {
-                NightmareFatherWorld.Zone z = _zones[_zoneIndex];
-                if (_exitIndex < 0 || _exitIndex >= z.Exits.Count) return null;
-                NightmareFatherWorld.Door d = z.Exits[_exitIndex];
-                return d.State == NightmareFatherWorld.DoorState.Open ? d : null;
-            }
-        }
-
-        private bool IsLastExit => _exitIndex >= _zones[_zoneIndex].Exits.Count - 1;
 
         // ------------------------------------------------------------------
         // Update
@@ -377,449 +301,266 @@ namespace MiniGames.NightmareFather
                 return;
             }
 
-            UpdateBreath(dt);
+            if (_state == GameState.Playing && !briefingBlocks) UpdatePlaying(dt);
+            else _hud.SetPrompt(null);
 
-            if (!briefingBlocks)
-            {
-                if (_state == GameState.Playing) UpdatePlaying();
-                else if (_state == GameState.Final) UpdateFinal(dt);
-                else _hud.SetPrompt(null);
-            }
-
+            UpdateEye(dt);
             UpdateAmbience(dt);
+            _world.Tick(_time, dt);
             _hud.Tick(dt);
         }
 
         private void LateUpdate()
         {
             ResolvePlayerCollision();
+
+            if (_camTrack && mainCamera != null && _spirit != null)
+            {
+                Vector3 target = _camFixed ?? _spirit.HeadPosition + Vector3.down * 0.15f;
+                Vector3 d = target - mainCamera.transform.position;
+                if (d.sqrMagnitude > 0.001f)
+                {
+                    Quaternion want = Quaternion.LookRotation(d.normalized, Vector3.up);
+                    mainCamera.transform.rotation = Quaternion.Slerp(mainCamera.transform.rotation, want,
+                        1f - Mathf.Exp(-Time.deltaTime * 4f));
+                }
+            }
         }
 
-        private void UpdatePlaying()
+        private void UpdatePlaying(float dt)
         {
-            Vector3 pp = PlayerPosition;
-            _hud.SetPrompt(null);
+            _roundTime += dt;
 
-            if (_spirit.AIEnabled && FlatDistance(_spirit.GroundPosition, pp) <= catchDistance)
+            if (!_huntStarted && _roundTime >= findAfterSeconds[Mathf.Clamp(_round, 0, findAfterSeconds.Length - 1)])
             {
-                StartCoroutine(CaughtRoutine());
+                _huntStarted = true;
+                _spirit.BeginHunt();
+                _audio.PlaySting();
+            }
+
+            if (!_fragmentShown && _roundTime >= 13f && _spirit.IsVisible && !_spirit.IsChasing)
+            {
+                _fragmentShown = true;
+                _spirit.Speak();
+                _hud.ShowSubtitle(SpeakerFather + SearchFragments[Mathf.Clamp(_round, 0, SearchFragments.Length - 1)], 3f);
+            }
+
+            // Yakalanma
+            if (_spirit.IsActive)
+            {
+                bool caught = _hidden == null
+                    ? FlatDistance(_spirit.GroundPosition, PlayerPosition) <= catchDistance
+                    : _spirit.CheckingSpot == _hidden;
+                if (caught)
+                {
+                    StartCoroutine(CatchRoutine());
+                    return;
+                }
+            }
+
+            // Saklan / çık
+            if (_hidden != null)
+            {
+                _hud.SetPrompt(GameInput.Hint("[E] Çık", "[X] Çık"));
+                if (GameInput.InteractPressed) ExitHide();
                 return;
             }
 
-            NightmareFatherWorld.Door exit = ActiveExit;
-            if (exit != null && exit.Contains(pp))
-            {
-                if (!IsLastExit) SealAndShift(exit);
-                else StartCoroutine(ThresholdRoutine(exit));
-            }
+            NightmareFatherWorld.HideSpot near = NearestSpot();
+            _hud.SetPrompt(near != null ? GameInput.Hint("[E] Saklan", "[X] Saklan") : null);
+            if (near != null && GameInput.InteractPressed) EnterHide(near);
         }
 
-        private void SealAndShift(NightmareFatherWorld.Door exit)
-        {
-            exit.SetState(NightmareFatherWorld.DoorState.Sealed);
-            _audio.PlaySting();
-            _hud.ShowSubtitle(Inner(SealLines[Mathf.Min(_sealCount, SealLines.Length - 1)]), 3f);
-            _sealCount++;
-            OpenExit(_exitIndex + 1);
-        }
-
-        /// <summary>Koşu nefesi: koşmak tüketir, tükenince yalnızca yürünür (nefes %40'a dolana dek).</summary>
-        private void UpdateBreath(float dt)
-        {
-            if (_player == null) return;
-            bool canRun = _state == GameState.Playing || _state == GameState.Final;
-            bool moving = GameInput.Move.sqrMagnitude > 0.01f;
-            bool running = canRun && moving && GameInput.SprintHeld && !_exhausted;
-
-            if (running) _breath -= dt / Mathf.Max(0.5f, sprintSeconds);
-            else _breath += dt * (moving ? 1f / 6f : 1f / 3.2f);
-            _breath = Mathf.Clamp01(_breath);
-
-            if (_breath <= 0f && !_exhausted)
-            {
-                _exhausted = true;
-                if (!_exhaustedOnce && _state == GameState.Playing)
-                {
-                    _exhaustedOnce = true;
-                    _hud.ShowSubtitle(Inner("Nefesim yetmiyor…"), 2.4f);
-                }
-            }
-            if (_exhausted && _breath >= 0.4f) _exhausted = false;
-
-            _player.sprintSpeed = _exhausted ? walkSpeed : sprintSpeed;
-            _audio.SetBreathless(_exhausted ? 1f : Mathf.Clamp01((0.6f - _breath) / 0.6f));
-        }
-
-        // ------------------------------------------------------------------
-        // Yakalanma ve ana sahneler
-        // ------------------------------------------------------------------
-
-        private IEnumerator CaughtRoutine()
-        {
-            _state = GameState.Beat;
-            LockPlayer(true);
-            _spirit.SetChase(false, 0f);
-            _catches++;
-            ApplyDifficulty();
-            _audio.PlayCaught();
-
-            // Bir an kararır; açıldığında yüzsüz gölge tam önünde.
-            _hud.FadeTo(0.85f, 0.15f);
-            yield return new WaitForSeconds(0.2f);
-            Vector3 pp = PlayerPosition;
-            Vector3 dir = _spirit.GroundPosition - pp;
-            if (dir.sqrMagnitude < 0.01f) dir = _player.ForwardFlat;
-            dir.Normalize();
-            _spirit.PlaceAt(pp + dir * 1.9f, -dir);
-            TeleportPlayer(pp, YawOf(dir));
-            _hud.FadeTo(0.35f, 0.5f);
-
-            if (!_beatDone[_zoneIndex])
-            {
-                _beatDone[_zoneIndex] = true;
-                yield return PlayLines(BeatLines(_zoneIndex));
-            }
-            else
-            {
-                yield return PlayLines(new List<Line>
-                {
-                    new Line(RepeatFatherLines[_repeatLine % RepeatFatherLines.Length], 2.8f, true),
-                    new Line(RepeatHeroLines[Mathf.Min(_catches - 1, RepeatHeroLines.Length - 1) % RepeatHeroLines.Length], 2.4f, false)
-                });
-                _repeatLine++;
-            }
-
-            // İtilme: gölge çöker, birkaç adım geride yeniden doğrulur; oyuncuya nefes payı kalır.
-            _spirit.Sink(0.7f);
-            _hud.FadeTo(0f, 0.8f);
-            yield return new WaitForSeconds(0.8f);
-
-            NightmareFatherWorld.Zone z = _zones[_zoneIndex];
-            Vector3 back = PushBackPoint(z);
-            _spirit.Emerge(back, PlayerPosition - back, 1.2f, true, RespawnGrace[Assist]);
-            _breath = Mathf.Max(_breath, 0.6f);
-            _exhausted = false;
-            LockPlayer(false);
-            _state = GameState.Playing;
-        }
-
-        /// <summary>Son kapıya yakalanmadan varıldıysa: ruh kapının önünde belirir, ana sahne orada geçer.</summary>
-        private IEnumerator ThresholdRoutine(NightmareFatherWorld.Door exit)
-        {
-            _state = GameState.Beat;
-            LockPlayer(true);
-
-            if (!_beatDone[_zoneIndex])
-            {
-                _beatDone[_zoneIndex] = true;
-                _spirit.SetHiddenImmediate();
-                Vector3 at = exit.Center + exit.Inward * 1.1f;
-                Vector3 pp = PlayerPosition;
-                Vector3 toPlayer = pp - at;
-                if (toPlayer.sqrMagnitude < 0.36f) at = pp - _player.ForwardFlat * -1.6f;
-                _spirit.Emerge(at, pp - at, 0.45f, false, 0f);
-                _audio.PlaySting();
-                _hud.FadeTo(0.3f, 0.3f);
-                Vector3 look = at - pp;
-                if (look.sqrMagnitude > 0.01f) TeleportPlayer(pp, YawOf(look));
-                yield return new WaitForSeconds(0.6f);
-                _hud.ShowSubtitle(Inner("Önümde. Hep önümdeydi."), 2.2f);
-                yield return new WaitForSeconds(2.4f);
-                yield return PlayLines(BeatLines(_zoneIndex));
-                _spirit.Sink(0.7f);
-                yield return new WaitForSeconds(0.6f);
-            }
-
-            yield return TransitionRoutine();
-        }
-
-        private IEnumerator TransitionRoutine()
-        {
-            _state = GameState.Transition;
-            LockPlayer(true);
-            _audio.PlayPass();
-            _hud.FadeTo(1f, 0.45f);
-            yield return new WaitForSeconds(0.55f);
-            _spirit.SetHiddenImmediate();
-
-            int next = _zoneIndex + 1;
-            if (next >= _zones.Length)
-            {
-                StartCoroutine(FinalRoutine());
-                yield break;
-            }
-
-            EnterZone(next, false);
-            yield return new WaitForSeconds(0.35f);
-            _hud.FadeTo(0f, 0.8f);
-            OpenExit(0);
-            if (ZoneEntryLines[next] != null) _hud.ShowSubtitle(Inner(ZoneEntryLines[next]), 3.6f);
-            LockPlayer(false);
-            _state = GameState.Playing;
-
-            // Ruh, arkanda kapının dibindeki gölgeden kalkar.
-            yield return new WaitForSeconds(0.6f);
-            if (_state == GameState.Playing && _zoneIndex == next)
-            {
-                NightmareFatherWorld.Zone z = _zones[next];
-                _spirit.Emerge(z.Emerge, PlayerPosition - z.Emerge, 1.4f, true, RespawnGrace[Assist] + 0.5f);
-            }
-        }
-
-        private List<Line> BeatLines(int zone)
-        {
-            List<Line> l = new List<Line>();
-            switch (zone)
-            {
-                case NightmareFatherWorld.ZoneDivan:
-                    l.Add(new Line("“Bana layık olamadın.”", 3.4f, true));
-                    l.Add(new Line("“Elimden geleni yaptım, baba.”", 3f, false));
-                    break;
-                case NightmareFatherWorld.ZoneHarem:
-                    l.Add(new Line("“Tahta layık olamadın.”", 3.2f, true));
-                    l.Add(new Line(BattleReply(), 3.8f, false));
-                    l.Add(new Line("“Karaca benim zamanımda ırmağın öbür yakasında beklerdi.”", 3.8f, true));
-                    break;
-                case NightmareFatherWorld.ZoneStable:
-                    l.Add(new Line("“Halkına layık olmadın.”", 3.2f, true));
-                    l.Add(new Line("“Elimden geleni yaptım! Her sabah divana oturdum, her arzuhali okudum.”", 4f, false));
-                    l.Add(new Line("“Ambarın kapısını kapattırdın mı?”", 3.2f, true));
-                    l.Add(new Line("“…Kapattırdım, baba.”", 2.6f, false));
-                    l.Add(new Line(Inner("Bakmamıştım bile."), 2.6f, false));
-                    break;
-                case NightmareFatherWorld.ZoneFeast:
-                    l.Add(new Line("“Ağabeyinin yerine layık olamadın.”", 3.4f, true));
-                    l.Add(new Line("“Elimden… geleni yaptım. Onun yerine oturdum. Onun kılıcını taşıdım.”", 4f, false));
-                    // Zehre tek değinme: olanı söyler, kimin yaptığını söylemez.
-                    l.Add(new Line("“Kadehini o aldı. Sen ses etmedin.”", 3.6f, true));
-                    l.Add(new Line(Inner("Etmedim. Hiç etmemiştim."), 2.8f, false));
-                    break;
-                default:
-                    l.Add(new Line("“Olman gereken adam olamadın.”", 3.4f, true));
-                    l.Add(new Line("“Elimden geleni yaptım! Daha ne yapayım, baba? Söyle, ne yapayım?”", 4f, false));
-                    l.Add(new Line(Inner("Cevap vermedi. Hiç vermemişti."), 3f, false));
-                    l.Add(new Line(Inner("…Ben neden kaçıyorum?"), 2.8f, false));
-                    break;
-            }
-            return l;
-        }
-
-        private static string BattleReply()
-        {
-            string outcome = PlayerPrefs.GetString(BattleOutcomeKey, "");
-            switch (outcome)
-            {
-                case "iyi":
-                    return "“Elimden geleni yaptım. Karaca'yı ırmağın öbür yakasına sürdüm.”";
-                case "pahali":
-                    return "“Elimden geleni yaptım. Karaca'yı geri sürdüm… pahalıya da olsa.”";
-                case "agir":
-                    return "“Elimden geleni yaptım. Meydanda… elimden gelen buydu.”";
-                default:
-                    return "“Elimden geleni yaptım. Sınırı tuttum.”";
-            }
-        }
-
-        private IEnumerator PlayLines(List<Line> lines)
-        {
-            for (int i = 0; i < lines.Count; i++)
-            {
-                Line ln = lines[i];
-                string text = ln.Text;
-                if (ln.Father)
-                {
-                    _spirit.Speak();
-                    _hud.AddThread(_threadSeed++);
-                    text = SpeakerFather + text;
-                }
-                else if (!text.StartsWith("<i>"))
-                {
-                    text = SpeakerHero + text;
-                }
-                _hud.ShowSubtitle(text, ln.Seconds);
-                yield return new WaitForSeconds(ln.Seconds + 0.35f);
-            }
-        }
-
-        private Vector3 PushBackPoint(NightmareFatherWorld.Zone z)
+        private NightmareFatherWorld.HideSpot NearestSpot()
         {
             Vector3 pp = PlayerPosition;
-            NightmareFatherWorld.Door exit = ActiveExit;
-            Vector3 toExit = exit != null ? Flat(exit.Center - pp) : Vector3.forward;
-            if (toExit.sqrMagnitude < 0.01f) toExit = Vector3.forward;
-            toExit.Normalize();
-
-            // Aday noktalar: oyuncunun arkası, bölgenin köşeleri ve giriş. Kapı yönünde olmayan, ~9 m'ye en yakın olan.
-            List<Vector3> c = new List<Vector3>
+            NightmareFatherWorld.HideSpot best = null;
+            float bestD = hidePromptDistance;
+            for (int i = 0; i < _world.Spots.Count; i++)
             {
-                z.Clamp(pp - toExit * 9f, 0.6f),
-                z.Clamp(pp - toExit * 7f + Vector3.Cross(Vector3.up, toExit) * 4f, 0.6f),
-                z.Clamp(pp - toExit * 7f - Vector3.Cross(Vector3.up, toExit) * 4f, 0.6f),
-                z.Emerge,
-                new Vector3(z.Min.x + 0.8f, 0f, z.Min.z + 0.8f),
-                new Vector3(z.Max.x - 0.8f, 0f, z.Min.z + 0.8f),
-                new Vector3(z.Min.x + 0.8f, 0f, z.Max.z - 0.8f),
-                new Vector3(z.Max.x - 0.8f, 0f, z.Max.z - 0.8f)
-            };
-            Vector3 best = c[0];
-            float bestScore = float.MaxValue;
-            for (int i = 0; i < c.Count; i++)
-            {
-                Vector3 d = Flat(c[i] - pp);
-                float dist = d.magnitude;
-                if (dist < 5f) continue;
-                float toward = dist > 0.01f ? Vector3.Dot(d / dist, toExit) : 0f;
-                float score = Mathf.Abs(dist - 9f) + (toward > 0.3f ? 20f : 0f);
-                if (score < bestScore)
+                NightmareFatherWorld.HideSpot s = _world.Spots[i];
+                float d = Mathf.Min(FlatDistance(pp, s.Approach), FlatDistance(pp, s.Pos) + 0.3f);
+                if (d < bestD)
                 {
-                    bestScore = score;
-                    best = c[i];
+                    bestD = d;
+                    best = s;
                 }
             }
             return best;
         }
 
-        // ------------------------------------------------------------------
-        // Son: kaçacak yer kalmadı
-        // ------------------------------------------------------------------
-
-        private IEnumerator FinalRoutine()
+        private void EnterHide(NightmareFatherWorld.HideSpot spot)
         {
-            _state = GameState.Transition;
-            NightmareFatherWorld.Zone divan = _zones[NightmareFatherWorld.ZoneDivan];
-            EnterZone(NightmareFatherWorld.ZoneDivan, true);
-            yield return new WaitForSeconds(0.6f);
-            _hud.FadeTo(0f, 1.2f);
-            ObjectiveHUD.Set("Kaçacak yer kalmadı");
-            _hud.ShowSubtitle(Inner("Yine divan. Kaçtığım her kapı buraya açılıyor."), 3.8f);
-            LockPlayer(false);
-            _state = GameState.Final;
-            _finalTimer = 0f;
-            _finalHints = 0;
-            _confessReady = false;
-
-            yield return new WaitForSeconds(3.2f);
-            if (divan.WallShadow != null) divan.WallShadow.SetActive(false);
-            _spirit.Emerge(divan.Emerge, PlayerPosition - divan.Emerge, 2.2f, false, 0f);
-            _audio.SetDroneLevel(0.24f);
-            yield return new WaitForSeconds(2.4f);
-            _confessReady = true;
+            _hidden = spot;
+            _audio.PlayRustle();
+            _hud.SetFadeImmediate(0.6f);
+            _hud.FadeTo(0f, 0.35f);
+            _player.walkSpeed = 0f;
+            _player.sprintSpeed = 0f;
+            _player.headBobEnabled = false;
+            _eye = spot.Eye;
+            _player.eyeHeight = _eye;
+            TeleportPlayer(spot.Pos, YawOf(spot.Look));
         }
 
-        private void UpdateFinal(float dt)
+        private void ExitHide()
         {
-            _finalTimer += dt;
-            if (!_confessReady)
-            {
-                _hud.SetPrompt(null);
-                return;
-            }
-
-            // Ruh yavaşça yaklaşır; yakalamaz, önünde durur.
-            Vector3 pp = PlayerPosition;
-            Vector3 sp = _spirit.GroundPosition;
-            Vector3 d = Flat(pp - sp);
-            float dist = d.magnitude;
-            if (dist > 2.6f) _spirit.WalkTo(pp - d / dist * 2.4f, 0.9f);
-            else
-            {
-                _spirit.StopWalking();
-                _spirit.FaceTowards(pp);
-            }
-
-            if (_finalHints == 0 && _finalTimer > 30f)
-            {
-                _finalHints = 1;
-                _hud.ShowSubtitle(Inner("Ne zamandır kaçıyorum?"), 3f);
-            }
-            else if (_finalHints == 1 && _finalTimer > 55f)
-            {
-                _finalHints = 2;
-                _hud.ShowSubtitle(Inner("Dur. Dön. Bak ona."), 3f);
-            }
-
-            bool facing = false;
-            if (mainCamera != null && dist < 12f)
-            {
-                Vector3 to = _spirit.HeadPosition - mainCamera.transform.position;
-                Vector3 fwd = mainCamera.transform.forward;
-                to.y = 0f;
-                fwd.y = 0f;
-                facing = to.sqrMagnitude > 0.01f && Vector3.Dot(fwd.normalized, to.normalized) > 0.82f;
-            }
-
-            if (facing)
-            {
-                _hud.SetPrompt(GameInput.Hint("[E] Kaçma. Ona bak.", "[X] Kaçma. Ona bak."));
-                if (GameInput.InteractPressed) StartCoroutine(ConfessionRoutine());
-            }
-            else
-            {
-                _hud.SetPrompt(null);
-            }
+            NightmareFatherWorld.HideSpot spot = _hidden;
+            _hidden = null;
+            RestoreMovement();
+            if (spot == null) return;
+            _audio.PlayRustle();
+            _hud.SetFadeImmediate(0.5f);
+            _hud.FadeTo(0f, 0.3f);
+            _eye = eyeHeight + _world.FloorHeight(spot.Approach);
+            _player.eyeHeight = _eye;
+            TeleportPlayer(spot.Approach, _player.Yaw);
         }
 
-        private IEnumerator ConfessionRoutine()
+        private void RestoreMovement()
         {
-            _state = GameState.Confession;
+            _player.walkSpeed = walkSpeed;
+            _player.sprintSpeed = sprintSpeed;
+            _player.headBobEnabled = true;
+        }
+
+        /// <summary>Göz yüksekliği: saklanırken yerin göz yüksekliği, açıkta zemin (taht basamakları) + boy.</summary>
+        private void UpdateEye(float dt)
+        {
+            if (_player == null) return;
+            float target = _hidden != null ? _hidden.Eye : eyeHeight + _world.FloorHeight(PlayerPosition);
+            _eye = Mathf.MoveTowards(_eye, target, dt * 2.4f);
+            _player.eyeHeight = _eye;
+        }
+
+        // ------------------------------------------------------------------
+        // Yakalanma
+        // ------------------------------------------------------------------
+
+        private IEnumerator CatchRoutine()
+        {
+            _state = GameState.Beat;
             _hud.SetPrompt(null);
-            LockPlayer(true);
-            ObjectiveHUD.Hide();
-            _spirit.StopWalking();
+            _hud.HideSubtitle();
+            int index = Mathf.Clamp(_catches, 0, TotalCatches - 1);
+            _catches++;
 
-            Vector3 pp = PlayerPosition;
-            Vector3 dir = Flat(_spirit.GroundPosition - pp);
+            LockPlayer(true);
+            _audio.PlayCaught();
+            _hud.SetFadeImmediate(0.75f);
+            _hud.FadeTo(0.12f, 0.5f);
+
+            // Bey ayakta, ruh tam önünde; saklandıysa ruh onu yerinden çekip çıkarmış gibi.
+            Vector3 pp;
+            Vector3 dir;
+            if (_hidden != null)
+            {
+                NightmareFatherWorld.HideSpot spot = _hidden;
+                _hidden = null;
+                RestoreMovement();
+                pp = spot.Approach;
+                dir = Flat(spot.Approach - spot.Pos);
+            }
+            else
+            {
+                pp = PlayerPosition;
+                dir = Flat(_spirit.GroundPosition - pp);
+            }
             if (dir.sqrMagnitude < 0.01f) dir = _player.ForwardFlat;
             dir.Normalize();
-            // Ruh adım adım gelir, oyuncunun önünde durur.
-            _spirit.WalkTo(pp + dir * 2.3f, 0.8f);
+            _eye = eyeHeight + _world.FloorHeight(pp);
+            _player.eyeHeight = _eye;
             TeleportPlayer(pp, YawOf(dir));
-            _audio.SetDroneLevel(0.16f);
-            yield return new WaitForSeconds(1.6f);
-            _spirit.StopWalking();
-            _spirit.FaceTowards(PlayerPosition);
+            _spirit.PlaceAt(pp + dir * 1.55f, -dir);
+            _spirit.Confront(PlayerPosition);
             _spirit.SetHeadLook(PlayerEyePosition);
+            _camFixed = null;
+            _camTrack = true;
 
-            yield return PlayLines(new List<Line>
-            {
-                new Line("“Bana layık olamadın.”", 3.4f, true),
-                new Line("“Elimden geleni yaptım, baba.”", 3.2f, false)
-            });
-            yield return new WaitForSeconds(1.4f);
+            yield return new WaitForSeconds(0.8f);
+            yield return Say(SpeakerFather + CatchFatherLines[index], 3.4f, true);
+            yield return Say(SpeakerHero + CatchHeroLines[index], 3.2f);
+            _hud.HideSubtitle();
 
-            _hud.ShowSubtitle(SpeakerHero + "“…Ama ben bunu hiç istemedim.”", 4f);
-            yield return new WaitForSeconds(4.6f);
-            _hud.ShowSubtitle(SpeakerHero + "“Ne tahtı, ne kılıcı, ne mührü. Kimse bana ‘ister misin’ diye sormadı. Sen de sormadın.”", 5.4f);
-            yield return new WaitForSeconds(5.8f);
-            _hud.ReleaseThreads();
-            _hud.ShowSubtitle(Inner("Ordu şafakta yola çıkarken içimden söylemiştim: ‘Ben istemedim ki.’ Şimdi ilk kez sesli söyledim."), 5.4f);
-            yield return new WaitForSeconds(6f);
+            if (_catches < TotalCatches) yield return ReleaseRoutine();
+            else yield return EndingRoutine();
+        }
 
-            // Baba son kez bakar. Söz yok.
+        /// <summary>Bey kapının dibine itilir; ruh yine tahtın gölgesinden kalkar ve aramaya başlar.</summary>
+        private IEnumerator ReleaseRoutine()
+        {
+            _audio.PlayPass();
+            _hud.FadeTo(1f, 0.8f);
+            yield return new WaitForSeconds(0.9f);
+
+            _camTrack = false;
+            _spirit.SetHiddenImmediate();
+            _eye = eyeHeight;
+            _player.eyeHeight = _eye;
+            TeleportPlayer(_world.PlayerStart, YawOf(_world.Forward));
+            _world.SetWallShadow(1f, 0f);
+            yield return new WaitForSeconds(0.6f);
+
+            int next = _round + 1;
+            _hud.FadeTo(0f, 1.2f);
+            string inner = RoundStartInner[Mathf.Clamp(next, 0, RoundStartInner.Length - 1)];
+            if (inner != null) _hud.ShowSubtitle(Inner(inner), 2.8f);
+            StartRound(next);
+
+            yield return new WaitForSeconds(1.2f);
+            if (_state != GameState.Playing) yield break;
+            _world.SetWallShadow(0f, 1.6f);
+            _spirit.Emerge(_world.SpiritRise, PlayerPosition - _world.SpiritRise, 1.6f, true, 2.6f);
+        }
+
+        // ------------------------------------------------------------------
+        // Son: sessizlik, son bakış, tahtın gölgesine çöküş
+        // ------------------------------------------------------------------
+
+        private IEnumerator EndingRoutine()
+        {
+            _state = GameState.Ending;
+            ObjectiveHUD.Hide();
             _audio.Silence();
-            yield return new WaitForSeconds(3.2f);
+            yield return new WaitForSeconds(2.4f);
 
-            NightmareFatherWorld.Zone divan = _zones[NightmareFatherWorld.ZoneDivan];
+            // Son kez bakar.
+            _spirit.SetLoom(false);
+            yield return new WaitForSeconds(2f);
+
+            // Döner, tahta yürür.
             _spirit.SetHeadLook(null);
-            _spirit.WalkTo(divan.ThroneFront, 0.7f);
+            _spirit.WalkTo(_world.ThroneFront, 0.75f);
             float t = 0f;
-            while (!_spirit.ReachedWalkTarget() && t < 9f)
+            while (!_spirit.ReachedWalkTarget() && t < 16f)
             {
                 t += Time.deltaTime;
                 yield return null;
             }
             _spirit.StopWalking();
-            yield return new WaitForSeconds(0.8f);
-            _spirit.SetHeadLook(PlayerEyePosition);   // omzunun üstünden son bir bakış
-            yield return new WaitForSeconds(2.6f);
-            _spirit.SetRimIntensity(0f);
-            _spirit.Sink(3.2f);
-            yield return new WaitForSeconds(3.8f);
+            _spirit.TurnTo(_world.ThroneFront + _world.Forward);
+            yield return new WaitForSeconds(1.2f);
 
-            // Sessizlik. Taht boş, kandil sönük.
-            yield return new WaitForSeconds(3f);
-            _hud.FadeTo(1f, 4f);
-            yield return new WaitForSeconds(5f);
+            // Omzunun üstünden bir kez daha: gövde yarıya kadar döner, baş gerisini tamamlar.
+            Vector3 toPlayer = Flat(PlayerPosition - _spirit.GroundPosition);
+            if (toPlayer.sqrMagnitude > 0.01f)
+            {
+                Vector3 half = Vector3.Slerp(_world.Forward, toPlayer.normalized, 0.5f);
+                _spirit.TurnTo(_spirit.GroundPosition + half);
+            }
+            _spirit.SetHeadLook(PlayerEyePosition);
+            yield return new WaitForSeconds(2.2f);
+
+            // Gölgesine çöker: duvarda belirir, kendisi yere iner; sonra gölge de silinir.
+            _camFixed = _world.B(0f, 22.5f, 3.2f);
+            _world.SetWallShadow(1f, 2.4f);
+            _spirit.Sink(3f);
+            yield return new WaitForSeconds(3.4f);
+            _world.SetWallShadow(0f, 3f);
+            yield return new WaitForSeconds(3.6f);
+
+            _hud.FadeTo(1f, 3.5f);
+            yield return new WaitForSeconds(4.2f);
 
             PlayerPrefs.SetInt(PrefsDone, 1);
             PlayerPrefs.SetInt(PrefsCaught, _catches);
@@ -850,10 +591,19 @@ namespace MiniGames.NightmareFather
         }
 
         // ------------------------------------------------------------------
-        // Atmosfer
+        // Söz, atmosfer
         // ------------------------------------------------------------------
 
-        public void OnSpiritRegainedSight()
+        /// <summary>Altyazıyı gösterir ve süre kadar bekler (sol tık geçirir).</summary>
+        private IEnumerator Say(string text, float seconds, bool father = false)
+        {
+            if (father) _spirit.Speak();
+            _hud.ShowSubtitle(text, seconds + 0.3f);
+            yield return DialogueInput.Wait(seconds);
+        }
+
+        /// <summary>Ruh seni ilk gördüğü anda kısa bir sızı (sık tekrarlanmaz).</summary>
+        public void OnSpiritSpotted()
         {
             if (_state != GameState.Playing || _stingCooldown > 0f) return;
             _stingCooldown = 6f;
@@ -862,39 +612,20 @@ namespace MiniGames.NightmareFather
 
         private void UpdateAmbience(float dt)
         {
-            NightmareFatherWorld.Zone z = _zones[_zoneIndex];
-            for (int i = 0; i < z.Lamps.Count; i++)
-            {
-                Light l = z.Lamps[i];
-                if (l == null) continue;
-                if (!_lampBase.ContainsKey(l)) _lampBase[l] = l.intensity;
-                float n = Mathf.PerlinNoise(_time * 2.4f, i * 3.1f + _zoneIndex);
-                l.intensity = _lampBase[l] * (0.65f + 0.5f * n);
-            }
-            for (int i = 0; i < z.Ropes.Count; i++)
-            {
-                Transform r = z.Ropes[i];
-                if (r == null) continue;
-                float ph = i * 1.37f;
-                r.localRotation = Quaternion.Euler(4f * Mathf.Sin(_time * 0.6f + ph), 0f, 3f * Mathf.Sin(_time * 0.47f + ph * 1.3f));
-            }
-
             float threat = 0f;
             if (_state == GameState.Playing && _spirit != null && _spirit.IsVisible)
             {
                 float d = FlatDistance(_spirit.GroundPosition, PlayerPosition);
-                threat = 1f - Mathf.Clamp01((d - 1.5f) / 13f);
-                if (_spirit.HasSight) threat = Mathf.Max(threat, 0.3f);
+                threat = 1f - Mathf.Clamp01((d - 1.5f) / 14f);
+                if (_spirit.IsChasing) threat = Mathf.Max(threat, 0.5f);
             }
-            else if (_state == GameState.Beat) threat = 0.8f;
-            else if (_state == GameState.Final) threat = 0.35f;
+            else if (_state == GameState.Beat)
+            {
+                threat = 0.8f;
+            }
             _audio.Tick(threat, dt);
-
-            float breathVig = _exhausted ? 0.25f : Mathf.Clamp01(0.5f - _breath) * 0.4f;
-            _hud.SetVignette01(0.3f + threat * 0.6f + breathVig);
+            _hud.SetVignette01(0.2f + threat * 0.5f + (_hidden != null ? 0.3f : 0f));
         }
-
-        private readonly Dictionary<Light, float> _lampBase = new Dictionary<Light, float>();
 
         // ------------------------------------------------------------------
         // Oyuncu çarpışması (FirstPersonController duvarlarla çarpışmaz)
@@ -907,18 +638,14 @@ namespace MiniGames.NightmareFather
             Vector3 cur = _player.transform.position;
             Vector3 move = cur - _lastPlayerPos;
             move.y = 0f;
-            if (move.sqrMagnitude < 0.0000001f)
-            {
-                _lastPlayerPos = cur;
-                return;
-            }
-            // Işınlanma (bölge geçişi) çarpışma sayılmaz.
-            if (move.sqrMagnitude > 4f)
+            if (move.sqrMagnitude < 0.0000001f || move.sqrMagnitude > 4f)
             {
                 _lastPlayerPos = cur;
                 return;
             }
 
+            // Yoklama, durulan basamağın üstünden: basamaklar takılmaz, taht ve sütunlar takılır.
+            float probeY = cur.y + _world.FloorHeight(cur) + PlayerProbeHeight;
             Vector3 pos = _lastPlayerPos;
             Vector3 remaining = move;
             for (int iter = 0; iter < 3; iter++)
@@ -926,7 +653,7 @@ namespace MiniGames.NightmareFather
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                Vector3 origin = new Vector3(pos.x, probeY, pos.z);
 
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
@@ -967,7 +694,7 @@ namespace MiniGames.NightmareFather
         private void TeleportPlayer(Vector3 position, float yaw)
         {
             if (_player == null) return;
-            position.y = 0f;
+            position.y = _world != null ? _world.GroundY : 0f;
             _player.Initialize(mainCamera, position, yaw);
             _lastPlayerPos = position;
         }
@@ -976,11 +703,13 @@ namespace MiniGames.NightmareFather
         {
             if (_player == null) return;
             _player.SetInputLocked(locked);
-            if (!locked)
-            {
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
-            }
+            LockCursor();   // kilitli ara sahnelerde de imleç görünmesin
+        }
+
+        private static void LockCursor()
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
 
         private static string Inner(string text)
@@ -991,6 +720,12 @@ namespace MiniGames.NightmareFather
         private static float YawOf(Vector3 dir)
         {
             return Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        }
+
+        private Vector3 Ground(Vector3 v)
+        {
+            v.y = _world != null ? _world.GroundY : 0f;
+            return v;
         }
 
         private static Vector3 Flat(Vector3 v)

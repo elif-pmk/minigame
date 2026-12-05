@@ -514,6 +514,12 @@ namespace MiniGames.DivanCall
             _talkTimer = Mathf.Max(_talkTimer, seconds);
         }
 
+        /// <summary>Satır sol tıkla geçilince konuşma baş sallantısını bitirir.</summary>
+        public void StopTalking()
+        {
+            _talkTimer = 0f;
+        }
+
         public void Nod(float duration = 0.9f)
         {
             _nodDuration = Mathf.Max(0.2f, duration);

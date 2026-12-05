@@ -1,766 +1,581 @@
 using System.Collections.Generic;
 using Game.Core;
+using Game.Locations;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace MiniGames.NightmareFather
 {
     /// <summary>
-    /// Kâbus 3'ün kayan mekânı: sarayın, haremin, ahırın, selamlığın ve mabeynin birbirine açılan bozulmuş parçaları.
-    /// Her parça ayrı bir oda olarak (birbirinden uzakta) kurulur; bir kapıdan geçmek, kısa bir kararmayla öbür
-    /// parçaya çıkmaktır (rüya mantığı). Her odada kapılar sırayla yanar: yanan kapıya varınca kapı mühürlenir ve
-    /// başka bir kapı yanar; son kapı bir sonraki parçaya açılır. Son kapı her zaman divana döner.
-    /// Bütün geometri prosedüreldir (kutu / silindir, URP Lit), collider'lıdır.
+    /// Kâbus 3'ün tek mekânı: babanın divanı, gece, kâbus hali. Blender mekânı <c>DivanRoom</c> yüklenir (yüklenemezse basit
+    /// bir yedek salon kurulur); salon ekseni işaretçilerden çıkarılır ve bütün noktalar Blender koordinatıyla verilir
+    /// (<see cref="B"/>: x sağ, y kapıdan tahta, z yukarı; DivanCallEnvironment ile aynı yöntem).
+    /// Üstüne: ağır perdeler, sedir önüne yığılmış minderler, kapı boşluğunda kapkara boşluk, tahtın ardındaki duvarda kavuklu
+    /// gölge, sönük asma kandil. Saklanma yerleri (<see cref="Spots"/>): kapı kanatlarının ardı, sütunların ardı, minderlerin
+    /// arası, perdelerin ardı, tahtın ardı.
+    /// Işık okunaklı tutulur: üç tonlu mor-lacivert ortam, batı pencerelerinden ay huzmeleri, kubbe gözünden soğuk ışık,
+    /// birkaç alçak kandil. Taht platformu yürünebilir: <see cref="FloorHeight"/> basamak yüksekliğini verir.
     /// </summary>
-    public static class NightmareFatherWorld
+    public class NightmareFatherWorld
     {
-        public enum DoorState
-        {
-            Closed,
-            Open,
-            Sealed
-        }
+        public const string LocationName = "DivanRoom";
 
-        public class Door
-        {
-            public Vector3 Center;      // eşiğin ortası (zemin)
-            public Vector3 Inward;      // odanın içine bakan birim yön
-            public float Width;
-            public GameObject Panel;    // kapalıyken kanat (collider'lı)
-            public GameObject Seal;     // mühürlüyken kırmızı ipler
-            public GameObject Glow;     // açıkken yanan çerçeve
-            public Light Light;
-            public DoorState State;
+        // Blender ölçüleri (tools/locations/DivanRoom.py)
+        private const float HalfWidth = 7f;
+        private const float Length = 24f;
+        private const float Step0Y = 18.4f;
+        private const float StepHalfWidth = 5.2f;
 
-            public bool Contains(Vector3 p)
-            {
-                Vector3 d = p - Center;
-                d.y = 0f;
-                float depth = Vector3.Dot(d, Inward);
-                Vector3 right = Vector3.Cross(Vector3.up, Inward);
-                float lateral = Mathf.Abs(Vector3.Dot(d, right));
-                return depth < 0.75f && depth > -2.5f && lateral < Width * 0.5f + 0.15f;
-            }
+        private static readonly Color FlameColor = new Color(1f, 0.62f, 0.32f, 1f);
+        private static readonly Color MoonColor = new Color(0.56f, 0.62f, 1f, 1f);
 
-            public void SetState(DoorState s)
-            {
-                State = s;
-                if (Panel != null) Panel.SetActive(s != DoorState.Open);
-                if (Seal != null) Seal.SetActive(s == DoorState.Sealed);
-                if (Glow != null) Glow.SetActive(s == DoorState.Open);
-                if (Light != null) Light.enabled = s == DoorState.Open;
-            }
-        }
-
-        public class Zone
+        public class HideSpot
         {
             public string Name;
-            public Vector3 Origin;
-            public Vector3 Min;
-            public Vector3 Max;
-            public Vector3 Spawn;
-            public float SpawnYaw;
-            public Vector3 Emerge;
-            public readonly List<Door> Exits = new List<Door>();   // yanma sırasıyla; sonuncusu bir sonraki parçaya açılır
-            public Door Entry;                                      // içeri girilen kapı (arkanda mühürlü)
-            public readonly List<Light> Lamps = new List<Light>();
-            public readonly List<Transform> Ropes = new List<Transform>();
+            public Vector3 Pos;        // oyuncunun saklandığı yer (zemin)
+            public Vector3 Approach;   // istemin çıktığı / ruhun bakmak için durduğu yer (zemin)
+            public float Eye;          // saklanırken göz yüksekliği (dünya zemininden)
+            public Vector3 LookAt;     // saklanınca bakılan yer (salona açılan aralık)
+            public Vector3 Look => LookAt - Pos;
+        }
 
-            // Yalnızca divan
-            public GameObject WallShadow;
-            public Vector3 ThroneFront;
-            public Vector3 ThroneSeat;
-            public Vector3 FinalSpawn;
-            public Door BigDoor;
+        private class Flicker
+        {
+            public Light Light;
+            public float Base;
+            public float Seed;
+        }
 
-            public Vector3 Clamp(Vector3 p, float margin)
+        private Vector3 _origin;
+        private Vector3 _right = Vector3.right;
+        private Vector3 _fwd = Vector3.forward;
+        private float _scale = 1f;
+        private Transform _root;
+
+        private readonly List<Flicker> _flames = new List<Flicker>();
+        private readonly List<Material> _shadowMats = new List<Material>();
+        private float _shadowAlpha;
+        private float _shadowTarget;
+        private float _shadowSpeed = 1f;
+
+        public Vector3 Forward => _fwd;
+        public Vector3 Right => _right;
+        public float GroundY => _origin.y;
+        public bool UsingFallback { get; private set; }
+
+        public readonly List<HideSpot> Spots = new List<HideSpot>();
+        public readonly List<Vector3> Patrol = new List<Vector3>();
+        public Vector3 PlayerStart { get; private set; }
+        public Vector3 ThroneFront { get; private set; }
+        public Vector3 SpiritRise { get; private set; }
+
+        // ------------------------------------------------------------------
+        // Kurulum
+        // ------------------------------------------------------------------
+
+        public static NightmareFatherWorld Build(Transform parent)
+        {
+            NightmareFatherWorld w = new NightmareFatherWorld();
+            GameObject rootGo = new GameObject("NF_Divan");
+            rootGo.transform.SetParent(parent, false);
+            w._root = rootGo.transform;
+
+            if (!w.TryLoadLocation()) w.BuildFallbackHall();
+            w.BuildNightmareProps();
+            w.BuildBarrier();
+            w.BuildLights();
+            w.DefinePoints();
+            return w;
+        }
+
+        /// <summary>Blender koordinatı (x sağ, y kapıdan tahta, z yukarı; metre) → Unity dünya konumu.</summary>
+        public Vector3 B(float x, float y, float z = 0f)
+        {
+            return _origin + _right * (x * _scale) + _fwd * (y * _scale) + Vector3.up * (z * _scale);
+        }
+
+        private Vector2 ToB(Vector3 p)
+        {
+            Vector3 d = p - _origin;
+            return new Vector2(Vector3.Dot(d, _right) / _scale, Vector3.Dot(d, _fwd) / _scale);
+        }
+
+        private bool TryLoadLocation()
+        {
+            LoadedLocation loc = LocationLoader.Load(LocationName, _root);
+            if (loc == null || loc.Root == null) return false;
+
+            Transform spawn = loc.Marker("PlayerSpawn");
+            Transform kneel = loc.Marker("KneelPoint");
+            if (spawn == null || kneel == null)
             {
-                p.x = Mathf.Clamp(p.x, Min.x + margin, Max.x - margin);
-                p.z = Mathf.Clamp(p.z, Min.z + margin, Max.z - margin);
-                p.y = 0f;
-                return p;
+                Object.Destroy(loc.Root);
+                return false;
             }
 
-            public bool Inside(Vector3 p)
+            Vector3 sp = spawn.position;
+            Vector3 axis = kneel.position - sp;
+            axis.y = 0f;
+            if (axis.sqrMagnitude < 1f)
             {
-                return p.x > Min.x && p.x < Max.x && p.z > Min.z && p.z < Max.z;
+                Object.Destroy(loc.Root);
+                return false;
+            }
+            _scale = axis.magnitude / 16.2f;            // Blender'da spawn y=1.4, diz çökme y=17.6
+            _fwd = axis.normalized;
+            _right = Vector3.Cross(Vector3.up, _fwd);
+            Transform g1 = loc.Marker("NPC_Guard_01");
+            Transform g2 = loc.Marker("NPC_Guard_02");
+            if (g1 != null && g2 != null && Vector3.Dot(g2.position - g1.position, _right) < 0f) _right = -_right;
+            _origin = sp - _fwd * (1.4f * _scale);
+
+            // Pencere camları ay ışığıyla soğuk; mumların alevi kısık (gece, kâbus).
+            foreach (Renderer r in loc.Root.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = r.materials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    string n = mats[i] != null ? mats[i].name.ToLowerInvariant() : string.Empty;
+                    if (n.Contains("window"))
+                    {
+                        Tint(mats[i], new Color(0.42f, 0.48f, 0.82f), new Color(0.30f, 0.36f, 0.78f) * 1.6f);
+                        changed = true;
+                    }
+                    else if (n.Contains("candle"))
+                    {
+                        Tint(mats[i], new Color(0.9f, 0.75f, 0.55f), new Color(1f, 0.55f, 0.25f) * 0.9f);
+                        changed = true;
+                    }
+                }
+                if (changed) r.materials = mats;
+            }
+
+            UsingFallback = false;
+            return true;
+        }
+
+        private static void Tint(Material m, Color baseColor, Color emission)
+        {
+            if (m == null) return;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseColor);
+            if (m.HasProperty("_EmissionColor"))
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", emission);
             }
         }
 
-        private class Gap
+        /// <summary>Mekân yüklenemezse: aynı ölçülerde kutulardan salon (sütun, sedir, basamak, taht, kapı kanatları).</summary>
+        private void BuildFallbackHall()
         {
-            public float Center;
-            public float Width;
-            public float Height;
-        }
+            UsingFallback = true;
+            _origin = Vector3.zero;
+            _right = Vector3.right;
+            _fwd = Vector3.forward;
+            _scale = 1f;
 
-        private class Palette
-        {
-            public Material Floor;
-            public Material Wall;
-            public Material Ceiling;
-            public Material Wood;
-            public Material DarkWood;
-            public Material Carpet;
-            public Material Gold;
-            public Material Seal;
-            public Material Void;
-            public Material Hay;
-            public Material Tile;
-            public Material Cloth;
-            public Material Silver;
-            public Material Copper;
-            public Material Shadow;
-            public Material Kandil;
-            public Material Rope;
-            public Material Stone;
-        }
+            Material marble = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.42f, 0.48f), 0.4f);
+            Material plaster = TrainingVisualUtils.CreateMaterial(new Color(0.52f, 0.48f, 0.50f), 0.08f);
+            Material stone = TrainingVisualUtils.CreateMaterial(new Color(0.50f, 0.48f, 0.50f), 0.15f);
+            Material wood = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.13f, 0.08f), 0.3f);
+            Material red = TrainingVisualUtils.CreateMaterial(new Color(0.40f, 0.08f, 0.10f), 0.05f);
+            Material blue = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.20f, 0.42f), 0.05f);
+            Material tile = TrainingVisualUtils.CreateMaterial(new Color(0.12f, 0.22f, 0.48f), 0.6f);
 
-        private static Palette _p;
-
-        public const int ZoneDivan = 0;
-        public const int ZoneHarem = 1;
-        public const int ZoneStable = 2;
-        public const int ZoneFeast = 3;
-        public const int ZoneMabeyn = 4;
-
-        public static Zone[] Build(Transform parent)
-        {
-            Transform root = new GameObject("NF_World").transform;
-            root.SetParent(parent, false);
-            BuildPalette();
-
-            Zone[] zones = new Zone[5];
-            zones[ZoneDivan] = BuildDivan(root, new Vector3(0f, 0f, 0f));
-            zones[ZoneHarem] = BuildHarem(root, new Vector3(100f, 0f, 0f));
-            zones[ZoneStable] = BuildStable(root, new Vector3(200f, 0f, 0f));
-            zones[ZoneFeast] = BuildFeast(root, new Vector3(300f, 0f, 0f));
-            zones[ZoneMabeyn] = BuildMabeyn(root, new Vector3(400f, 0f, 0f));
-            return zones;
-        }
-
-        private static void BuildPalette()
-        {
-            _p = new Palette
+            Box("Floor", B(0f, 12f, -0.15f), new Vector3(15.2f, 0.3f, 25.2f), marble);
+            Box("Ceiling", B(0f, 12f, 8.2f), new Vector3(15.2f, 0.4f, 25.2f), plaster);
+            Box("WallL", B(-7.3f, 12f, 4f), new Vector3(0.6f, 8f, 25.2f), plaster);
+            Box("WallR", B(7.3f, 12f, 4f), new Vector3(0.6f, 8f, 25.2f), plaster);
+            Box("WallBack", B(0f, 24.3f, 4f), new Vector3(14f, 8f, 0.6f), tile);
+            Box("WallFrontL", B(-4.3f, -0.3f, 4f), new Vector3(5.4f, 8f, 0.6f), plaster);
+            Box("WallFrontR", B(4.3f, -0.3f, 4f), new Vector3(5.4f, 8f, 0.6f), plaster);
+            Box("Lintel", B(0f, -0.3f, 6.1f), new Vector3(3.2f, 3.8f, 0.6f), plaster);
+            for (int k = 0; k < 4; k++)
             {
-                Floor = TrainingVisualUtils.CreateMaterial(new Color(0.13f, 0.11f, 0.15f), 0.18f),
-                Wall = TrainingVisualUtils.CreateMaterial(new Color(0.33f, 0.30f, 0.38f), 0.05f),
-                Ceiling = TrainingVisualUtils.CreateMaterial(new Color(0.06f, 0.05f, 0.08f), 0.05f),
-                Wood = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.15f, 0.11f), 0.15f),
-                DarkWood = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.07f, 0.06f), 0.15f),
-                Carpet = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.06f, 0.08f), 0.05f),
-                Gold = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.42f, 0.2f), 0.5f, 0.6f,
-                    new Color(0.55f, 0.34f, 0.10f)),
-                Seal = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.04f, 0.06f), 0.3f, 0f,
-                    new Color(0.30f, 0.01f, 0.02f)),
-                Void = TrainingVisualUtils.CreateMaterial(new Color(0f, 0f, 0f), 0f),
-                Hay = TrainingVisualUtils.CreateMaterial(new Color(0.38f, 0.32f, 0.17f), 0.05f),
-                Tile = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.30f, 0.40f), 0.35f),
-                Cloth = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.12f, 0.26f), 0.05f),
-                Silver = TrainingVisualUtils.CreateMaterial(new Color(0.75f, 0.76f, 0.80f), 0.85f, 0.9f,
-                    new Color(0.10f, 0.10f, 0.13f)),
-                Copper = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.34f, 0.20f), 0.7f, 0.85f,
-                    new Color(0.12f, 0.05f, 0.02f)),
-                Shadow = TrainingVisualUtils.CreateMaterial(new Color(0.005f, 0.003f, 0.01f), 0f),
-                Kandil = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.17f, 0.12f), 0.6f, 0.4f),
-                Rope = TrainingVisualUtils.CreateMaterial(new Color(0.50f, 0.04f, 0.05f), 0.2f, 0f,
-                    new Color(0.16f, 0.01f, 0.01f)),
-                Stone = TrainingVisualUtils.CreateMaterial(new Color(0.28f, 0.27f, 0.31f), 0.1f)
+                float y0 = Step0Y + 0.4f * k;
+                float len = Length - y0;
+                Box("Step" + k, B(0f, y0 + len / 2f, 0.2f * k + 0.1f), new Vector3(10.4f, 0.2f, len), stone);
+            }
+            Box("Throne", B(0f, 22.6f, 1.2f), new Vector3(3f, 0.8f, 1.5f), red);
+            Box("ThroneBack", B(0f, 23.28f, 1.9f), new Vector3(3f, 1.2f, 0.14f), wood);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    GameObject col = TrainingVisualUtils.CreatePart("Column", PrimitiveType.Cylinder, _root, Vector3.zero, Vector3.zero,
+                        new Vector3(0.84f, 3.9f, 0.84f) * _scale, stone, false);
+                    col.transform.position = B(s * 4f, 4f + 4f * i, 3.9f);
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    Box("Sedir", B(s * 6.55f, 6f + 4f * i, 0.24f), new Vector3(0.9f, 0.48f, 3f), blue);
+                }
+                // Kapı kanatları içe açık (modeldeki gibi ~85°): kanadın ardı saklanma yeri.
+                Box("DoorLeaf", B(s * 1.5f, 0.9f, 2.1f), new Vector3(0.14f, 4.2f, 1.54f), wood);
+                Box("DoorJamb", B(s * 1.8f, 0.25f, 2.6f), new Vector3(0.4f, 5.2f, 0.5f), stone);
+            }
+        }
+
+        private GameObject Box(string name, Vector3 pos, Vector3 size, Material mat, bool collider = true)
+        {
+            GameObject go = TrainingVisualUtils.CreatePart(name, PrimitiveType.Cube, _root, Vector3.zero, Vector3.zero,
+                size * _scale, mat, !collider);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(_fwd, Vector3.up);
+            return go;
+        }
+
+        // ------------------------------------------------------------------
+        // Kâbus eşyaları
+        // ------------------------------------------------------------------
+
+        private void BuildNightmareProps()
+        {
+            Material velvet = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.08f, 0.24f), 0.12f);
+            Material velvetDark = TrainingVisualUtils.CreateMaterial(new Color(0.13f, 0.05f, 0.17f), 0.1f);
+            Material brass = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.44f, 0.22f), 0.5f, 0.4f);
+            Material cushionA = TrainingVisualUtils.CreateMaterial(new Color(0.18f, 0.20f, 0.40f), 0.08f);
+            Material cushionB = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.12f, 0.14f), 0.08f);
+            Material cream = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.50f, 0.44f), 0.08f);
+            Material voidMat = TrainingVisualUtils.CreateMaterial(Color.black, 0f);
+            Material iron = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.16f, 0.18f), 0.4f, 0.6f);
+            Material clay = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.24f, 0.14f), 0.2f);
+
+            for (int s = -1; s <= 1; s += 2)
+            {
+                // Ağır perde: son sedirle pencere arasında, duvarın önünde, yerden 4.6 m'ye. Üç kanat; ortadakinin iki
+                // yanında el genişliği aralık kalır (ardındaki oyuncu oradan salonu gözetler).
+                Part(PrimitiveType.Cube, B(s * 6.12f, 16.35f, 2.3f), new Vector3(0.08f, 0.62f, 4.6f), velvet, true);
+                Part(PrimitiveType.Cube, B(s * 6.14f, 16.9f, 2.3f), new Vector3(0.08f, 0.28f, 4.6f), velvetDark, true);
+                Part(PrimitiveType.Cube, B(s * 6.12f, 17.45f, 2.3f), new Vector3(0.08f, 0.62f, 4.6f), velvet, true);
+                Part(PrimitiveType.Cube, B(s * 6.1f, 16.9f, 4.65f), new Vector3(0.06f, 2.0f, 0.06f), brass, false);
+
+                // Sedirin önüne yığılmış minderler (y=10).
+                Part(PrimitiveType.Cube, B(s * 5.95f, 9.55f, 0.24f), new Vector3(0.62f, 0.82f, 0.48f), cushionA, true);
+                Part(PrimitiveType.Cube, B(s * 5.95f, 10.45f, 0.24f), new Vector3(0.62f, 0.82f, 0.48f), cushionB, true);
+                GameObject lean = Part(PrimitiveType.Cube, B(s * 5.9f, 10.0f, 0.55f), new Vector3(0.22f, 0.62f, 0.85f), cream, true);
+                lean.transform.rotation = Quaternion.AngleAxis(s * 14f, _fwd) * lean.transform.rotation;
+            }
+
+            // Kapı boşluğunun ardı kapkara: rüyada divanın dışı yok.
+            Part(PrimitiveType.Cube, B(0f, -0.9f, 2.2f), new Vector3(3.4f, 0.05f, 4.6f), voidMat, false);
+
+            // Tahtın üstünde sönük asma kandil.
+            Vector3 lampPos = B(0f, 21.6f, 4.4f);
+            Part(PrimitiveType.Cube, lampPos + Vector3.up * 1.6f * _scale, new Vector3(0.03f, 0.03f, 3.2f), iron, false);
+            Part(PrimitiveType.Sphere, lampPos, new Vector3(0.36f, 0.36f, 0.24f), brass, false);
+            Part(PrimitiveType.Cylinder, lampPos + Vector3.down * 0.14f * _scale, new Vector3(0.2f, 0.2f, 0.04f), brass, false);
+
+            // Yer kandilleri (yanan, alçak): kil kandil + küçük alev. Işıkları BuildLights'ta.
+            Material flame = TrainingVisualUtils.CreateMaterial(new Color(1f, 0.7f, 0.35f), 0f, 0f, new Color(1f, 0.55f, 0.2f) * 3f);
+            foreach (Vector3 p in FloorLampPoints())
+            {
+                Part(PrimitiveType.Sphere, p + Vector3.up * 0.06f * _scale, new Vector3(0.22f, 0.16f, 0.1f), clay, false);
+                Part(PrimitiveType.Sphere, p + Vector3.up * 0.15f * _scale, new Vector3(0.04f, 0.04f, 0.08f), flame, false);
+            }
+
+            BuildWallShadow();
+        }
+
+        private Vector3[] FloorLampPoints()
+        {
+            return new[]
+            {
+                B(-2.3f, 2.6f), B(2.3f, 2.6f),
+                B(-3.0f, 12.0f), B(3.0f, 12.0f),
+                B(-3.4f, 17.6f), B(3.4f, 17.6f)
             };
         }
 
-        // ------------------------------------------------------------------
-        // Parça 0 — Divan (başlangıç ve son)
-        // ------------------------------------------------------------------
-
-        private static Zone BuildDivan(Transform root, Vector3 o)
+        private GameObject Part(PrimitiveType type, Vector3 pos, Vector3 blenderSize, Material mat, bool collider)
         {
-            const float W = 14f;
-            const float L = 27f;
-            const float H = 6f;
-            Transform z = Group(root, "Zone_Divan", o);
-            Zone zone = NewZone("Divan", o, W, L);
+            // blenderSize: (x sağ, y kapıdan tahta, z yukarı) → yerel ölçek (x, z→yukarı, y→ileri)
+            Vector3 scale = new Vector3(blenderSize.x, blenderSize.z, blenderSize.y) * _scale;
+            if (type == PrimitiveType.Cylinder) scale.y *= 0.5f;
+            GameObject go = TrainingVisualUtils.CreatePart("NF_Prop", type, _root, Vector3.zero, Vector3.zero, scale, mat, !collider);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(_fwd, Vector3.up);
+            return go;
+        }
 
-            // Kapılar: önce batı duvarındaki yan kapı yanar (mühürlenir), sonra güneydeki büyük kapı.
-            Door side = AddDoorW(z, zone, o, W, 11f, 1.6f, 2.6f);
-            Door big = AddDoorS(z, zone, o, 0f, 2.8f, 3.4f);
-            zone.Exits.Add(side);
-            zone.Exits.Add(big);
-            zone.BigDoor = big;
+        /// <summary>Tahtın ardındaki kemere düşen dev gölge: kavuklu, dimdik, yüzsüz (saydam, yumuşak kenarlı üç leke).</summary>
+        private void BuildWallShadow()
+        {
+            Texture2D tex = SoftTexture();
+            AddShadowBlob(B(0f, 23.72f, 3.3f), 2.0f, 3.9f, tex);    // gövde + omuzlar
+            AddShadowBlob(B(0f, 23.72f, 5.55f), 0.78f, 0.95f, tex); // baş
+            AddShadowBlob(B(0f, 23.72f, 6.25f), 1.05f, 0.95f, tex); // kavuk
+            SetWallShadow(0f, 0f);
+        }
 
-            BuildRoomShell(z, o, W, L, H, _p.Floor, _p.Wall,
-                S(Gp(0f, 2.8f, 3.4f)), N(), Ea(), Wa(Gp(11f, 1.6f, 2.6f)));
+        private void AddShadowBlob(Vector3 pos, float width, float height, Texture2D tex)
+        {
+            Material m = CreateTransparentMaterial(false, tex);
+            if (m == null) return;
+            GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            q.name = "NF_WallShadow";
+            Object.Destroy(q.GetComponent<Collider>());
+            q.transform.SetParent(_root, false);
+            q.transform.position = pos;
+            q.transform.rotation = Quaternion.LookRotation(_fwd, Vector3.up);
+            q.transform.localScale = new Vector3(width, height, 1f) * _scale;
+            MeshRenderer mr = q.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = m;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            _shadowMats.Add(m);
+        }
 
-            // Halı: kapıdan tahta.
-            Deco(z, "Carpet", o + new Vector3(0f, 0.01f, 12f), new Vector3(2.6f, 0.02f, 22f), _p.Carpet);
-
-            // İki sıra sütun.
-            float[] cz = { 4.5f, 9.5f, 14.5f, 19.5f };
-            for (int i = 0; i < cz.Length; i++)
+        /// <summary>Duvar gölgesini seconds içinde alpha'ya getirir (0 = yok, 1 = tam).</summary>
+        public void SetWallShadow(float alpha, float seconds)
+        {
+            _shadowTarget = Mathf.Clamp01(alpha);
+            if (seconds <= 0f)
             {
-                Column(z, o + new Vector3(-3.6f, 0f, cz[i]), 0.95f, H, _p.Stone);
-                Column(z, o + new Vector3(3.6f, 0f, cz[i]), 0.95f, H, _p.Stone);
+                _shadowAlpha = _shadowTarget;
+                ApplyShadow();
+                return;
+            }
+            _shadowSpeed = Mathf.Abs(_shadowTarget - _shadowAlpha) / seconds;
+        }
+
+        private void ApplyShadow()
+        {
+            for (int i = 0; i < _shadowMats.Count; i++)
+            {
+                if (_shadowMats[i] != null) _shadowMats[i].SetColor("_BaseColor", new Color(0.01f, 0f, 0.03f, 0.88f * _shadowAlpha));
+            }
+        }
+
+        private void BuildBarrier()
+        {
+            // Kapıdan dışarı çıkılmaz; taht basamaklarına önden ve yandan çıkılır.
+            GameObject go = new GameObject("NF_DoorBarrier");
+            go.transform.SetParent(_root, false);
+            go.transform.position = B(0f, -0.25f, 2f);
+            go.transform.rotation = Quaternion.LookRotation(_fwd, Vector3.up);
+            BoxCollider bc = go.AddComponent<BoxCollider>();
+            bc.size = new Vector3(3.6f, 4.2f, 0.3f) * _scale;
+        }
+
+        // ------------------------------------------------------------------
+        // Işık
+        // ------------------------------------------------------------------
+
+        private void BuildLights()
+        {
+            // Batı (+x) pencerelerinden ay huzmeleri: salonun ortasına ve karşı sütunlara soğuk ışık havuzları.
+            float[] ys = { 4f, 9f, 14f, 19.5f };
+            Texture2D beamTex = BeamTexture();
+            for (int i = 0; i < ys.Length; i++)
+            {
+                Vector3 from = B(6.4f, ys[i], 5.8f);
+                Vector3 to = B(-1.6f, ys[i] - 1.2f, 0f);
+                Vector3 dir = (to - from).normalized;
+                GameObject go = new GameObject("NF_MoonShaft_" + i);
+                go.transform.SetParent(_root, false);
+                go.transform.position = from;
+                go.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                Light l = go.AddComponent<Light>();
+                l.type = LightType.Spot;
+                l.color = MoonColor;
+                l.intensity = 5.5f;
+                l.range = 16f * _scale;
+                l.spotAngle = 44f;
+                l.innerSpotAngle = 18f;
+                l.shadows = i == 1 ? LightShadows.Soft : LightShadows.None;
+
+                Material beam = CreateTransparentMaterial(true, beamTex);
+                if (beam != null)
+                {
+                    float len = Vector3.Distance(from, to);
+                    GameObject b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    b.name = "NF_MoonBeam_" + i;
+                    Object.Destroy(b.GetComponent<Collider>());
+                    b.transform.SetParent(_root, false);
+                    b.transform.position = from + dir * (len * 0.5f);
+                    b.transform.rotation = Quaternion.LookRotation(dir, _fwd);
+                    b.transform.localScale = new Vector3(1.4f * _scale, 1.1f * _scale, len);
+                    MeshRenderer mr = b.GetComponent<MeshRenderer>();
+                    mr.sharedMaterial = beam;
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    beam.SetColor("_BaseColor", new Color(MoonColor.r, MoonColor.g, MoonColor.b, 0.05f));
+                }
             }
 
-            // Kürsü ve boş taht.
-            Solid(z, "Dais", o + new Vector3(0f, 0.22f, 25.6f), new Vector3(6f, 0.44f, 2.8f), _p.Wood);
-            Solid(z, "DaisStep", o + new Vector3(0f, 0.11f, 23.9f), new Vector3(4f, 0.22f, 0.6f), _p.Wood);
-            Vector3 seat = o + new Vector3(0f, 0.44f, 25.9f);
-            Deco(z, "Throne_Seat", seat + new Vector3(0f, 0.3f, 0f), new Vector3(1.6f, 0.6f, 1.1f), _p.DarkWood);
-            Deco(z, "Throne_Back", seat + new Vector3(0f, 1.3f, 0.5f), new Vector3(1.6f, 1.6f, 0.18f), _p.DarkWood);
-            Deco(z, "Throne_Cushion", seat + new Vector3(0f, 0.64f, -0.05f), new Vector3(1.4f, 0.1f, 0.9f), _p.Carpet);
-            Deco(z, "Throne_ArmL", seat + new Vector3(-0.78f, 0.8f, 0f), new Vector3(0.14f, 0.4f, 1.0f), _p.Gold);
-            Deco(z, "Throne_ArmR", seat + new Vector3(0.78f, 0.8f, 0f), new Vector3(0.14f, 0.4f, 1.0f), _p.Gold);
-            zone.ThroneSeat = seat;
-            zone.ThroneFront = o + new Vector3(0f, 0f, 22.9f);
+            // Kubbe gözünden inen soğuk ışık: salonun ortası hep okunur.
+            AddPoint("NF_Oculus", B(0f, 12f, 7.2f), new Color(0.62f, 0.58f, 0.95f), 2.2f, 13f, false);
+            // Taht kemeri hafifçe seçilsin (gölge burada belirir).
+            AddPoint("NF_ArchFill", B(0f, 20.2f, 5.2f), new Color(0.50f, 0.48f, 0.85f), 1.3f, 8f, false);
 
-            // Sivri kemer (tahtın üstünde, arka duvarda iki eğik kol).
-            Deco(z, "Arch_L", o + new Vector3(-1.25f, 3.75f, 26.8f), new Vector3(0.35f, 3.2f, 0.2f), _p.Gold)
-                .transform.localRotation = Quaternion.Euler(0f, 0f, -24f);
-            Deco(z, "Arch_R", o + new Vector3(1.25f, 3.75f, 26.8f), new Vector3(0.35f, 3.2f, 0.2f), _p.Gold)
-                .transform.localRotation = Quaternion.Euler(0f, 0f, 24f);
-            Deco(z, "Arch_PostL", o + new Vector3(-1.95f, 1.2f, 26.8f), new Vector3(0.35f, 2.4f, 0.2f), _p.Gold);
-            Deco(z, "Arch_PostR", o + new Vector3(1.95f, 1.2f, 26.8f), new Vector3(0.35f, 2.4f, 0.2f), _p.Gold);
-
-            // Sönük kandil (zincirle sarkar; hiç yanmaz).
-            Deco(z, "Kandil_Chain", o + new Vector3(0f, 4.8f, 24.6f), new Vector3(0.03f, 2.4f, 0.03f), _p.Kandil);
-            GameObject kandil = TrainingVisualUtils.CreatePart("Kandil", PrimitiveType.Sphere, z,
-                o + new Vector3(0f, 3.5f, 24.6f) - z.position, Vector3.zero, new Vector3(0.6f, 0.38f, 0.6f), _p.Kandil);
-            kandil.name = "Kandil_Sonuk";
-
-            // Duvardaki gölge: kavuklu, dik, kımıltısız bir adam (tahttan büyük).
-            zone.WallShadow = BuildWallShadow(z, o + new Vector3(0f, 0f, 26.82f));
-
-            // Tahtın dibinden duvara vuran soğuk ışık (gölgeyi okutan tek ışık).
-            Lamp(zone, z, o + new Vector3(0f, 0.6f, 23.6f), new Color(0.55f, 0.48f, 0.9f), 1.4f, 7f);
-            Lamp(zone, z, o + new Vector3(-6f, 2.6f, 6f), new Color(0.45f, 0.95f, 0.55f), 0.7f, 4.5f);
-            Lamp(zone, z, o + new Vector3(6f, 2.6f, 16f), new Color(0.45f, 0.95f, 0.55f), 0.7f, 4.5f);
-
-            zone.Spawn = o + new Vector3(0f, 0f, 20.2f);
-            zone.SpawnYaw = 0f;
-            zone.Emerge = zone.ThroneFront;
-            zone.FinalSpawn = o + new Vector3(0f, 0f, 1.6f);
-            return zone;
-        }
-
-        private static GameObject BuildWallShadow(Transform z, Vector3 wallBase)
-        {
-            GameObject g = new GameObject("WallShadow");
-            g.transform.SetParent(z, false);
-            g.transform.position = wallBase;
-            Transform t = g.transform;
-            // Duvara yapışık ince kutular; ~4.6 m boyunda.
-            Part(t, "Robe", new Vector3(0f, 1.45f, 0f), new Vector3(2.1f, 2.9f, 0.02f));
-            Part(t, "Torso", new Vector3(0f, 3.15f, 0f), new Vector3(1.55f, 1.0f, 0.02f));
-            Part(t, "Shoulders", new Vector3(0f, 3.62f, 0f), new Vector3(1.9f, 0.3f, 0.02f));
-            Part(t, "Head", new Vector3(0f, 4.05f, 0f), new Vector3(0.6f, 0.6f, 0.02f));
-            Part(t, "Kavuk", new Vector3(0f, 4.55f, 0f), new Vector3(0.95f, 0.75f, 0.02f));
-            Part(t, "KavukTop", new Vector3(0f, 5.0f, 0f), new Vector3(0.6f, 0.3f, 0.02f));
-            Part(t, "Sleeve_L", new Vector3(-1.05f, 2.6f, 0f), new Vector3(0.38f, 1.8f, 0.02f));
-            Part(t, "Sleeve_R", new Vector3(1.05f, 2.6f, 0f), new Vector3(0.38f, 1.8f, 0.02f));
-            return g;
-        }
-
-        private static void Part(Transform parent, string name, Vector3 local, Vector3 size)
-        {
-            TrainingVisualUtils.CreatePart(name, PrimitiveType.Cube, parent, local, Vector3.zero, size, _p.Shadow);
-        }
-
-        // ------------------------------------------------------------------
-        // Parça 1 — Harem koridoru (yılan gibi kıvrılan bölmeler)
-        // ------------------------------------------------------------------
-
-        private static Zone BuildHarem(Transform root, Vector3 o)
-        {
-            const float W = 9f;
-            const float L = 36f;
-            const float H = 3.4f;
-            Transform z = Group(root, "Zone_Harem", o);
-            Zone zone = NewZone("Harem", o, W, L);
-
-            zone.Entry = AddDoorS(z, zone, o, -2.5f, 1.6f, 2.6f);
-            // Önce koridorun ucundaki kapı yanar ve mühürlenir; sonra ortadaki batı kapısı (geri dönmek zorundasın).
-            Door end = AddDoorN(z, zone, o, L, 2.6f, 1.6f, 2.6f);
-            Door mid = AddDoorW(z, zone, o, W, 17.5f, 1.6f, 2.6f);
-            zone.Exits.Add(end);
-            zone.Exits.Add(mid);
-
-            BuildRoomShell(z, o, W, L, H, _p.Tile, _p.Wall,
-                S(Gp(-2.5f, 1.6f, 2.6f)), N(Gp(2.6f, 1.6f, 2.6f)), Ea(), Wa(Gp(17.5f, 1.6f, 2.6f)));
-
-            // Yılan bölmeler: soldan / sağdan dönüşümlü; aralar 2.2 m.
-            Partition(z, o, 7f, -W / 2f, 2.3f, H, _p.Wall);
-            Partition(z, o, 14f, -2.3f, W / 2f, H, _p.Wall);
-            Partition(z, o, 21f, -W / 2f, 2.3f, H, _p.Wall);
-            Partition(z, o, 28f, -2.3f, W / 2f, H, _p.Wall);
-
-            // Yol halıları ve kapalı oda kapıları (süs).
-            float[] rz = { 3.5f, 10.5f, 17.5f, 24.5f, 32f };
-            for (int i = 0; i < rz.Length; i++)
+            // Alçak yer kandilleri (sıcak, titrek).
+            foreach (Vector3 p in FloorLampPoints())
             {
-                Deco(z, "Runner_" + i, o + new Vector3(0f, 0.01f, rz[i]), new Vector3(6.5f, 0.02f, 1.4f), _p.Carpet);
+                AddPoint("NF_Kandil", p + Vector3.up * 0.35f * _scale, FlameColor, 1.25f, 5f, true);
             }
-            float[] dz = { 4f, 11f, 25f, 31.5f };
-            for (int i = 0; i < dz.Length; i++)
-            {
-                float x = i % 2 == 0 ? W / 2f - 0.08f : -W / 2f + 0.08f;
-                Deco(z, "ClosedDoor_" + i, o + new Vector3(x, 1.2f, dz[i]), new Vector3(0.1f, 2.4f, 1.3f), _p.DarkWood);
-            }
-
-            Lamp(zone, z, o + new Vector3(3.6f, 2.6f, 3.5f), new Color(0.45f, 0.95f, 0.55f), 0.8f, 4.2f);
-            Lamp(zone, z, o + new Vector3(-3.6f, 2.6f, 10.5f), new Color(0.45f, 0.95f, 0.55f), 0.8f, 4.2f);
-            Lamp(zone, z, o + new Vector3(3.6f, 2.6f, 17.5f), new Color(0.45f, 0.95f, 0.55f), 0.8f, 4.2f);
-            Lamp(zone, z, o + new Vector3(-3.6f, 2.6f, 24.5f), new Color(0.45f, 0.95f, 0.55f), 0.8f, 4.2f);
-            Lamp(zone, z, o + new Vector3(0f, 2.6f, 32f), new Color(0.45f, 0.95f, 0.55f), 0.8f, 4.2f);
-
-            zone.Spawn = o + new Vector3(-2.5f, 0f, 1.5f);
-            zone.SpawnYaw = 0f;
-            zone.Emerge = o + new Vector3(-2.5f, 0f, 0.6f);
-            return zone;
         }
 
-        // ------------------------------------------------------------------
-        // Parça 2 — Ahır (bölmeler, saman yığınları, açık ambar kapısı)
-        // ------------------------------------------------------------------
-
-        private static Zone BuildStable(Transform root, Vector3 o)
+        private void AddPoint(string name, Vector3 pos, Color color, float intensity, float range, bool flicker)
         {
-            const float W = 13f;
-            const float L = 32f;
-            const float H = 4f;
-            Transform z = Group(root, "Zone_Stable", o);
-            Zone zone = NewZone("Ahir", o, W, L);
-
-            zone.Entry = AddDoorS(z, zone, o, 0f, 1.6f, 2.6f);
-            Door end = AddDoorN(z, zone, o, L, -3f, 1.6f, 2.6f);
-            // İkinci kapı: doğu duvarındaki ambar kapısı (aralık kalmış olan).
-            Door ambar = AddDoorE(z, zone, o, W, 9f, 1.8f, 2.6f);
-            zone.Exits.Add(end);
-            zone.Exits.Add(ambar);
-
-            BuildRoomShell(z, o, W, L, H, _p.Hay, _p.Wood,
-                S(Gp(0f, 1.6f, 2.6f)), N(Gp(-3f, 1.6f, 2.6f)), Ea(Gp(9f, 1.8f, 2.6f)), Wa());
-
-            // Bölme duvarları (2.2 m), iki yanda.
-            float[] sz = { 4f, 7.5f, 11f, 14.5f, 18f, 21.5f, 25f, 28.5f };
-            for (int i = 0; i < sz.Length; i++)
-            {
-                if (Mathf.Abs(sz[i] - 9f) < 1.6f) continue; // ambar kapısının önü boş
-                Solid(z, "StallL_" + i, o + new Vector3(-W / 2f + 1.45f, 1.1f, sz[i]), new Vector3(2.9f, 2.2f, 0.2f), _p.Wood);
-                Solid(z, "StallR_" + i, o + new Vector3(W / 2f - 1.45f, 1.1f, sz[i]), new Vector3(2.9f, 2.2f, 0.2f), _p.Wood);
-            }
-
-            // Ortadaki koridorda kademeli saman yığınları ve direkler (görüşü keser).
-            Solid(z, "Hay_1", o + new Vector3(-1.4f, 1.0f, 8.5f), new Vector3(1.8f, 2.0f, 1.4f), _p.Hay);
-            Solid(z, "Hay_2", o + new Vector3(1.6f, 1.0f, 13.5f), new Vector3(1.8f, 2.0f, 1.4f), _p.Hay);
-            Solid(z, "Hay_3", o + new Vector3(-1.2f, 1.0f, 19f), new Vector3(2.0f, 2.0f, 1.4f), _p.Hay);
-            Solid(z, "Hay_4", o + new Vector3(1.7f, 1.0f, 24f), new Vector3(1.8f, 2.0f, 1.4f), _p.Hay);
-            Solid(z, "Hay_5", o + new Vector3(-0.6f, 0.55f, 28.8f), new Vector3(1.4f, 1.1f, 1.2f), _p.Hay);
-            float[] pz = { 3f, 10.5f, 17f, 22f, 27f };
-            for (int i = 0; i < pz.Length; i++)
-            {
-                Solid(z, "PostL_" + i, o + new Vector3(-3.5f, H / 2f, pz[i]), new Vector3(0.3f, H, 0.3f), _p.DarkWood);
-                Solid(z, "PostR_" + i, o + new Vector3(3.5f, H / 2f, pz[i]), new Vector3(0.3f, H, 0.3f), _p.DarkWood);
-            }
-
-            // Akça'nın boş bölmesi: yere devrilmiş yem kovası.
-            GameObject bucket = TrainingVisualUtils.CreatePart("FeedBucket", PrimitiveType.Cylinder, z,
-                o + new Vector3(-W / 2f + 1.2f, 0.2f, 16.2f), new Vector3(90f, 0f, 20f), new Vector3(0.45f, 0.25f, 0.45f), _p.Wood);
-            bucket.name = "Akca_FeedBucket";
-
-            // Tavan kirişleri.
-            for (int i = 0; i < 6; i++)
-            {
-                Deco(z, "Beam_" + i, o + new Vector3(0f, H - 0.25f, 3f + i * 5.2f), new Vector3(W, 0.25f, 0.3f), _p.DarkWood);
-            }
-
-            Lamp(zone, z, o + new Vector3(0f, 3f, 5f), new Color(1f, 0.62f, 0.32f), 0.7f, 4.5f);
-            Lamp(zone, z, o + new Vector3(0f, 3f, 16f), new Color(1f, 0.62f, 0.32f), 0.6f, 4.5f);
-            Lamp(zone, z, o + new Vector3(0f, 3f, 26f), new Color(1f, 0.62f, 0.32f), 0.7f, 4.5f);
-
-            zone.Spawn = o + new Vector3(0f, 0f, 1.5f);
-            zone.SpawnYaw = 0f;
-            zone.Emerge = o + new Vector3(0f, 0f, 0.6f);
-            return zone;
-        }
-
-        // ------------------------------------------------------------------
-        // Parça 3 — Selamlık, ziyafet sofrası (iki kadeh yan yana)
-        // ------------------------------------------------------------------
-
-        private static Zone BuildFeast(Transform root, Vector3 o)
-        {
-            const float W = 15f;
-            const float L = 30f;
-            const float H = 4.4f;
-            Transform z = Group(root, "Zone_Feast", o);
-            Zone zone = NewZone("Ziyafet", o, W, L);
-
-            zone.Entry = AddDoorS(z, zone, o, 0f, 1.6f, 2.6f);
-            Door end = AddDoorN(z, zone, o, L, 4.5f, 1.6f, 2.6f);
-            Door west = AddDoorW(z, zone, o, W, 7f, 1.6f, 2.6f);
-            zone.Exits.Add(end);
-            zone.Exits.Add(west);
-
-            BuildRoomShell(z, o, W, L, H, _p.Floor, _p.Wall,
-                S(Gp(0f, 1.6f, 2.6f)), N(Gp(4.5f, 1.6f, 2.6f)), Ea(), Wa(Gp(7f, 1.6f, 2.6f)));
-
-            // Uzun, alçak sofra (geçit vermez ama görüşü kesmez) ve minderler.
-            Solid(z, "Sofra", o + new Vector3(0f, 0.22f, 14.5f), new Vector3(2.0f, 0.44f, 16f), _p.DarkWood);
-            Deco(z, "SofraCloth", o + new Vector3(0f, 0.45f, 14.5f), new Vector3(2.2f, 0.02f, 16.2f), _p.Carpet);
-            for (int i = 0; i < 7; i++)
-            {
-                float cz = 7.5f + i * 2.3f;
-                Deco(z, "CushionL_" + i, o + new Vector3(-1.6f, 0.12f, cz), new Vector3(0.9f, 0.24f, 0.9f), _p.Cloth);
-                Deco(z, "CushionR_" + i, o + new Vector3(1.6f, 0.12f, cz), new Vector3(0.9f, 0.24f, 0.9f), _p.Cloth);
-                Deco(z, "Plate_" + i, o + new Vector3(i % 2 == 0 ? -0.5f : 0.5f, 0.47f, cz), new Vector3(0.4f, 0.02f, 0.4f), _p.Copper);
-            }
-            // İki kadeh yan yana: gümüş (veliahdın) ve bakır (seninki).
-            Cup(z, o + new Vector3(-0.28f, 0.46f, 14.6f), _p.Silver, "Kadeh_Gumus");
-            Cup(z, o + new Vector3(0.28f, 0.46f, 14.6f), _p.Copper, "Kadeh_Bakir");
-            GameObject spotGo = new GameObject("CupLight");
-            spotGo.transform.SetParent(z, false);
-            spotGo.transform.position = o + new Vector3(0f, 3.4f, 14.6f);
-            spotGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            Light spot = spotGo.AddComponent<Light>();
-            spot.type = LightType.Spot;
-            spot.spotAngle = 22f;
-            spot.range = 5f;
-            spot.intensity = 3.2f;
-            spot.color = new Color(0.75f, 0.78f, 1f);
-            spot.shadows = LightShadows.None;
-            // Baş köşede boş sedye.
-            Solid(z, "Sedye", o + new Vector3(0f, 0.35f, 24.2f), new Vector3(1.0f, 0.3f, 2.1f), _p.Wood);
-            Deco(z, "Sedye_Pole_L", o + new Vector3(-0.55f, 0.45f, 24.2f), new Vector3(0.08f, 0.08f, 3.0f), _p.DarkWood);
-            Deco(z, "Sedye_Pole_R", o + new Vector3(0.55f, 0.45f, 24.2f), new Vector3(0.08f, 0.08f, 3.0f), _p.DarkWood);
-
-            // Sütunlar ve paravanlar.
-            float[] cz2 = { 5f, 10f, 15f, 20f, 25f };
-            for (int i = 0; i < cz2.Length; i++)
-            {
-                Column(z, o + new Vector3(-4.6f, 0f, cz2[i]), 1.0f, H, _p.Stone);
-                Column(z, o + new Vector3(4.6f, 0f, cz2[i]), 1.0f, H, _p.Stone);
-            }
-            Solid(z, "Screen_1", o + new Vector3(-6.2f, 1.1f, 12.5f), new Vector3(0.15f, 2.2f, 2.2f), _p.Cloth)
-                .transform.localRotation = Quaternion.Euler(0f, 25f, 0f);
-            Solid(z, "Screen_2", o + new Vector3(6.2f, 1.1f, 17.5f), new Vector3(0.15f, 2.2f, 2.2f), _p.Cloth)
-                .transform.localRotation = Quaternion.Euler(0f, -25f, 0f);
-            Solid(z, "Screen_3", o + new Vector3(-6.0f, 1.1f, 22.5f), new Vector3(0.15f, 2.2f, 2.2f), _p.Cloth)
-                .transform.localRotation = Quaternion.Euler(0f, -20f, 0f);
-            // Haremin perdesi (doğu duvarı boyunca, sarkan kumaş).
-            for (int i = 0; i < 6; i++)
-            {
-                Deco(z, "Curtain_" + i, o + new Vector3(W / 2f - 0.35f, 2.1f, 4f + i * 4.2f), new Vector3(0.08f, 4.2f, 1.6f), _p.Cloth);
-            }
-
-            Lamp(zone, z, o + new Vector3(-4.6f, 3f, 7.5f), new Color(1f, 0.62f, 0.32f), 0.6f, 4.5f);
-            Lamp(zone, z, o + new Vector3(4.6f, 3f, 12.5f), new Color(1f, 0.62f, 0.32f), 0.6f, 4.5f);
-            Lamp(zone, z, o + new Vector3(-4.6f, 3f, 20f), new Color(1f, 0.62f, 0.32f), 0.6f, 4.5f);
-
-            zone.Spawn = o + new Vector3(0f, 0f, 1.5f);
-            zone.SpawnYaw = 0f;
-            zone.Emerge = o + new Vector3(0f, 0f, 0.6f);
-            return zone;
-        }
-
-        private static void Cup(Transform z, Vector3 pos, Material m, string name)
-        {
-            GameObject cup = new GameObject(name);
-            cup.transform.SetParent(z, false);
-            cup.transform.position = pos;
-            TrainingVisualUtils.CreatePart("Foot", PrimitiveType.Cylinder, cup.transform, new Vector3(0f, 0.01f, 0f),
-                Vector3.zero, new Vector3(0.1f, 0.01f, 0.1f), m);
-            TrainingVisualUtils.CreatePart("Stem", PrimitiveType.Cylinder, cup.transform, new Vector3(0f, 0.06f, 0f),
-                Vector3.zero, new Vector3(0.025f, 0.05f, 0.025f), m);
-            TrainingVisualUtils.CreatePart("Bowl", PrimitiveType.Cylinder, cup.transform, new Vector3(0f, 0.15f, 0f),
-                Vector3.zero, new Vector3(0.12f, 0.05f, 0.12f), m);
-        }
-
-        // ------------------------------------------------------------------
-        // Parça 4 — Mabeyn: sütun ormanı ve sarkan mühür ipleri
-        // ------------------------------------------------------------------
-
-        private static Zone BuildMabeyn(Transform root, Vector3 o)
-        {
-            const float W = 17f;
-            const float L = 30f;
-            const float H = 5.2f;
-            Transform z = Group(root, "Zone_Mabeyn", o);
-            Zone zone = NewZone("Mabeyn", o, W, L);
-
-            zone.Entry = AddDoorS(z, zone, o, 0f, 1.6f, 2.6f);
-            Door east = AddDoorE(z, zone, o, W, 24f, 1.6f, 2.6f);
-            Door west = AddDoorW(z, zone, o, W, 13f, 1.6f, 2.6f);
-            Door crown = AddDoorN(z, zone, o, L, 0f, 2.4f, 3.4f);  // taç kapı: divana açılır
-            zone.Exits.Add(east);
-            zone.Exits.Add(west);
-            zone.Exits.Add(crown);
-
-            // Mabeyn açık bir avlu: tavan yok, yalnızca sis.
-            BuildRoomShell(z, o, W, L, H, _p.Stone, _p.Wall,
-                S(Gp(0f, 1.6f, 2.6f)), N(Gp(0f, 2.4f, 3.4f)), Ea(Gp(24f, 1.6f, 2.6f)), Wa(Gp(13f, 1.6f, 2.6f)), false);
-
-            // Kaydırmalı sütun ızgarası.
-            float[] rows = { 5f, 10f, 20f, 25f };
-            for (int r = 0; r < rows.Length; r++)
-            {
-                float shift = r % 2 == 0 ? 0f : 1.0f;
-                float[] xs = { -5.6f + shift, -1.9f + shift, 1.9f - shift, 5.6f - shift };
-                for (int i = 0; i < xs.Length; i++) Column(z, o + new Vector3(xs[i], 0f, rows[r]), 1.1f, 4.4f, _p.Stone);
-            }
-            // Ortada şadırvan.
-            GameObject fount = TrainingVisualUtils.CreatePart("Sadirvan", PrimitiveType.Cylinder, z,
-                o + new Vector3(0f, 0.35f, 15f), Vector3.zero, new Vector3(2.6f, 0.35f, 2.6f), _p.Stone, false);
-            fount.name = "Sadirvan";
-            TrainingVisualUtils.CreatePart("Sadirvan_Water", PrimitiveType.Cylinder, z,
-                o + new Vector3(0f, 0.71f, 15f), Vector3.zero, new Vector3(2.3f, 0.01f, 2.3f), _p.Void);
-
-            // Sarkan mühür ipleri (çarpışmasız; hafifçe sallanır). Her biri bir karar.
-            System.Random rng = new System.Random(1453);
-            for (int i = 0; i < 46; i++)
-            {
-                float x = (float)rng.NextDouble() * (W - 2f) - (W / 2f - 1f);
-                float zz = 2.5f + (float)rng.NextDouble() * (L - 5f);
-                float len = 2.6f + (float)rng.NextDouble() * 2.0f;
-                GameObject pivot = new GameObject("Rope_" + i);
-                pivot.transform.SetParent(z, false);
-                pivot.transform.localPosition = o + new Vector3(x, H + 0.4f, zz);
-                TrainingVisualUtils.CreatePart("Strand", PrimitiveType.Cylinder, pivot.transform,
-                    new Vector3(0f, -len / 2f, 0f), Vector3.zero, new Vector3(0.035f, len / 2f, 0.035f), _p.Rope);
-                TrainingVisualUtils.CreatePart("SealWax", PrimitiveType.Sphere, pivot.transform,
-                    new Vector3(0f, -len, 0f), Vector3.zero, new Vector3(0.16f, 0.1f, 0.16f), _p.Seal);
-                zone.Ropes.Add(pivot.transform);
-            }
-
-            Lamp(zone, z, o + new Vector3(-6.5f, 3.2f, 8f), new Color(0.45f, 0.95f, 0.55f), 0.7f, 5f);
-            Lamp(zone, z, o + new Vector3(6.5f, 3.2f, 18f), new Color(0.45f, 0.95f, 0.55f), 0.7f, 5f);
-            Lamp(zone, z, o + new Vector3(0f, 1.4f, 15f), new Color(0.55f, 0.48f, 0.9f), 0.9f, 5f);
-
-            zone.Spawn = o + new Vector3(0f, 0f, 1.5f);
-            zone.SpawnYaw = 0f;
-            zone.Emerge = o + new Vector3(0f, 0f, 0.6f);
-            return zone;
-        }
-
-        // ------------------------------------------------------------------
-        // Oda kabuğu ve kapılar
-        // ------------------------------------------------------------------
-
-        private const float WallT = 0.3f;
-
-        private static Zone NewZone(string name, Vector3 o, float w, float l)
-        {
-            return new Zone
-            {
-                Name = name,
-                Origin = o,
-                Min = o + new Vector3(-w / 2f, 0f, 0f),
-                Max = o + new Vector3(w / 2f, 0f, l)
-            };
-        }
-
-        private static Transform Group(Transform root, string name, Vector3 o)
-        {
-            Transform t = new GameObject(name).transform;
-            t.SetParent(root, false);
-            t.position = Vector3.zero; // parçalar dünya koordinatıyla yerleştirilir
-            return t;
-        }
-
-        private static Gap Gp(float center, float width, float height)
-        {
-            return new Gap { Center = center, Width = width, Height = height };
-        }
-
-        private static Gap[] S(params Gap[] g) { return g; }
-        private static Gap[] N(params Gap[] g) { return g; }
-        private static Gap[] Ea(params Gap[] g) { return g; }
-        private static Gap[] Wa(params Gap[] g) { return g; }
-
-        /// <summary>Zemin, (isteğe bağlı) tavan ve kapı boşluklu dört duvar. Güney z=0, kuzey z=L, doğu x=+W/2, batı x=-W/2.</summary>
-        private static void BuildRoomShell(Transform z, Vector3 o, float w, float l, float h, Material floor, Material wall,
-            Gap[] south, Gap[] north, Gap[] east, Gap[] west, bool ceiling = true)
-        {
-            Solid(z, "Floor", o + new Vector3(0f, -0.25f, l / 2f), new Vector3(w + 1f, 0.5f, l + 1f), floor);
-            if (ceiling) Deco(z, "Ceiling", o + new Vector3(0f, h + 0.1f, l / 2f), new Vector3(w + 1f, 0.2f, l + 1f), _p.Ceiling);
-
-            WallAlongX(z, "Wall_S", o, -WallT / 2f, -w / 2f - WallT, w / 2f + WallT, h, south, wall);
-            WallAlongX(z, "Wall_N", o, l + WallT / 2f, -w / 2f - WallT, w / 2f + WallT, h, north, wall);
-            WallAlongZ(z, "Wall_E", o, w / 2f + WallT / 2f, 0f, l, h, east, wall);
-            WallAlongZ(z, "Wall_W", o, -w / 2f - WallT / 2f, 0f, l, h, west, wall);
-        }
-
-        private static void WallAlongX(Transform z, string name, Vector3 o, float zPos, float x0, float x1, float h,
-            Gap[] gaps, Material mat)
-        {
-            List<Gap> gs = new List<Gap>(gaps);
-            gs.Sort((a, b) => a.Center.CompareTo(b.Center));
-            float cur = x0;
-            for (int i = 0; i < gs.Count; i++)
-            {
-                float g0 = gs[i].Center - gs[i].Width / 2f;
-                float g1 = gs[i].Center + gs[i].Width / 2f;
-                if (g0 > cur) Solid(z, name + "_" + i, o + new Vector3((cur + g0) / 2f, h / 2f, zPos), new Vector3(g0 - cur, h, WallT), mat);
-                Solid(z, name + "_Lintel_" + i, o + new Vector3(gs[i].Center, (gs[i].Height + h) / 2f, zPos),
-                    new Vector3(gs[i].Width, h - gs[i].Height, WallT), mat);
-                cur = g1;
-            }
-            if (x1 > cur) Solid(z, name + "_End", o + new Vector3((cur + x1) / 2f, h / 2f, zPos), new Vector3(x1 - cur, h, WallT), mat);
-        }
-
-        private static void WallAlongZ(Transform z, string name, Vector3 o, float xPos, float z0, float z1, float h,
-            Gap[] gaps, Material mat)
-        {
-            List<Gap> gs = new List<Gap>(gaps);
-            gs.Sort((a, b) => a.Center.CompareTo(b.Center));
-            float cur = z0;
-            for (int i = 0; i < gs.Count; i++)
-            {
-                float g0 = gs[i].Center - gs[i].Width / 2f;
-                float g1 = gs[i].Center + gs[i].Width / 2f;
-                if (g0 > cur) Solid(z, name + "_" + i, o + new Vector3(xPos, h / 2f, (cur + g0) / 2f), new Vector3(WallT, h, g0 - cur), mat);
-                Solid(z, name + "_Lintel_" + i, o + new Vector3(xPos, (gs[i].Height + h) / 2f, gs[i].Center),
-                    new Vector3(WallT, h - gs[i].Height, gs[i].Width), mat);
-                cur = g1;
-            }
-            if (z1 > cur) Solid(z, name + "_End", o + new Vector3(xPos, h / 2f, (cur + z1) / 2f), new Vector3(WallT, h, z1 - cur), mat);
-        }
-
-        private static void Partition(Transform z, Vector3 o, float zPos, float x0, float x1, float h, Material mat)
-        {
-            Solid(z, "Partition_" + zPos, o + new Vector3((x0 + x1) / 2f, h / 2f, zPos), new Vector3(x1 - x0, h, 0.3f), mat);
-        }
-
-        private static Door AddDoorS(Transform z, Zone zone, Vector3 o, float x, float width, float height)
-        {
-            return MakeDoor(z, o + new Vector3(x, 0f, 0f), Vector3.forward, width, height);
-        }
-
-        private static Door AddDoorN(Transform z, Zone zone, Vector3 o, float l, float x, float width, float height)
-        {
-            return MakeDoor(z, o + new Vector3(x, 0f, l), Vector3.back, width, height);
-        }
-
-        private static Door AddDoorE(Transform z, Zone zone, Vector3 o, float w, float zPos, float width, float height)
-        {
-            return MakeDoor(z, o + new Vector3(w / 2f, 0f, zPos), Vector3.left, width, height);
-        }
-
-        private static Door AddDoorW(Transform z, Zone zone, Vector3 o, float w, float zPos, float width, float height)
-        {
-            return MakeDoor(z, o + new Vector3(-w / 2f, 0f, zPos), Vector3.right, width, height);
-        }
-
-        private static Door MakeDoor(Transform z, Vector3 center, Vector3 inward, float width, float height)
-        {
-            Door d = new Door { Center = center, Inward = inward, Width = width };
-            Quaternion rot = Quaternion.LookRotation(inward, Vector3.up);
-            Vector3 right = rot * Vector3.right;
-
-            Transform t = new GameObject("Door").transform;
-            t.SetParent(z, false);
-            t.position = center;
-            t.rotation = rot;
-
-            // Kapının ardı: kör karanlık (çarpışmasız) + oyuncuyu tutan görünmez set.
-            TrainingVisualUtils.CreatePart("Beyond", PrimitiveType.Cube, t, new Vector3(0f, height / 2f, -1.2f),
-                Vector3.zero, new Vector3(width + 0.6f, height + 0.4f, 0.1f), _p.Void);
-            GameObject stop = new GameObject("Stop");
-            stop.transform.SetParent(t, false);
-            stop.transform.localPosition = new Vector3(0f, height / 2f, -1.0f);
-            BoxCollider bc = stop.AddComponent<BoxCollider>();
-            bc.size = new Vector3(width + 0.6f, height, 0.2f);
-            // Kapının iki yanı (eşik derinliğinde)
-            GameObject sideL = new GameObject("StopL");
-            sideL.transform.SetParent(t, false);
-            sideL.transform.localPosition = new Vector3(-width / 2f - 0.15f, height / 2f, -0.6f);
-            sideL.AddComponent<BoxCollider>().size = new Vector3(0.3f, height, 1.0f);
-            GameObject sideR = new GameObject("StopR");
-            sideR.transform.SetParent(t, false);
-            sideR.transform.localPosition = new Vector3(width / 2f + 0.15f, height / 2f, -0.6f);
-            sideR.AddComponent<BoxCollider>().size = new Vector3(0.3f, height, 1.0f);
-
-            // Kanat (kapalı / mühürlü)
-            d.Panel = TrainingVisualUtils.CreatePart("Panel", PrimitiveType.Cube, t, new Vector3(0f, height / 2f, -0.05f),
-                Vector3.zero, new Vector3(width, height, 0.12f), _p.DarkWood, false);
-            TrainingVisualUtils.CreatePart("PanelSplit", PrimitiveType.Cube, d.Panel.transform, new Vector3(0f, 0f, -0.6f),
-                Vector3.zero, new Vector3(0.03f, 0.96f, 0.4f), _p.Wood);
-
-            // Mühür: çapraz kırmızı ipler ve ortada mühür mumu.
-            d.Seal = new GameObject("Seal");
-            d.Seal.transform.SetParent(t, false);
-            float diag = Mathf.Sqrt(width * width + height * height);
-            float ang = Mathf.Atan2(height, width) * Mathf.Rad2Deg;
-            TrainingVisualUtils.CreatePart("RopeA", PrimitiveType.Cube, d.Seal.transform, new Vector3(0f, height / 2f, 0.06f),
-                new Vector3(0f, 0f, ang), new Vector3(diag, 0.05f, 0.04f), _p.Rope);
-            TrainingVisualUtils.CreatePart("RopeB", PrimitiveType.Cube, d.Seal.transform, new Vector3(0f, height / 2f, 0.06f),
-                new Vector3(0f, 0f, -ang), new Vector3(diag, 0.05f, 0.04f), _p.Rope);
-            TrainingVisualUtils.CreatePart("Wax", PrimitiveType.Cylinder, d.Seal.transform, new Vector3(0f, height / 2f, 0.1f),
-                new Vector3(90f, 0f, 0f), new Vector3(0.32f, 0.03f, 0.32f), _p.Seal);
-
-            // Yanan çerçeve (açıkken).
-            d.Glow = new GameObject("Glow");
-            d.Glow.transform.SetParent(t, false);
-            TrainingVisualUtils.CreatePart("PostL", PrimitiveType.Cube, d.Glow.transform, new Vector3(-width / 2f - 0.05f, height / 2f, 0.1f),
-                Vector3.zero, new Vector3(0.1f, height, 0.08f), _p.Gold);
-            TrainingVisualUtils.CreatePart("PostR", PrimitiveType.Cube, d.Glow.transform, new Vector3(width / 2f + 0.05f, height / 2f, 0.1f),
-                Vector3.zero, new Vector3(0.1f, height, 0.08f), _p.Gold);
-            TrainingVisualUtils.CreatePart("Top", PrimitiveType.Cube, d.Glow.transform, new Vector3(0f, height + 0.05f, 0.1f),
-                Vector3.zero, new Vector3(width + 0.2f, 0.1f, 0.08f), _p.Gold);
-            TrainingVisualUtils.CreatePart("Sill", PrimitiveType.Cube, d.Glow.transform, new Vector3(0f, 0.01f, 0.3f),
-                Vector3.zero, new Vector3(width, 0.02f, 0.6f), _p.Gold);
-
-            GameObject lightGo = new GameObject("DoorLight");
-            lightGo.transform.SetParent(t, false);
-            lightGo.transform.localPosition = new Vector3(0f, height * 0.8f, 0.9f);
-            d.Light = lightGo.AddComponent<Light>();
-            d.Light.type = LightType.Point;
-            d.Light.color = new Color(1f, 0.68f, 0.38f, 1f);
-            d.Light.intensity = 2.0f;
-            d.Light.range = 6f;
-            d.Light.shadows = LightShadows.None;
-
-            _ = right;
-            d.SetState(DoorState.Closed);
-            return d;
-        }
-
-        // ------------------------------------------------------------------
-        // Küçük yardımcılar
-        // ------------------------------------------------------------------
-
-        private static GameObject Solid(Transform z, string name, Vector3 worldPos, Vector3 size, Material m)
-        {
-            GameObject g = TrainingVisualUtils.CreatePart(name, PrimitiveType.Cube, z, worldPos, Vector3.zero, size, m, false);
-            return g;
-        }
-
-        private static GameObject Deco(Transform z, string name, Vector3 worldPos, Vector3 size, Material m)
-        {
-            return TrainingVisualUtils.CreatePart(name, PrimitiveType.Cube, z, worldPos, Vector3.zero, size, m);
-        }
-
-        private static void Column(Transform z, Vector3 groundPos, float thickness, float h, Material m)
-        {
-            TrainingVisualUtils.CreatePart("Column", PrimitiveType.Cylinder, z, groundPos + new Vector3(0f, h / 2f, 0f),
-                Vector3.zero, new Vector3(thickness, h / 2f, thickness), m, false);
-            TrainingVisualUtils.CreatePart("ColumnBase", PrimitiveType.Cube, z, groundPos + new Vector3(0f, 0.15f, 0f),
-                Vector3.zero, new Vector3(thickness + 0.25f, 0.3f, thickness + 0.25f), m);
-            TrainingVisualUtils.CreatePart("ColumnCap", PrimitiveType.Cube, z, groundPos + new Vector3(0f, h - 0.15f, 0f),
-                Vector3.zero, new Vector3(thickness + 0.3f, 0.3f, thickness + 0.3f), m);
-        }
-
-        private static void Lamp(Zone zone, Transform z, Vector3 pos, Color c, float intensity, float range)
-        {
-            GameObject go = new GameObject("Lamp");
-            go.transform.SetParent(z, false);
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(_root, false);
             go.transform.position = pos;
             Light l = go.AddComponent<Light>();
             l.type = LightType.Point;
-            l.color = c;
+            l.color = color;
             l.intensity = intensity;
-            l.range = range;
+            l.range = range * _scale;
             l.shadows = LightShadows.None;
-            zone.Lamps.Add(l);
+            if (flicker) _flames.Add(new Flicker { Light = l, Base = intensity, Seed = Random.value * 100f });
+        }
+
+        public void Tick(float time, float dt)
+        {
+            for (int i = 0; i < _flames.Count; i++)
+            {
+                Flicker f = _flames[i];
+                if (f.Light == null) continue;
+                float n = Mathf.PerlinNoise(f.Seed, time * 2.2f) * 0.6f + Mathf.PerlinNoise(f.Seed + 7.1f, time * 7.3f) * 0.4f;
+                f.Light.intensity = f.Base * Mathf.Lerp(0.7f, 1.12f, n);
+            }
+            if (!Mathf.Approximately(_shadowAlpha, _shadowTarget))
+            {
+                _shadowAlpha = Mathf.MoveTowards(_shadowAlpha, _shadowTarget, _shadowSpeed * dt);
+                ApplyShadow();
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Noktalar ve saklanma yerleri
+        // ------------------------------------------------------------------
+
+        private void DefinePoints()
+        {
+            PlayerStart = B(0f, 2.4f);
+            ThroneFront = B(0f, 20.9f);
+            SpiritRise = B(0f, 20.6f);
+
+            for (int s = -1; s <= 1; s += 2)
+            {
+                string side = s < 0 ? "sol" : "sağ";
+                AddSpot("Kapı kanadının ardı (" + side + ")", B(s * 2.15f, 0.95f), B(s * 2.7f, 2.2f), 1.5f);
+                AddSpot("Sütunun ardı (" + side + ")", B(s * 4.75f, 8.95f), B(s * 3.2f, 9.4f), 1.45f);
+                AddSpot("Minderlerin arası (" + side + ")", B(s * 6.5f, 10.0f), B(s * 5.1f, 10.0f), 1.05f);
+                AddSpot("Perdenin ardı (" + side + ")", B(s * 6.62f, 16.9f), B(s * 5.3f, 16.9f), 1.55f);
+            }
+            // Tahtın ardı: arkalığın sağ ucunun gerisi; kolun ucundan basamaklara doğru bakılır.
+            AddSpot("Tahtın ardı", B(1.3f, 23.62f), B(0.6f, 20.9f), 0.8f + 0.95f, B(3.4f, 20.2f));
+
+            Patrol.Add(B(0f, 4.5f));
+            Patrol.Add(B(0f, 10f));
+            Patrol.Add(B(0f, 15.5f));
+            Patrol.Add(B(-2.4f, 7f));
+            Patrol.Add(B(2.4f, 7f));
+            Patrol.Add(B(-2.4f, 13.5f));
+            Patrol.Add(B(2.4f, 13.5f));
+            Patrol.Add(B(-5.4f, 6f));
+            Patrol.Add(B(5.4f, 13.8f));
+            Patrol.Add(B(0f, 20.6f));
+        }
+
+        private void AddSpot(string name, Vector3 pos, Vector3 approach, float eye, Vector3? lookAt = null)
+        {
+            Spots.Add(new HideSpot
+            {
+                Name = name, Pos = pos, Approach = approach, Eye = eye * _scale, LookAt = lookAt ?? approach
+            });
+        }
+
+        /// <summary>Zeminin yüksekliği (taht platformu basamakları; başka her yer 0). Dünya Y'sine göre ofset.</summary>
+        public float FloorHeight(Vector3 p)
+        {
+            Vector2 b = ToB(p);
+            if (Mathf.Abs(b.x) > StepHalfWidth || b.y < Step0Y) return 0f;
+            int k = Mathf.Clamp(Mathf.FloorToInt((b.y - Step0Y) / 0.4f) + 1, 1, 4);
+            return 0.2f * k * _scale;
+        }
+
+        /// <summary>Noktayı salonun içine sıkıştırır (ruh duvardan çıkmasın).</summary>
+        public Vector3 ClampInside(Vector3 p, float margin)
+        {
+            Vector2 b = ToB(p);
+            b.x = Mathf.Clamp(b.x, -HalfWidth + margin, HalfWidth - margin);
+            b.y = Mathf.Clamp(b.y, 0.3f + margin, Length - margin);
+            Vector3 r = B(b.x, b.y);
+            r.y = p.y;
+            return r;
+        }
+
+        // ------------------------------------------------------------------
+        // Saydam malzeme ve dokular
+        // ------------------------------------------------------------------
+
+        private static Texture2D _beamTex;
+        private static Texture2D _softTex;
+
+        private static Texture2D BeamTexture()
+        {
+            if (_beamTex != null) return _beamTex;
+            const int n = 64;
+            _beamTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            _beamTex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n * 2f - 1f;
+                    float v = (y + 0.5f) / n * 2f - 1f;
+                    float a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(u)), 1.6f) * Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(v)), 0.7f);
+                    _beamTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            _beamTex.Apply();
+            return _beamTex;
+        }
+
+        private static Texture2D SoftTexture()
+        {
+            if (_softTex != null) return _softTex;
+            const int n = 64;
+            _softTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            _softTex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n * 2f - 1f;
+                    float v = (y + 0.5f) / n * 2f - 1f;
+                    float d = Mathf.Sqrt(u * u + v * v);
+                    float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 0.55f, d));
+                    _softTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            _softTex.Apply();
+            return _softTex;
+        }
+
+        /// <summary>URP Unlit'ten saydam malzeme (additive = ışık sütunu, değilse alfa karışımlı gölge). Shader yoksa null.</summary>
+        private static Material CreateTransparentMaterial(bool additive, Texture2D tex)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh == null) return null;
+            Material m = new Material(sh);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", additive ? 2f : 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_Cull", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            if (tex != null && m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            m.SetColor("_BaseColor", new Color(1f, 1f, 1f, 0f));
+            return m;
         }
     }
 }

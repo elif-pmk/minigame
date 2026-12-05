@@ -9,9 +9,11 @@
 
 ## 1. Öncül
 
-Chapter II'deki ağabey (Chapter I'in "küçük abisi") seferden sağ döner. Baba yatağa düşünce (nüzul) onu veliaht ilan eder. Selamlıkta **veliahtlık ziyafeti** verilir. Ağabey, çocukluktan beri yaptığı gibi, kahramanın önündeki kadehe uzanır: "Seninki daha soğuk. Ver bakalım." Kadehleri değiştirir. Gece yarısı karnını tutarak kalkar, sabaha karşı ölür.
+> **Not (2026-12-05, kullanıcı kararı: "Baba savaşta ölsün."):** Baba yatalak değildir (nüzul kaldırıldı). Ağabeyin ölümünden sonra kahramanı **veliaht** yapar, Karaca seferini kendisi yönetir ve meydanda düşer; kahraman **orada** bey olur (Alp Ağa'nın naaş başındaki "Beyim."i). Bu yüzden `ch3_early` / `ch3_war` satırlarında kahramana "şehzadem" denir, "bey" babadır; `ch3_after_war`'da kahraman beydir ve babanın satırları yalnızca kâbus / hatıra sesidir. Aşağıda buna aykırı kalan yerler düzeltildi.
 
-Ertesi gün kahraman bey olur. O günden sonra Chapter III'te kahraman nereye giderse gitsin biri o geceyi konuşur. Kimi Gülbahar Hatun'u, kimi Nigâr Hatun'u, kimi Karaca Bey'in bir adamını, kimi de **kahramanın kendisini** söyler. Kesin bilgi hiç gelmez.
+Chapter II'deki ağabey (Chapter I'in "küçük abisi") seferden sağ döner. Yaşlanan baba onu veliaht ilan eder. Selamlıkta **veliahtlık ziyafeti** verilir. Ağabey, çocukluktan beri yaptığı gibi, kahramanın önündeki kadehe uzanır: "Seninki daha soğuk. Ver bakalım." Kadehleri değiştirir. Gece yarısı karnını tutarak kalkar, sabaha karşı ölür.
+
+Ertesi gün kahraman veliaht olur (bey değil; bey olması babası meydanda düşünce). O günden sonra Chapter III'te kahraman nereye giderse gitsin biri o geceyi konuşur. Kimi Gülbahar Hatun'u, kimi Nigâr Hatun'u, kimi Karaca Bey'in bir adamını, kimi de **kahramanın kendisini** söyler. Kesin bilgi hiç gelmez.
 
 **Temayla bağı.** Zehir, kahramanın seçmeden aldığı üçüncü mirastır (kılıç ve tahttan sonra): bir şüphe. Kimse onu kahramana vermedi, kimse geri alamaz. Kahraman bu şüphenin gölgesini besleyebilir (her kadehe bakmak, her fısıltıyı dinlemek) ya da besleyemez; ama yükü bırakamaz, çünkü cevabı yoktur. Baba bile cevabı istemez: "Arayan bulur, oğul. Bulduğunu cezalandırmak zorunda kalır."
 
@@ -23,7 +25,7 @@ En ağır taraf şudur: kahraman kendi masumiyetinden **ruhen** emin değildir. 
 
 | Bilinen (herkesin üzerinde birleştiği) | Bilinmeyen (asla öğrenilmeyecek) |
 |---|---|
-| Ziyafet selamlıktaydı; baba yarım saat oturup kaldırıldı. | Zehri kim koydu. |
+| Ziyafet selamlıktaydı; baba yarım saat oturup erken kalktı. | Zehri kim koydu. |
 | Şerbet tek güğümden döküldü; şerbetçi Hüsnü döktü. | Zehir **kimin için** konmuştu: ağabey mi, kahraman mı? |
 | Kadeh tepsisi harem kapısından, haremin mutfağından geldi. | Zehir şerbette miydi, kadehin dibinde mi, yemekte mi? |
 | Veliahtın gümüş kadehini çeşnigir tattı; kahramanın bakır kadehini kimse tatmadı. | Hangi zehir: sıçanotu mu, mantar mı, bozuk et mi? Hekim söylemez. |
@@ -224,9 +226,9 @@ Kaçamak: "Ben atı bilirim beyim, kadehi bilmem."
 
 | Aşama | Satırlar |
 |---|---|
-| ch3_early | **(arkadan)** "Yeni bey ahırdan gelmiş derler. Atı iyi bilir bari." · "Veliahdı şerbetle götürdüler. Kılıçla götüremezlerdi." · *(kahraman yaklaşınca)* "Sus. Bey geçiyor." |
-| ch3_war | "Beyin kadehini Lala tadıyormuş. Bizimkini kim tadıyor?" · "Karşı yakadan bağırıyorlar: kardeş katili bey, diye." |
-| ch3_after_war | "Bey ön safta at sürdü. Gördüm. Zehirci ön safa çıkmaz." · "Ben hâlâ derim ki… neyse. Demem." |
+| ch3_early | **(arkadan)** "Yeni veliaht ahırdan gelmiş derler. Atı iyi bilir bari." · "Veliahdı şerbetle götürdüler. Kılıçla götüremezlerdi." · *(kahraman yaklaşınca)* "Sus. Şehzade geçiyor." |
+| ch3_war | "Şehzadenin kadehini Lala tadıyormuş. Bizimkini kim tadıyor?" · "Karşı yakadan bağırıyorlar: kardeş katili şehzade, diye." |
+| ch3_after_war | "Yeni bey ön safta at sürdü. Gördüm. Zehirci ön safa çıkmaz." · "Ben hâlâ derim ki… neyse. Demem." |
 
 Kaçamak: "Bir şey bilmeyiz beyim. Bilmeyiz."
 
@@ -254,15 +256,15 @@ Ağabeyin son gecesinde başındaydı. Zehir olduğunu ima eder, hangisi olduğu
 
 Kaçamak: "Ölü konuşmaz beyim. Ben de onun hekimiydim."
 
-### Baba (yatalak) — `baba` — şüphe: **kimse** (bilmek istemez)
+### Baba — `baba` — şüphe: **kimse** (bilmek istemez)
 
-Arka odada yatar. Dili ağırdır, bazen kimin geldiğini karıştırır. Muammanın kuralını o koyar.
+~~Arka odada yatar. Dili ağırdır, bazen kimin geldiğini karıştırır.~~ (2026-12-05: yatalak değil.) Yaşlı ve öksürüklü; seferi kendisi yönetir, otağda kararı oğluna bırakır, meydanda düşer. Muammanın kuralını o koyar.
 
 | Aşama | Satırlar |
 |---|---|
 | ch3_early | "Kim yaptıysa yaptı. Sen içtiğine bak." · "Arayan bulur, oğul. Bulduğunu cezalandırmak zorunda kalır." · "Ambarın kapısını kapattırdın mı?" · "İki oğul gömdüm. Üçüncüsünü kendi elimle kuşattım." |
-| ch3_war | "Karaca benim zamanımda ırmağın öbür yakasında beklerdi." · "Git. Dönünce anlatırsın. Anlatmasan da olur." |
-| ch3_after_war | "Döndün mü? …Hangin döndü?" · "Ağır mı?" · "Kimin yaptığını sorma bana. Ben de sormadım." |
+| ch3_war | "Karaca benim zamanımda ırmağın öbür yakasında beklerdi." · "Sen söyle." · "Ağabeyin olsa taşları şimdiden dizmişti." (otağ) |
+| ch3_after_war (yalnızca kâbus / hatıra; baba ölü) | "Döndün mü? …Hangin döndü?" · "Ağır mı?" · "Kimin yaptığını sorma bana. Ben de sormadım." |
 
 Kaçamak: "Sen içtiğine bak." · "Hangin döndü?" babanın aklının karıştığı an mıdır, yoksa gerçek bir soru mu, oyun söylemez. "Ağır mı?" kuşanmadaki sorunun tekrarıdır; kahramanın cevabı oyuncuya bırakılabilir ya da hiç verilmez.
 
@@ -327,11 +329,12 @@ Otağda Alp Ağa, Turgut ve Lala kendi `ch3_war` satırlarından birini söyleye
 
 **Ordugâh girişi (2026-12-05, kullanıcı kararı).** Ziyafet / haber / kuşanma / baba yatağı sahneleri oynanmaz; Chapter III seferde başlar ve oyuncu ağabeyin ölümünü ordugâhta askerlerden öğrenir (`WarCouncilCamp.cs`). Bu sahnede söylenti sayısı §4.5'teki "en fazla iki"yi aşar; çünkü oyuncu geçmişi yalnızca buradan öğrenir. Kaçınılmaz olan yalnızca iki konuşmadır, gerisi isteğe bağlıdır. Satırlar dizilerin **sonuna** eklendi (sahne sıra numarasıyla okur):
 
-- **Ateş başı, kaçınılmaz** (`asker` ch3_war 2-5, sonra `asker` ch3_early "Sus. Bey geçiyor."): "Yaşlı bey nüzulden beri yataktan kalkamıyormuş. Sol yanı tutmuyor." · "Beyliği sağlığında küçüğe bıraktı. Büyüğü toprağa gireli daha bir ay olmadı." · "Veliahtlık ziyafetinde şerbet içmiş. Gece yarısı karnını tutup kalkmış, sabahı görmemiş." · "Hekim 'yemekten dokundu' demiş. Yüksek sesle. Alçak sesle ne dediyse—" → iç ses (`ic_ses` ch3_war 2): "“Seninki daha soğuk. Ver bakalım.” Kadehimi aldı. Her zaman alırdı."
+- **Ateş başı, kaçınılmaz** (`asker` ch3_war 2-5, sonra `asker` ch3_early "Sus. Şehzade geçiyor."; 2026-12-05 "Baba savaşta ölsün." kararıyla güncellendi): "Yaşlı bey bu yaşta sefere çıkılmaz derdi. Oğlunu gömdü, kalktı geldi. Attan inerken öksürüyordu." · "Küçüğü veliaht yaptı. Büyüğü toprağa gireli daha bir ay olmadı." · "Veliahtlık ziyafetinde şerbet içmiş. Gece yarısı karnını tutup kalkmış, sabahı görmemiş." · "Hekim 'yemekten dokundu' demiş. Yüksek sesle. Alçak sesle ne dediyse—" → iç ses (`ic_ses` ch3_war 2): "“Seninki daha soğuk. Ver bakalım.” Kadehimi aldı. Her zaman alırdı."
 - **Otağ kapısı, kaçınılmaz** (`kamp` ch3_war 0 ve 3): "Otağa su getiren çocuğa bak. Önce kendisi içiyor." · "Haremde kimi Gülbahar Hatun der, kimi Nigâr Hatun. Ordugâhta da kimi—" · "Sus." → Lala (`lala` ch3_early 0).
-- **Akıncı ateşi, isteğe bağlı** (`asker` ch3_war 1, `kamp` ch3_war 4, `Deflect("kamp")`): "…kardeş katili bey, diye." · "Kimin işine yaradı, ona bakmalı. Bak bakalım kim bey oldu." · "Sus. Bey geliyor."
-- **Yaşlı sipahi** (`asker` ch3_war 6-8): "Babanız nasıl, beyim? Ata binemez olmuş diyorlar." · "Nüzulden önceki bahar gördüm. Dizgini sol eliyle tutardı. Şimdi kaşığı tutamıyormuş." · "O gece kapıda nöbetteydim beyim. Tepsiyi taşıyanı gördüm, yüzünü görmedim. Görmedim de diyeyim."
-- **Hekim** (`hekim` ch3_war 0-1, ch3_early 0): "Herkesin duyacağı yerde 'yemekten dokundu' dedim beyim. Herkesin duyması gereken oydu." İlk sorudan sonra bir kez iç ses: "Nefesim genişledi. Sonra bunu fark ettim."
+- **Akıncı ateşi, isteğe bağlı** (`asker` ch3_war 1, `kamp` ch3_war 4, `Deflect("kamp")`): "…kardeş katili şehzade, diye." · "Kimin işine yaradı, ona bakmalı. Bak bakalım kim veliaht oldu." · "Sus. Şehzade geliyor."
+- **Yaşlı sipahi** (`asker` ch3_war 6-8): "Babanız nasıl, şehzadem? Bütün gece öksürdü diyorlar." · "Bu akşam, atının üstünde. Dizgini eskiden tek eliyle tutardı; bugün iki eliyle tuttu. Yarın ön safa çıkmasın, şehzadem." · "O gece kapıda nöbetteydim şehzadem. Tepsiyi taşıyanı gördüm, yüzünü görmedim. Görmedim de diyeyim."
+- **Şafak fısıltısı** (`asker` ch3_war 9): "Yaşlı bey ön safta duracakmış. Hekim yalvarmış, dinlememiş." · "Ağabeyi yaşasaydı, yanında o dururdu. Şerbeti de—" · "Sus! Şehzade çıktı."
+- **Hekim** (`hekim` ch3_war 0-2, ch3_early 0; selamda babanın göğsü: "Babanızın göğsü hırıltılı. 'Ata binmeyin' dedim; dinlemedi. Siz söyleyin, belki sizi dinler."): "Herkesin duyacağı yerde 'yemekten dokundu' dedim şehzadem. Herkesin duyması gereken oydu." İlk sorudan sonra bir kez iç ses: "Nefesim genişledi. Sonra bunu fark ettim."
 - **Aşçı** — `asci` (yeni), şüphe **Nigâr**, ch3_war: "Kazanı ben kaynatırım, kepçeyi ben tutarım. Beyin tasına başka el değmez." · "Ziyafetin tepsisi haremin mutfağından gelmiş beyim. Benim kazanımdan değil." · "Tepsiyi Nigâr Hatun'un cariyesi tuttu derler. Derler işte. Ben kazanın başındaydım." Kaçamak: "Kazan taşıyor beyim, kusura bakmayın."
 - **Saka çocuğu** — `saka` (yeni), şüphe **kimse**, ch3_war: "Lala Ağa öyle buyurdu beyim. Ben içerim, bir şey olmazsa siz içersiniz." · "Korkarım beyim. Ama bu su, şerbet değil." Kaçamak: "Ben su taşırım beyim. Başka bir şey bilmem."
 - **Üvey kardeşler** (`uvey_kardes` ch3_war 0, ch3_early 1, 3, 2 arkadan) ve **Lala** (`lala` ch3_early 1, `Deflect("lala")`).
@@ -345,7 +348,7 @@ Otağda Alp Ağa, Turgut ve Lala kendi `ch3_war` satırlarından birini söyleye
 |---|---|---|
 | Haber (ahır, şafak) | Lala: "Burada mıydın?" · Hasan (`ch3_early`) | 1-2 |
 | Kılıç kuşanma (divan) | Kadehe dönen bakışlar; Lala tadar. Söz yok. | 0 |
-| Babanın yatağı | Baba `ch3_early` (kural satırları) · Kahraman bir soru sorar, `Deflect("baba")` | 2 |
+| ~~Babanın yatağı~~ (2026-12-05: yok; baba yatalak değil) | — | 0 |
 | Harem koridoru (taziye) | Üvey kardeşler (arkadan) · Cariye · Gülbahar ya da Nigâr kapı önünde | 2 |
 | Annenin odası | Anne `ch3_early` | 1-2 |
 | Avlu / ahır | Asker (arkadan) · Hasan | 1-2 |
@@ -353,7 +356,8 @@ Otağda Alp Ağa, Turgut ve Lala kendi `ch3_war` satırlarından birini söyleye
 | Otağ (WarCouncil) | Kamp `ch3_war` 3 satır, Alp Ağa ya da Turgut 1 | 1-3 |
 | Meydan sonrası (Battlefield) | Kamp `ch3_after_war` 5 satır, iç ses 1 | 3-5 |
 | Dönüş, harem | Öz kardeş: "Sen yapmadın, değil mi?" · Nigâr ya da Gülbahar | 2 |
-| Bölüm sonu | Baba: "Hangin döndü?" · İç ses: "Bilmiyorum. Ömrüm boyunca da bilmeyeceğim." | 2 |
+| Bölüm sonu | Baba meydanda ölür; o gece kâbusta onun ruhu (`NightmareFather`). İç ses: "Bilmiyorum. Ömrüm boyunca da bilmeyeceğim." | 1-2 |
+
 
 **Chapter IV'e taşınması.** Muamma bitmez; yalnızca yaşlanır. Chapter IV sofrasında biri kahramanın kadehine bakar ve başını çevirir. Mühür oyununda kurdeleli bir kâğıt şerbetçi Hüsnü'nün azat kâğıdı olabilir. Sekiz Ayak kâbusunda "kardeş katli" kaygısı bu söylentiden beslenir. Bunlar öneridir; Chapter IV metni bu belgeyle değiştirilmedi.
 

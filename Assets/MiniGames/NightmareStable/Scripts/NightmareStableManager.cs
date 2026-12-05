@@ -346,7 +346,10 @@ namespace MiniGames.NightmareStable
 
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
-            LockPlayer(true, true);
+            // Açılış kilidi yalnızca kararmadan açılış / yerleşme içindir: YUMUŞAK (sol tık kontrolü geri verir).
+            _player.SetInputLocked(true, true);
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
 
         private void SetupLights()
@@ -704,8 +707,8 @@ namespace MiniGames.NightmareStable
             // Durur; başı oyuncuya döner.
             _creature.headTurnSpeed = 5f;
             yield return new WaitForSeconds(1.3f);
-            _hud.ShowSubtitle(SpeakerCreature + "<i>“Sen de bineceksin birinin sırtına. Hepimiz bineriz.”</i>", 5.5f);
-            yield return new WaitForSeconds(5.8f);
+            _hud.ShowSubtitle(SpeakerCreature + "<i>“Sen de bineceksin birinin sırtına. Hepimiz bineriz.”</i>", 5.5f, false);
+            yield return LineWait(5.8f);
 
             // Karanlığa çekilir (başı geriye, oyuncuya dönük kalır).
             _creature.headTurnSpeed = 1.2f;
@@ -731,8 +734,8 @@ namespace MiniGames.NightmareStable
             {
                 if (_horses[i].Audio != null) _horses[i].Audio.Stop();
             }
-            _hud.ShowSubtitle(Inner("Atlar sustu."), 4f);
-            yield return new WaitForSeconds(4.6f);
+            _hud.ShowSubtitle(Inner("Atlar sustu."), 4f, false);
+            yield return LineWait(4.6f);
 
             LeaveGame(true);
         }
@@ -772,15 +775,16 @@ namespace MiniGames.NightmareStable
             _player.sprintSpeed = 1.1f;
             _motherVignette = 1f;
 
-            _hud.ShowSubtitle(SpeakerYou + "…Anne?", 2f);
-            yield return new WaitForSeconds(2f);
-            _hud.ShowSubtitle(Inner("Dönmüyor."), 1.6f);
-            yield return new WaitForSeconds(2f);
-            _hud.ShowSubtitle(SpeakerYou + "Burada ne işin var?", 2.2f);
-            yield return new WaitForSeconds(2.2f);
-            yield return new WaitForSeconds(2f);
-            _hud.ShowSubtitle(SpeakerMother + "“Başım ağrıyor oğlum. Sen işine bak.”", 4.5f);
-            yield return new WaitForSeconds(4.5f);
+            // Satırlar sol tıkla geçer (yaba elindeyse sol tık dürttür → Suppressed, satırlar normal süresinde akar).
+            _hud.ShowSubtitle(SpeakerYou + "…Anne?", 2f, false);
+            yield return LineWait(2f);
+            _hud.ShowSubtitle(Inner("Dönmüyor."), 1.6f, false);
+            yield return LineWait(2f);
+            _hud.ShowSubtitle(SpeakerYou + "Burada ne işin var?", 2.2f, false);
+            yield return LineWait(2.2f);
+            yield return new WaitForSeconds(2f); // cevapsız sessizlik (satır değil)
+            _hud.ShowSubtitle(SpeakerMother + "“Başım ağrıyor oğlum. Sen işine bak.”", 4.5f, false);
+            yield return LineWait(4.5f);
 
             _motherBusy = false;
             _motherVignette = 0f;
@@ -870,6 +874,9 @@ namespace MiniGames.NightmareStable
             float dt = Time.deltaTime;
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
+
+            // Yaba elindeyken oynanışta sol tık "dürt"tür: diyalog geçirmesin.
+            DialogueInput.Suppressed = _state == GameState.Playing && _hasPitchfork;
 
             // "Nasıl oynanır" kartı açıkken (ya da kapandığı karede) oyun girdisi işlenmez.
             bool inputBlocked = MissionBriefing.BlocksInput;
@@ -1536,6 +1543,25 @@ namespace MiniGames.NightmareStable
         // ------------------------------------------------------------------
         // Genel yardımcılar
         // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Coroutine'in yönettiği bir altyazı satırının süresi: sol tıkla erken biter (DialogueInput),
+        /// geçilirse altyazı asılı kalmaz (sıradaki satır gelir ya da gizlenir).
+        /// </summary>
+        private IEnumerator LineWait(float seconds)
+        {
+            DialogueInput.MarkLineActive();
+            yield return null;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (DialogueInput.TryConsumeAdvance())
+                {
+                    if (_hud != null) _hud.HideSubtitle();
+                    yield break;
+                }
+                yield return null;
+            }
+        }
 
         private void LockPlayer(bool locked, bool keepCursorHidden = false)
         {

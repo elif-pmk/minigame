@@ -79,17 +79,19 @@ Mevcut senaryo Chapter II'yi Lala'nın "senden iyi bey olur" sözüyle ve Kabus 
 
 Köprü bu utancın üstüne kurulur.
 
-> **Değişiklik notu (2026-12-05, kullanıcı kararı):** Bu bölüm baştan yazıldı. Eski taslakta ağabey yolda hummadan ölüyor, baba birkaç yıl sonra ölüyor ve beylik ölümle geçiyordu. Yeni karar: **baba sağ ama yaşlı ve yatalak**, beyliği sağlığında kahramana devreder; **ağabey bir ziyafette zehirlenir**; zehri kimin koyduğu **hiçbir zaman çözülmez** ve bütün Chapter III boyunca konuşulur. Muammanın ayrıntılı tasarımı: `docs/senaryo-zehir.md`. Konuşma verisi: `Assets/Story/Scripts/PoisonRumors.cs`.
+> **Değişiklik notu (2026-12-05, kullanıcı kararı):** Bu bölüm baştan yazıldı. Eski taslakta ağabey yolda hummadan ölüyor, baba birkaç yıl sonra ölüyor ve beylik ölümle geçiyordu. Yeni karar: ~~baba sağ ama yaşlı ve yatalak, beyliği sağlığında kahramana devreder~~ (aynı gün değişti: **baba savaşta ölür**, aşağıdaki karar); **ağabey bir ziyafette zehirlenir**; zehri kimin koyduğu **hiçbir zaman çözülmez** ve bütün Chapter III boyunca konuşulur. Muammanın ayrıntılı tasarımı: `docs/senaryo-zehir.md`. Konuşma verisi: `Assets/Story/Scripts/PoisonRumors.cs`.
 
-> **Karar (2026-12-05, kullanıcı kararı):** Veliahtlık ziyafeti, ahırdaki haber, divanda kılıç kuşanma ve babanın yatağı / berat sahneleri **oynanmaz**. Aşağıdaki §2.1–2.2 metni oyunda gösterilmeyen geçmiş olarak kalır (olaylar böyle yaşandı; satırlar söylenti ve iç ses olarak kullanılabilir). Chapter III doğrudan **seferde** başlar: "Dört yıl sonra" kararmasından sonra oyuncu akşamüstü sınır ırmağının kıyısındaki ordugâhta açılır, otağa yürürken ağabeyin nasıl öldüğünü **askerlerin konuşmalarından** öğrenir (baba nüzulden yatalak, beylik sağlığında devredildi, veliaht ziyafette şerbetten sonra gece yarısı kıvranıp sabahı görmedi, hekim yüksek sesle "yemekten dokundu" dedi). Kadeh değişimini yalnızca kahraman bilir: tek bir hatırlanan söz, iç ses. Uygulama: `WarCouncil` sahnesinin ordugâh girişi (bkz. §2.4 ve `docs/senaryo-zehir.md` §7).
+> **Karar (2026-12-05, kullanıcı kararı):** Veliahtlık ziyafeti, ahırdaki haber, divanda kılıç kuşanma ve babanın yatağı / berat sahneleri **oynanmaz**. Aşağıdaki §2.1–2.2 metni oyunda gösterilmeyen geçmiş olarak kalır (olaylar böyle yaşandı; satırlar söylenti ve iç ses olarak kullanılabilir). Chapter III doğrudan **seferde** başlar: "Dört yıl sonra" kararmasından sonra oyuncu akşamüstü sınır ırmağının kıyısındaki ordugâhta açılır, otağa yürürken ağabeyin nasıl öldüğünü **askerlerin konuşmalarından** öğrenir (yaşlı bey oğlunu gömüp bu yaşta sefere çıktı ve küçüğü veliaht yaptı, veliaht ziyafette şerbetten sonra gece yarısı kıvranıp sabahı görmedi, hekim yüksek sesle "yemekten dokundu" dedi). Kadeh değişimini yalnızca kahraman bilir: tek bir hatırlanan söz, iç ses. Uygulama: `WarCouncil` sahnesinin ordugâh girişi (bkz. §2.4 ve `docs/senaryo-zehir.md` §7).
+
+> **Karar (2026-12-05, kullanıcı kararı: "Baba savaşta ölsün."):** Baba **yatalak değildir**; nüzul / yatalaklık, sedye ve "beyliği sağlığında devretme" **kaldırıldı**. Ağabeyin ölümünden sonra baba kahramanı **veliaht** yapar ve Karaca seferini yaşına rağmen **kendisi yönetir** (öksürür, yorgundur, ama atının üstündedir; hekim "yatsın" der, dinlemez). Otağda harita masasının başında oturur, az konuşur, kararı oğluna bırakır ("Ben dinleyeceğim. Sen söyle."). Meydanda hat yarılınca ilk o atılır ("Turgut'u orada bırakmam.") ve düşman bozulduğu anda düşer; bu her sonuçta (iyi / pahalı / ağır) olur. Savaştan sonra kahraman ırmak kıyısında babasının yüzü örtülü naaşını bulur; Alp Ağa ona **ilk kez "Beyim."** der — kahraman **orada bey olur**. O gece Kâbus 3 (babanın ruhu, §5.3). O ana kadar herkes kahramana "şehzadem" der. Aşağıdaki geçmiş metinde bu karara aykırı kalan yerler (nüzul, sedye, babanın yatağı, sağlıkta berat) yerinde kısa notla düzeltildi. Uygulama: `WarCouncilCamp.cs`, `WarCouncilFather.cs`, `BattlefieldFather.cs`, `PoisonRumors.cs`.
 
 ### 2.1 CHAPTER III — Şerbet ve Kılıç
 
 **Zaman:** Chapter II'den dört yıl sonra. Kahraman yirmilerinin başında.
 
-**Aradaki yıllar (ara yazı, oynanmaz).** Baba ile ağabey Chapter II sonundaki seferden döner. Ağabey sağ, adı çıkmış; baba yorgun. Dönüşün ikinci kışı babaya **nüzul** isabet eder: sol yanı tutmaz, yataktan kalkamaz. Beyliği adı babada, işi ağabeyde yürür. Baba, ağabeyi **veliaht** ilan eder.
+**Aradaki yıllar (ara yazı, oynanmaz).** Baba ile ağabey Chapter II sonundaki seferden döner. Ağabey sağ, adı çıkmış; baba yorgun. Dönüşün ikinci kışı babanın öksürüğü geçmez, ata eskisi gibi binemez; ama beyliği bırakmaz. Baba, ağabeyi **veliaht** ilan eder. *(2026-12-05: nüzul / yatalaklık kaldırıldı.)*
 
-**Veliahtlık ziyafeti.** Ağabeyin veliahtlığı için selamlıkta bir ziyafet verilir. Baba sedyeyle getirilir, sofranın başında yarım saat oturur, sonra kaldırılır. Sofrada herkes vardır: ağabey, kahraman, öz kardeş, Gülbahar Hatun'un iki oğlu, Alp Ağa, Turgut; perdenin ardında haremin hatunları. Şerbet tek güğümden dökülür. Veliahtın gümüş kadehini çeşnigir tadar; kahramanın bakır kadehini kimse tatmaz.
+**Veliahtlık ziyafeti.** Ağabeyin veliahtlığı için selamlıkta bir ziyafet verilir. Baba sofranın başında yarım saat oturur, öksürür, erken kalkar. Sofrada herkes vardır: ağabey, kahraman, öz kardeş, Gülbahar Hatun'un iki oğlu, Alp Ağa, Turgut; perdenin ardında haremin hatunları. Şerbet tek güğümden dökülür. Veliahtın gümüş kadehini çeşnigir tadar; kahramanın bakır kadehini kimse tatmaz.
 
 Ağabey, çocukluktan beri yaptığı gibi, kahramanın önündekine uzanır:
 
@@ -111,7 +113,7 @@ Ağabey gece yarısı karnını tutarak kalkar. Sabaha karşı ölür. Hekim yü
 
 Ferahlık ve arkasından gelen utanç yerinde kalır, hatta ağırlaşır. Kahraman onu öldürmedi. Ama bir gece rüyasında onun yokluğunu görmüş ve uyanınca sağ olduğuna üzülmüştü. Şimdi saray "onun işine yaradı" diye fısıldıyor ve kahraman bu fısıltıya içinden itiraz edemiyor: elleri temiz, ama gönlü o gece ne istemişti? Bu utanç yetişkinlikteki bütün kâbusların mayasıdır.
 
-**Kılıç kuşanma (divan, baba sedyede).** Divan odası, babanın tahtının üstündeki sivri kemer. Taht boştur. Baba iki ağanın taşıdığı sedyeyle getirilir ve tahtın **yanına** konur; tahta oturamaz. Yas tutmaya vakit ayırmaz; ya da ayıramaz. Kahramanın çocukken odasında duran tahta kılıcın gerçeğini beline bağlamak ister. Chapter I'de şehzade o tahta kılıca bakıp şöyle demişti:
+**Kılıç kuşanma (divan).** *(2026-12-05: oynanmaz. Baba sedyede değildir; kılıcı veliahtlık için ayakta kuşatır, beylik geçmez. Lala'nın "Buyurun beyim"i ve babanın "Ağır mı?"sı söylenmiş sayılır; "Ağır mı?" Battlefield'ın sonunda hatıra olarak duyulur. Aşağıdaki sedye ayrıntıları geçersizdir.)* Divan odası, babanın tahtının üstündeki sivri kemer. Taht boştur. Baba iki ağanın taşıdığı sedyeyle getirilir ve tahtın **yanına** konur; tahta oturamaz. Yas tutmaya vakit ayırmaz; ya da ayıramaz. Kahramanın çocukken odasında duran tahta kılıcın gerçeğini beline bağlamak ister. Chapter I'de şehzade o tahta kılıca bakıp şöyle demişti:
 
 > "Babam bir gün bunu gerçeğiyle değiştirecek… istesem de, istemesem de."
 
@@ -137,6 +139,8 @@ Lala'nın ağzından ilk "beyim" budur. Oyuncu kadehi içmek zorunda değildir; 
 **Maliyet:** Küçük. `DivanRoom` mekânı hazır, tek etkileşimli bir sahne; sedye ve baba figürü (yatar hali) yeni.
 
 ### 2.2 Babanın yatağı ve berat
+
+> **Geçersiz (2026-12-05, "Baba savaşta ölsün."):** Baba yatağa düşmez ve beyliği sağlığında devretmez; bu bölümdeki hasta ziyaretleri ve sağlıkta berat **yoktur**. Babanın kural satırları ("Kim yaptıysa yaptı. Sen içtiğine bak." / "Arayan bulur, oğul…") ağabeyin cenazesinden sonra, seferden önce söylenmiş sayılır. Berat, baba meydanda öldükten sonra gelir; ilk "beyim" Hasan'ın değil, Alp Ağa'nın naaş başındaki "Beyim."idir. Metin geçmiş taslak olarak duruyor.
 
 Baba ölmez. Arka odalardan birine taşınır; kahraman sabahları kapısına uğrar. Konuşmaları kısadır, babanın dili ağırdır, bazen kimin geldiğini karıştırır. İlk ziyarette şu geçer:
 
@@ -169,11 +173,11 @@ Zehir bir görev değildir. Görev panelinde hiç yazmaz, toplanan ipucu yoktur,
 
 ### 2.4 İlk sınav: Karaca Bey
 
-Yas bitmeden sınırdan haber gelir: komşu bey **Karaca Bey**, sarayın karışıklığından yararlanıp sınır ırmağını geçmiş, iki köyü yakmıştır. Yeni bey, kılıcı beline bağlandıktan birkaç hafta sonra, ilk kez sefere çıkar. Bu kez onu kimse çağırmaz; çağıran kendisidir.
+Yas bitmeden sınırdan haber gelir: komşu bey **Karaca Bey**, sarayın karışıklığından yararlanıp sınır ırmağını geçmiş, iki köyü yakmıştır. Yaşlı bey, oğlunu gömdükten birkaç hafta sonra, hekime rağmen seferi kendisi yönetir; yeni veliaht yanındadır ve meclisi o yürütür (baba "Sen söyle." der). Kahraman bu seferin sonunda bey olur: babası meydanda düşer.
 
 0. **Ordugâh girişi** (`WarCouncil` sahnesinin başı, 2026-12-05): akşamüstü, ordugâhın kuzey ucunda; oyuncu otağa yürür. Yolda iki kaçınılmaz konuşma (ateş başında fısıldaşan iki nefer; otağ kapısında suyu önce kendisi içen saka çocuğu ve yarım kalan "kimi Gülbahar, kimi Nigâr…"), isteğe bağlı [E] Konuş (yaşlı sipahi, hekim, aşçı, saka çocuğu, üvey kardeşler, Lala; konuşma başına en fazla iki soru) ve akıncı ateşinde bir fısıltı. Kapıda Lala karşılar, oyuncu otağa yürüyerek girer.
-1. **Otağda harp meclisi** (`WarCouncil`, yapılıyor): beyin çadırı, ortada harita masası. Komutanlar: **Alp Ağa** (babaya hizmet etmiş yaşlı sipahi ağası), **Turgut** (genç akıncı başı), **Lala** ve bir keşif eri. Haritada çıkarım oyunu. Otağda zehirden açıkça söz edilmez; ama su getiren çocuğun önce kendisi içtiği görülür ve kenarda üç satır kamp konuşması duyulur (bkz. `senaryo-zehir.md` §7). Şafakta bey otağdan yürüyerek çıkar, iki neferin fısıltısını duyar, atı Kır'a biner; meydana uzun yol olduğu için kararmayla geçilir.
-2. **Meydan** (`Battlefield`, yapılıyor): Karaca Bey'e karşı savaş; önce komuta, sonra beyin kendi hücumu. Savaştan sonra kamp ateşlerinin başında beş satır konuşma (bkz. `senaryo-zehir.md` §7). Söylentinin yönü savaştan sonra kayar: bir kısmı Karaca'ya döner, bir kısmı kahramanı aklar ("Zehirci ön safa çıkmaz"), bir kısmı hiç değişmez.
+1. **Otağda harp meclisi** (`WarCouncil`, yapılıyor): beyin çadırı, ortada harita masası. Komutanlar: **Alp Ağa** (babaya hizmet etmiş yaşlı sipahi ağası), **Turgut** (genç akıncı başı), **Lala** ve bir keşif eri. Haritada çıkarım oyunu. Otağda zehirden açıkça söz edilmez; ama su getiren çocuğun önce kendisi içtiği görülür ve kenarda üç satır kamp konuşması duyulur (bkz. `senaryo-zehir.md` §7). Baba masanın başında oturur, kararı oğluna bırakır, mühürde "Ben de atlanacağım." der. Şafakta şehzade otağdan yürüyerek çıkar, iki neferin fısıltısını duyar, atının üstündeki babasıyla iki söz konuşur (baba önden ırmağa sürer), atı Kır'a biner; meydana uzun yol olduğu için kararmayla geçilir.
+2. **Meydan** (`Battlefield`, yapılıyor): Karaca Bey'e karşı savaş; önce komuta, sonra hat yarılınca babanın önden atılışı ve şehzadenin (isterse) ardından hücumu. Baba düşer; savaş sonrası naaşının başında Alp Ağa'nın ilk "Beyim."i. Savaştan sonra kamp ateşlerinin başında beş satır konuşma (bkz. `senaryo-zehir.md` §7). Söylentinin yönü savaştan sonra kayar: bir kısmı Karaca'ya döner, bir kısmı kahramanı aklar ("Zehirci ön safa çıkmaz"), bir kısmı hiç değişmez.
 
 Savaş muammayı çözmez. Yalnızca bir süreliğine sesini kısar.
 
@@ -183,8 +187,8 @@ Savaş muammayı çözmez. Yalnızca bir süreliğine sesini kısar.
 
 | Kişi | Yetişkinlikteki durumu |
 |---|---|
-| **Kahraman** | Chapter III'te yirmilerinin başında yeni bey. Chapter IV'te otuzlarında (günün ana hali), sonra yaşlı. Evli, çocukları var. Hâlâ saman kokuyor. Kadehine hâlâ bakılıyor. |
-| **Baba** | **Sağ, yatalak** (nüzul). Beyliği sağlığında devretti; arka odada yatar, bazen kimin geldiğini karıştırır. "Aferin" demedi. Chapter IV'teki durumu **[Açık soru]** (bkz. 2.6). Kâbuslarda yüzü yok, yalnızca sesi ve gölgesi var (bkz. 5.3 Layık); finalde yüzü var. |
+| **Kahraman** | Chapter III'te yirmilerinin başında veliaht; Karaca'ya karşı meydanda babası düşünce bey olur. Chapter IV'te otuzlarında (günün ana hali), sonra yaşlı. Evli, çocukları var. Hâlâ saman kokuyor. Kadehine hâlâ bakılıyor. |
+| **Baba** | **Chapter III'te, Karaca'ya karşı meydanda ölür** (2026-12-05). Yaşlı ve öksürüklü ama seferi kendisi yönetir; kararı oğluna bırakır, hat yarılınca ilk o atılır. "Aferin" demedi. Chapter IV'te yoktur. Kâbuslarda yüzü yok, yalnızca sesi ve gölgesi var (bkz. 5.3 Layık); finalde yüzü var. |
 | **Ağabeyler** | İkisi de öldü: büyüğü Chapter I'deki seferde, küçüğü (Chapter II'deki ağabey) veliahtlık ziyafetinde **zehirlenerek**. Kahraman ikisinin de yerinde oturuyor. |
 | **Gülbahar Hatun** | Babanın cariyelerinden; iki üvey kardeşin annesi. Ağabey oğullarını korkuturdu. Zehirle anılan ilk ad. Dik durur, ağlamaz; bu da aleyhine konuşulur. |
 | **Nigâr Hatun** | Babanın genç gözdesi. Chapter III'te gebe; çocuğu Chapter III sonunda ya da Chapter IV'ten önce doğar. Zehirle anılan ikinci ad. |
@@ -201,8 +205,9 @@ Savaş muammayı çözmez. Yalnızca bir süreliğine sesini kısar.
 
 - **Karar: seferde ölen büyük ağabeydir** (oyun zincirinde böyle kuruldu, bkz. `docs/team/yalin.md`). Chapter II'deki tek ağabey büyümüş küçük ağabeydir; bu belgedeki "sağ kalan ağabey" odur.
 - **Karar (2026-12-05): Sağ kalan ağabey zehirlenerek ölür; kimin yaptığı hiçbir zaman çözülmez.** Eski öneri olan humma kaldırıldı. Ayrıntı `docs/senaryo-zehir.md`.
-- **Karar (2026-12-05): Baba ölmez, yatalak kalır ve beyliği sağlığında devreder.** "Babanın son sözü" sahnesi bir hasta ziyaretine dönüştü (2.2).
-- **[Açık soru] Chapter IV'te baba hâlâ sağ mı?** İki yol da belgeyle çalışır: (a) arka odada yatıyordur, kahraman sabah kâhyadan önce onun kapısına uğrar; Lala'nın "Baban görse…" cümlesi "göremez" anlamına döner. (b) Chapter III ile IV arasında, ara yazıda ölmüştür. Öneri: (a); sağ ama konuşamayan bir baba "aferin"in hiç gelmeyeceğini ölümden daha iyi anlatır.
+- ~~Karar (2026-12-05): Baba ölmez, yatalak kalır ve beyliği sağlığında devreder.~~ **Değişti (2026-12-05, kullanıcı kararı: "Baba savaşta ölsün."):** baba Karaca'ya karşı meydanda ölür; kahraman orada bey olur (bkz. §2 karar notu). §2.2 geçersiz.
+- **Kapandı (2026-12-05):** baba Chapter III'te ölür, Chapter IV'te yoktur; Lala'nın "Baban görse…" cümlesi "göremez" anlamına gelir. *Eski soru:* **Chapter IV'te baba hâlâ sağ mı?**
+ İki yol da belgeyle çalışır: (a) arka odada yatıyordur, kahraman sabah kâhyadan önce onun kapısına uğrar; Lala'nın "Baban görse…" cümlesi "göremez" anlamına döner. (b) Chapter III ile IV arasında, ara yazıda ölmüştür. Öneri: (a); sağ ama konuşamayan bir baba "aferin"in hiç gelmeyeceğini ölümden daha iyi anlatır.
 - **[Açık soru] Nigâr Hatun'un çocuğu oğlan mı, kız mı?** Oğlansa Chapter IV'teki "sıradaki" gerilimi bir kişi daha kalabalıklaşır.
 - **[Açık soru] Savaşın sonucu söylentiyi değiştirir mi?** Şu an söylenti yalnızca "savaştan önce / sonra" diye ikiye ayrıldı; yenilgi ya da galibiyet dalı yok.
 - **Karar: Baba "bey", üstünde "İmparator" var.** Kahraman bir eyaletin beyidir, tahtın değil bir beyliğin mirasçısıdır; berat İmparator'dan gelir. Kardeş katli korkusu bu ölçekte "gelenek" olarak değil "çevrenin beklentisi" olarak işlendi.
@@ -530,13 +535,16 @@ Hangi kâbusun görüleceği, o gün Kapılar'da açık bırakılan kapıya bağ
 
 ### 5.3 Kâbus 4 — Layık (baba kâbusu: halkı mutlu et) — ÇEKİRDEK
 
-> **Karar notu (2026-12-05, kullanıcı kararı):** Layık, **Chapter III'ün sonundaki kâbus** olarak ve **kovalamaca** biçiminde yapıldı (`Assets/MiniGames/NightmareFather/`, sahne `NightmareFather_Scene`, id `nightmare_father`). Aşağıdaki "halkı mutlu et" oynanışı (fener, kaynak, dalga, "Halkın gönlü" çubuğu) **kullanılmıyor**; görsel dili (yüzsüz, kavuklu baba gölgesi; boş taht; sönük kandil; mühür ipleri) korundu. Yeni tasarım:
-> - **Kaçış.** Babanın ruhu bizi kovalar. Mekân kayar: divan → harem koridoru → ahır (Akça'nın boş bölmesi, açık ambar kapısı) → selamlıkta kurulu ziyafet sofrası (gümüş ve bakır kadeh yan yana) → mabeyn (sütunlar, sarkan mühür ipleri) → yine divan. Her odada kapılar sırayla yanar; yanan kapıya varınca mühürlenir, başka bir kapı yanar; son kapı sonraki odaya açılır.
-> - **Adil kovalamaca.** Ruh duvarların içinden geçer; seni görüyorsa yaklaştıkça hızlanır, uzakta yavaştır; sütunun, duvarın ardına geçince iyice yavaşlar. Koşmak nefes tüketir. Her yakalanışta ruh biraz yavaşlar ve geri itilme payı uzar.
-> - **Yakalanmak oyun sonu değildir; bir hikâye anıdır.** Kısa donma, babanın cümlesi, bizim cevabımız, itilme, devam. Her odanın bir ana cümlesi vardır; o odada hiç yakalanmazsan son kapıda ruh önünde belirir ve cümle orada gelir. Sırayla: "Bana layık olamadın." → "Tahta layık olamadın." → "Halkına layık olmadın." (+ "Ambarın kapısını kapattırdın mı?") → "Ağabeyinin yerine layık olamadın." (+ zehre tek ve çözümsüz değinme: "Kadehini o aldı. Sen ses etmedin.") → "Olman gereken adam olamadın." Cevaplarımız hep "Elimden geleni yaptım." ve giderek gerilir; sonuncusunda baba cevap vermez. Kaygı: kendini gerçekleştirememek.
-> - **İtiraf (oyuncu tetikler).** Son kapı divana açılır, kapılar mühürlüdür, kaçacak yer yoktur. Ruh yavaşça yaklaşır ama yakalamaz. Oyuncu durup ona döner: **[E] Kaçma. Ona bak.** → "Bana layık olamadın." / "Elimden geleni yaptım, baba." / "…Ama ben bunu hiç istemedim." / "Ne tahtı, ne kılıcı, ne mührü. Kimse bana 'ister misin' diye sormadı. Sen de sormadın." İç ses Chapter II'nin "Ben istemedim ki." cümlesine bağlanır: ilk kez sesli söylenmiştir. Mühür ipleri çözülür.
-> - **Son.** Baba hiçbir şey söylemez. Son kez bakar, tahta doğru uzaklaşır, omzunun üstünden bir kez daha bakar, gölgesine çöker. Taht boş, kandil sönük. Sessizlik, kararma; ardından doğrudan final sahnesi (`FinalOffice`). Kâbusta babanın yüzü hiç görünmez.
-> - Sonuç paneli, puan, tekrar menüsü yok (Chapter I üslubu: altyazı, iç ses, tek görev satırı, [E], kararmalar). Süre ~5-8 dakika.
+> **Karar notu (2026-12-05, kullanıcı kararı — ikinci sürüm):** Layık, **Chapter III'ün sonundaki kâbus**tur (`Assets/MiniGames/NightmareFather/`, sahne `NightmareFather_Scene`, id `nightmare_father`). **Baba savaşta, meydanda o gün ölür; bu kâbus o gecedir, gelen onun ruhudur.** İlk sürüm (kayan odalar: divan → harem → ahır → ziyafet → mabeyn, yanan/mühürlenen kapılar, nefes, ekran kenarına örülen kırmızı mühür ipleri, [E] ile itiraf) oyuncuya uzun ve karanlık geldi; **kaldırıldı**. Aşağıdaki "halkı mutlu et" oynanışı da kullanılmıyor. Geçerli tasarım:
+> - **Tek mekân: divan, gece, kâbus hali** (`DivanRoom` mekânı). Taht boş; tahtın ardındaki kemerde kavuklu, yüzsüz bir gölge; tahtın üstünde sönük asma kandil; kapı boşluğunun ardı kapkara. Işık okunaklı: mor-lacivert ortam, batı pencerelerinden ay huzmeleri, kubbe gözünden soğuk ışık, yerde birkaç alçak kandil; ruhun arkasında soğuk kenar ışığı ve elinde soğuk alevli bir kandil (ışığı duvarda gezer, geldiğini haber verir). Yüzü hiç görünmez.
+> - **Saklambaç ve kovalamaca.** Saklanma yerleri: kapı kanatlarının ardı, sütunların ardı, sedir önüne yığılmış minderlerin arası, ağır perdelerin ardı, tahtın arkası (**[E] Saklan / [E] Çık**). Ruh salonda yürür, saklanma yerlerine tek tek bakar, arada tek bir söz söyler ("Neredesin, oğul?" / "Saklanma benden." / "Hep böyle saklandın."). Açıkta görürse kovalar ve kovaladıkça hızlanır; saklanırken görürse yerini bilir. Adımları yaklaştıkça yükselir.
+> - **Bizi illaki bulur.** Her tur kısa (~40-70 sn): süre dolunca ruh nerede olduğunu bilir; saklıysan yerine yürür, kaçıyorsan yetişir. **Tam üç yakalanma**; yakalanmak oyun sonu değildir: kamera ona döner, üstümüze eğilir, iki cümle:
+>   1. Baba: "Bana layık olamadın." → Bey: "Elimden geleni yapıyorum, baba."
+>   2. Baba: "Tahta layık olamadın." → Bey: "Böyle olsun istememiştim."
+>   3. Baba: "Uğruna öldüğüm beyliğe layık olmadın." → Bey: "Ben hiç bey olmak istemiyorum."
+>   İlk ikisinden sonra kararma; bey kapının dibine itilir, ruh yine tahtın gölgesinden kalkar.
+> - **Son.** Üçüncü cümleden sonra sessizlik. Ruh ona son kez bakar, döner, tahta yürür, omzunun üstünden bir kez daha bakar ve duvardaki gölgesine çöker; gölge de silinir. Kararma; ardından doğrudan final sahnesi (`FinalOffice`).
+> - Chapter I üslubu: altyazı, iç ses, tek görev satırı ("Saklan."), [E] istemleri, kararmalar; panel, puan, sayaç, ekran çizgisi yok. Sözler sol tıkla geçer. Süre ~3-4 dakika.
 
 Beylik döneminin ana kâbusu. Baba rüyaya girer ve şunu söyler:
 

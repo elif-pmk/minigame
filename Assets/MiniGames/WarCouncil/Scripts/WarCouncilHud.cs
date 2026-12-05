@@ -17,8 +17,10 @@ namespace MiniGames.WarCouncil
         public const string SpeakerLala = "<color=#A8D8B0><b>Lala</b></color>\n";
         public const string SpeakerScout = "<color=#D9C7A0><b>Keşif eri</b></color>\n";
         public const string SpeakerServant = "<color=#C9B79A><b>Sakacı</b></color>\n";
-        public const string SpeakerHero = "<color=#F2D27A><b>Bey</b></color>\n";
-        public const string SpeakerThought = "<color=#B9C8FF><i>Bey (içinden)</i></color>\n";
+        // 2026-12-05: baba sağ ve seferde; kahraman bu sahnede veliahttır (bey, Battlefield'da babası düşünce olur).
+        public const string SpeakerHero = "<color=#F2D27A><b>Şehzade</b></color>\n";
+        public const string SpeakerThought = "<color=#B9C8FF><i>Şehzade (içinden)</i></color>\n";
+        public const string SpeakerFather = "<color=#E89A8A><b>Baban</b></color>\n";
         public const string SpeakerSoldiers = "<color=#B0A898><b>Askerler (fısıltı)</b></color>\n";
         // Ordugâh girişi
         public const string SpeakerOldSipahi = "<color=#C8B48A><b>Yaşlı sipahi</b></color>\n";

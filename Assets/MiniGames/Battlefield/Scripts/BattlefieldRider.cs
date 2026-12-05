@@ -11,7 +11,8 @@ namespace MiniGames.Battlefield
         Herald,
         Turgut,
         Envoy,
-        Guard
+        Guard,
+        OldBey   // baba (yaşlı bey): yağız at, koyu al kaftan, büyük ak kavuk, uzun ak sakal
     }
 
     /// <summary>
@@ -94,13 +95,17 @@ namespace MiniGames.Battlefield
                     hatAccent = new Color(0.10f, 0.10f, 0.12f); beard = new Color(0.10f, 0.08f, 0.07f); saddle = new Color(0.16f, 0.18f, 0.32f);
                     kalpak = true; whiteFlag = true;
                     break;
+                case RiderStyle.OldBey:
+                    coat = new Color(0.10f, 0.08f, 0.08f); robe = new Color(0.40f, 0.07f, 0.11f); hat = new Color(0.96f, 0.95f, 0.92f);
+                    hatAccent = new Color(0.62f, 0.10f, 0.10f); beard = new Color(0.94f, 0.94f, 0.92f); saddle = new Color(0.40f, 0.07f, 0.11f);
+                    break;
                 default:
                     coat = new Color(0.28f, 0.17f, 0.11f); robe = new Color(0.55f, 0.10f, 0.10f); hat = new Color(0.62f, 0.63f, 0.66f);
                     hatAccent = new Color(0.62f, 0.63f, 0.66f); beard = new Color(0.14f, 0.10f, 0.08f); saddle = new Color(0.55f, 0.10f, 0.10f);
                     helmet = true;
                     break;
             }
-            if (riderless) coat = new Color(0.72f, 0.72f, 0.70f); // Kır
+            if (riderless && style == RiderStyle.Guard) coat = new Color(0.72f, 0.72f, 0.70f); // Kır
 
             Material coatM = M(coat), dark = M(new Color(0.10f, 0.08f, 0.07f)), saddleM = M(saddle), leather = M(new Color(0.26f, 0.16f, 0.09f));
             // --- At ---
@@ -161,7 +166,7 @@ namespace MiniGames.Battlefield
 
             TrainingVisualUtils.CreatePart("Neck", PrimitiveType.Cylinder, rr, new Vector3(0f, 0.66f, 0f), Vector3.zero, new Vector3(0.12f, 0.06f, 0.12f), skin);
             TrainingVisualUtils.CreatePart("HeadR", PrimitiveType.Sphere, rr, new Vector3(0f, 0.8f, 0.01f), Vector3.zero, new Vector3(0.23f, 0.26f, 0.24f), skin);
-            TrainingVisualUtils.CreatePart("Beard", PrimitiveType.Cube, rr, new Vector3(0f, 0.7f, 0.1f), new Vector3(10f, 0f, 0f), new Vector3(0.18f, style == RiderStyle.Lala ? 0.2f : 0.12f, 0.08f), beardM);
+            TrainingVisualUtils.CreatePart("Beard", PrimitiveType.Cube, rr, new Vector3(0f, 0.7f, 0.1f), new Vector3(10f, 0f, 0f), new Vector3(0.18f, style == RiderStyle.Lala ? 0.2f : style == RiderStyle.OldBey ? 0.24f : 0.12f, 0.08f), beardM);
             if (helmet)
             {
                 TrainingVisualUtils.CreatePart("Helmet", PrimitiveType.Sphere, rr, new Vector3(0f, 0.88f, 0f), Vector3.zero, new Vector3(0.25f, 0.24f, 0.25f), M(hat, 0.55f, 0.6f));
@@ -174,6 +179,12 @@ namespace MiniGames.Battlefield
             else if (style == RiderStyle.Herald)
             {
                 TrainingVisualUtils.CreatePart("Bork", PrimitiveType.Cylinder, rr, new Vector3(0f, 1.02f, -0.02f), new Vector3(-8f, 0f, 0f), new Vector3(0.22f, 0.16f, 0.22f), hatM);
+            }
+            else if (style == RiderStyle.OldBey)
+            {
+                // büyük ak kavuk + al külah
+                TrainingVisualUtils.CreatePart("Sarik", PrimitiveType.Sphere, rr, new Vector3(0f, 0.97f, 0f), Vector3.zero, new Vector3(0.4f, 0.25f, 0.39f), hatM);
+                TrainingVisualUtils.CreatePart("Kulah", PrimitiveType.Cylinder, rr, new Vector3(0f, 1.08f, 0f), Vector3.zero, new Vector3(0.15f, 0.07f, 0.15f), hatAcc);
             }
             else
             {
@@ -190,7 +201,7 @@ namespace MiniGames.Battlefield
                 Flag.transform.localPosition = new Vector3(0f, -0.46f - 0.92f, -0.77f);
                 Flag.transform.localRotation = Quaternion.Euler(40f, 0f, -6f);
             }
-            else if (style == RiderStyle.AlpAga || style == RiderStyle.Guard || style == RiderStyle.Turgut)
+            else if (style == RiderStyle.AlpAga || style == RiderStyle.Guard || style == RiderStyle.Turgut || style == RiderStyle.OldBey)
             {
                 // kınında kılıç
                 TrainingVisualUtils.CreatePart("Scabbard", PrimitiveType.Cube, rr, new Vector3(-0.3f, -0.05f, -0.12f), new Vector3(-55f, 0f, 0f),
@@ -249,6 +260,43 @@ namespace MiniGames.Battlefield
             if (_armR != null) _armR.localRotation = Quaternion.Euler(angle, 0f, 6f);
         }
 
+        // --- Öksürük ve düşüş (baba; 2026-12-05) ---
+        private float _coughTimer, _coughDur = 1f;
+        private bool _fallen;
+        private float _fallT;
+        private Vector3 _fallFrom, _fallTo;
+        private Quaternion _fallRotFrom, _fallRotTo;
+
+        public bool Fallen => _fallen;
+        /// <summary>Düşmüş binicinin yerdeki yeri (düşmediyse atın yeri).</summary>
+        public Vector3 FallenPosition => _fallen ? _fallTo : transform.position;
+
+        /// <summary>Binici eyerde öne silkinerek öksürür.</summary>
+        public void Cough(float duration = 1.3f)
+        {
+            _coughDur = Mathf.Max(0.3f, duration);
+            _coughTimer = _coughDur;
+        }
+
+        /// <summary>Binici attan yana düşer (kan yok; yüz görünmez, yüzüstü yatar). At yerinde kalır, sonra boş sürülebilir.</summary>
+        public void Fall()
+        {
+            if (_fallen || _riderRoot == null) return;
+            _fallen = true;
+            _fallT = 0f;
+            _riderRoot.SetParent(transform.parent, true);
+            _fallFrom = _riderRoot.position;
+            _fallTo = BattlefieldWorld.Ground(_fallFrom + transform.right * 1.1f) + Vector3.up * 0.2f;
+            _fallRotFrom = _riderRoot.rotation;
+            _fallRotTo = Quaternion.Euler(0f, _yaw + 90f, 0f) * Quaternion.Euler(80f, 0f, 0f);
+        }
+
+        /// <summary>Düşmüş biniciyi gizler (sahne değişince).</summary>
+        public void HideFallenRider()
+        {
+            if (_fallen && _riderRoot != null) _riderRoot.gameObject.SetActive(false);
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -298,9 +346,26 @@ namespace MiniGames.Battlefield
             // At başını hafifçe oynatır; binici konuşurken başı sallanır
             float t = Time.time + _seed;
             if (_neck != null) _neck.localRotation = Quaternion.Euler(-38f + Mathf.Sin(t * 0.6f) * 3f + Mathf.Sin(_phase) * 5f * _moveBlend, Mathf.Sin(t * 0.37f) * 4f, 0f);
-            if (_riderRoot != null)
+            if (_fallen && _riderRoot != null)
+            {
+                if (_fallT < 1f)
+                {
+                    _fallT = Mathf.Min(1f, _fallT + dt / 0.9f);
+                    float k = _fallT * _fallT;
+                    _riderRoot.position = Vector3.Lerp(_fallFrom, _fallTo, k) + Vector3.up * Mathf.Sin(_fallT * Mathf.PI) * 0.25f;
+                    _riderRoot.rotation = Quaternion.Slerp(_fallRotFrom, _fallRotTo, k);
+                }
+            }
+            else if (_riderRoot != null)
             {
                 float pitch = Mathf.Sin(t * 0.8f) * 1.2f;
+                if (_coughTimer > 0f)
+                {
+                    _coughTimer -= dt;
+                    float ck = Mathf.Clamp01(1f - _coughTimer / _coughDur);
+                    pitch += Mathf.Abs(Mathf.Sin(ck * Mathf.PI * 3f)) * 9f * (1f - ck * 0.5f);
+                }
+
                 if (_talkTimer > 0f)
                 {
                     _talkTimer -= dt;

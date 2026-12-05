@@ -619,7 +619,8 @@ namespace MiniGames.MabeynWalk
             spawn.y = _groundY;
             _player.Initialize(mainCamera, spawn, YawOf(_fromDoor.Inward));
             _lastPlayerPos = _player.transform.position;
-            LockPlayer(true);
+            // Açılış kararması/kapı kapanması kilidi: sinematik değil, yumuşak (sol tık erken açar; IntroRoutine yine açar).
+            LockPlayer(true, true);
         }
 
         private void SetupAudio()
@@ -1072,7 +1073,8 @@ namespace MiniGames.MabeynWalk
                 return;
             }
             // öncü koşuyor (önce konuşma bitsin)
-            if (Time.time < _sibRunAt) { _sibling.FacePoint(pp); return; }
+            // (satırlar sol tıkla geçilip kuyruk bittiyse beklemeden koşar)
+            if (Time.time < _sibRunAt && _lineRunning) { _sibling.FacePoint(pp); return; }
             float dPlayer = FlatDistance(pp, t.position);
             float dGoal = FlatDistance(_sibStand, t.position);
             if (dGoal < 0.35f && !_sibling.IsWalking)
@@ -1267,19 +1269,29 @@ namespace MiniGames.MabeynWalk
         private IEnumerator LineRoutine()
         {
             _lineRunning = true;
+            bool skipped = false;
             while (_lines.Count > 0 && !_finishing)
             {
                 Line l = _lines.Dequeue();
                 _hud.ShowSubtitle(l.Text, l.Seconds);
                 if (l.Speaker != null) l.Speaker.Talk(l.Seconds * 0.8f);
                 float shown = 0f;
+                skipped = false;
                 while (shown < l.Seconds + 0.15f && !_finishing)
                 {
+                    // Sol tık satırı hemen geçirir (sıradaki satır onun yerini alır).
+                    if (DialogueInput.TryConsumeAdvance())
+                    {
+                        skipped = true;
+                        break;
+                    }
                     if (_lines.Count > 0 && shown >= Mathf.Min(1.8f, l.Seconds)) break;
                     shown += Time.deltaTime;
                     yield return null;
                 }
             }
+            // Geçilen satırın ardından sırada satır yoksa altyazı kalan süresince asılı kalmasın.
+            if (skipped && !_finishing) _hud.HideSubtitle();
             _lineRunning = false;
         }
 
@@ -1359,10 +1371,11 @@ namespace MiniGames.MabeynWalk
         // Yardımcılar
         // ------------------------------------------------------------------
 
-        private void LockPlayer(bool locked)
+        /// <param name="soft">Yumuşak kilit (yalnızca açılıştaki kararma/yerleşme): sol tık kontrolü erken geri verir.</param>
+        private void LockPlayer(bool locked, bool soft = false)
         {
             if (_player == null) return;
-            _player.SetInputLocked(locked);
+            _player.SetInputLocked(locked, soft);
             if (!locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;

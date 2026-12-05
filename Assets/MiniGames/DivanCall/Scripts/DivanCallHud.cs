@@ -36,6 +36,8 @@ namespace MiniGames.DivanCall
         private TextMeshProUGUI _subtitleText;
 
         private float _subtitleTimer;
+        private int _subtitleId;
+        private bool _subtitleHeld;
         private float _fadeAlpha;
         private float _fadeTarget;
         private float _fadeSpeed = 1f;
@@ -45,6 +47,7 @@ namespace MiniGames.DivanCall
         private const float BarHeight = 72f;
 
         public float FadeAlpha => _fadeAlpha;
+        public int CurrentSubtitleId => _subtitleId;
 
         public void Build()
         {
@@ -140,18 +143,39 @@ namespace MiniGames.DivanCall
             _barsTarget = on ? 1f : 0f;
         }
 
-        public void ShowSubtitle(string text, float seconds)
+        /// <summary>
+        /// Altyazı gösterir; dönen kimlik <see cref="HideSubtitle(int)"/> / <see cref="ReleaseSubtitle"/> içindir.
+        /// held=true: satırı bir coroutine bekliyor (sol tıkla geçmeyi o yapar; Tick tığı tüketmez).
+        /// held=false: kendiliğinden sönen satır; Tick sol tıkla (DialogueInput) erken söndürür.
+        /// </summary>
+        public int ShowSubtitle(string text, float seconds, bool held = false)
         {
-            if (_subtitleText == null) return;
+            _subtitleId++;
+            _subtitleHeld = held;
+            if (_subtitleText == null) return _subtitleId;
             _subtitleText.text = text;
             _subtitlePanel.SetActive(true);
             _subtitleTimer = seconds;
+            return _subtitleId;
         }
 
         public void HideSubtitle()
         {
             _subtitleTimer = 0f;
+            _subtitleHeld = false;
             if (_subtitlePanel != null) _subtitlePanel.SetActive(false);
+        }
+
+        /// <summary>Yalnızca hâlâ ekrandaki satır bu kimlikteyse gizler (araya başka satır girdiyse dokunmaz).</summary>
+        public void HideSubtitle(int id)
+        {
+            if (id == _subtitleId) HideSubtitle();
+        }
+
+        /// <summary>Satırı bekleyen coroutine bıraktı; kalan süresi Tick'te sol tıkla geçilebilir.</summary>
+        public void ReleaseSubtitle(int id)
+        {
+            if (id == _subtitleId) _subtitleHeld = false;
         }
 
         public void SetFadeImmediate(float alpha)
@@ -166,14 +190,24 @@ namespace MiniGames.DivanCall
             _fadeSpeed = Mathf.Abs(_fadeTarget - _fadeAlpha) / Mathf.Max(0.05f, seconds);
         }
 
-        public void Tick(float dt)
+        /// <summary>Her kare. Kendiliğinden sönen (held olmayan) satır sol tıkla geçildiyse true döner.</summary>
+        public bool Tick(float dt)
         {
+            bool skipped = false;
             if (_subtitleTimer > 0f)
             {
-                _subtitleTimer -= dt;
-                if (_subtitleTimer <= 0f && _subtitlePanel != null)
+                if (!_subtitleHeld && DialogueInput.TryConsumeAdvance())
                 {
-                    _subtitlePanel.SetActive(false);
+                    HideSubtitle();
+                    skipped = true;
+                }
+                else
+                {
+                    _subtitleTimer -= dt;
+                    if (_subtitleTimer <= 0f && _subtitlePanel != null)
+                    {
+                        _subtitlePanel.SetActive(false);
+                    }
                 }
             }
 
@@ -190,6 +224,7 @@ namespace MiniGames.DivanCall
                 if (_barTop != null) _barTop.sizeDelta = new Vector2(0f, h);
                 if (_barBottom != null) _barBottom.sizeDelta = new Vector2(0f, h);
             }
+            return skipped;
         }
     }
 }

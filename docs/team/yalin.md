@@ -17,9 +17,10 @@
 | Tambur ve Gazel | `Assets/MiniGames/TamburGazel/` | `TamburGazel_Scene` | `MainWorld` | `(36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Kabus — Ahırdaki Karabasan | `Assets/MiniGames/NightmareStable/` | `NightmareStable_Scene` | `DreamWorld` | `(-14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Kabus — Kardeşleri Topla (sıcak-soğuk çubuklu) | `Assets/MiniGames/NightmarePalace/` | `NightmarePalace_Scene` | `DreamWorld` | `(14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
-| Otağ — Savaş Masası (Chapter III; önce ordugâh girişi, sonra harita masasında çıkarım; Alp Ağa, Turgut, Lala, keşif eri) | `Assets/MiniGames/WarCouncil/` | `WarCouncil_Scene` | `MainWorld` | `(-46, 0, 40)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. Zincirde Chapter II şafağından ("Dört yıl sonra") açılır, anahtar beklemez. Akşamüstü ordugâhta yürüyerek başlar (askerlerden ağabeyin ölümü), otağa yürüyerek girilir; mühürde `ch3_war_*` yazar; şafakta yürüyerek çıkılır, [E] Atına bin → Battlefield |
-| Meydan — Karaca Bey'e Karşı (Chapter III; komuta + beyin kendi hücumu) | `Assets/MiniGames/Battlefield/` | `Battlefield_Scene` | `MainWorld` | `(46, 0, 46)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. `ch3_war_*` okur; sonda `ch3_battle_done`, `ch3_battle_outcome` (iyi/pahali/agir) yazar → hub'a dönmez: karanlık ekranda kalıcı "Devam edecek…" (sonraki Ch3 sahnesi gelene kadar) |
-| Kabus — Layık (Chapter III sonu; babanın ruhundan kaçış, sonunda itiraf) | `Assets/MiniGames/NightmareFather/` | `NightmareFather_Scene` | `DreamWorld` | `(16, 0, 28)` | Derleniyor (proje kopyasıyla `dotnet build`, 0 hata, 0 uyarı); Unity'de açılıp oynanmadı. Giriş: `EnterMiniGame("NightmareFather_Scene", "nightmare_father", …)`, anahtar beklemez (`ch3_battle_outcome` varsa bir cevabı değiştirir). Sonda `ch3_nightmare_done`=1, `nightmare3_caught_count` yazar → doğrudan `FinalOffice` (Eylül; `MiniGames/FinalOffice_Def`), hub'a dönmez. Tasarım: `docs/senaryo-yetiskinlik.md` §5.3 karar notu. Elif'in `FatherShadowParkour`'undan ayrı bir oyun |
+| Otağ — Savaş Masası (Chapter III; önce ordugâh girişi, sonra harita masasında çıkarım; masanın başında baba, Alp Ağa, Turgut, Lala, keşif eri) | `Assets/MiniGames/WarCouncil/` | `WarCouncil_Scene` | `MainWorld` | `(-46, 0, 40)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. Zincirde Chapter II şafağından ("Dört yıl sonra") açılır, anahtar beklemez. Akşamüstü ordugâhta yürüyerek başlar (askerlerden ağabeyin ölümü), otağa yürüyerek girilir; mühürde `ch3_war_*` yazar; şafakta yürüyerek çıkılır, [E] Atına bin → Battlefield |
+| Meydan — Karaca Bey'e Karşı (Chapter III; komuta + babanın ardından hücum; baba düşer, naaş başında ilk "Beyim.") | `Assets/MiniGames/Battlefield/` | `Battlefield_Scene` | `MainWorld` | `(46, 0, 46)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. `ch3_war_*` okur; sonda `ch3_battle_done`, `ch3_battle_outcome` (iyi/pahali/agir) yazar → hub'a dönmez: kararma → `NightmareFather` |
+
+| Kabus — Layık (Chapter III sonu; baba o gün meydanda düştü, o gece ruhu divanda bizi arar: saklambaç + kovalamaca) | `Assets/MiniGames/NightmareFather/` | `NightmareFather_Scene` | `DreamWorld` | `(16, 0, 28)` | Derleniyor (proje kopyasıyla `dotnet build`, NightmareFather'da 0 hata / 0 uyarı); Unity'de açılıp oynanmadı. **2026-12-05 yeniden yazıldı (kullanıcı kararı):** tek mekân `DivanRoom` (gece, kâbus hali; okunaklı mor-lacivert ışık, ay huzmeleri, kubbe ışığı, alçak kandiller; ruhun elinde soğuk kandil). Kayan odalar, kapı/mühür sistemi, nefes, kırmızı mühür ipleri ve [E] itirafı kaldırıldı. [E] Saklan / Çık: kapı kanatları, sütunlar, minderler, perdeler, taht. Ruh arar, görürse kovalar; her tur ~40-70 sn sonra yerini bilir (`findAfterSeconds` 46/40/34). Tam 3 yakalanma: "Bana layık olamadın." → "Elimden geleni yapıyorum, baba." / "Tahta layık olamadın." → "Böyle olsun istememiştim." / "Uğruna öldüğüm beyliğe layık olmadın." → "Ben hiç bey olmak istemiyorum." → sessizlik, ruh tahtın gölgesine çöker. ~3-4 dk. Giriş: `EnterMiniGame("NightmareFather_Scene", "nightmare_father", …)`, anahtar beklemez. Sonda `ch3_nightmare_done`=1, `nightmare3_caught_count` (=3) yazar → doğrudan `FinalOffice` (Eylül; `MiniGames/FinalOffice_Def`), hub'a dönmez. Tasarım: `docs/senaryo-yetiskinlik.md` §5.3 karar notu. Elif'in `FatherShadowParkour`'undan ayrı bir oyun |
 
 ## Kısa Hatırlatma (Conflict Önleme)
 - Kendi mini-game'lerini mutlaka `Assets/MiniGames/<MiniGameAdi>/` klasörü altında geliştir.
@@ -131,7 +132,8 @@ Kabus 1'in sonundan devam eder; yine çizgisel, ışınlanma en az (yalnızca uz
 
 Sıra: **Kabus 1 → "Altı yıl sonra" → Şehzadenin Odası (sabah) → Harem yürüyüşü (sabah) → Saray bahçesinden geçiş → Okçuluk (Talimhane) → Kılıç → Domuz Kovalamacası (av) → (dönüş, kararma)
 dış kapı → Mabeyn → Divan (İmparator sefere çağırır) → Mabeyn → harem ana kapısı → Harem yürüyüşü (akşam, kol A) → Şehzadenin Odası (gece) → Kabus 2: Kardeşleri Topla → Şafak →
-"Dört yıl sonra" → Chapter III: Otağ (WarCouncil) → Meydan (Battlefield) → "Devam edecek…"**. Hiçbir adım hub'a dönmez.
+"Dört yıl sonra" → Chapter III: Otağ (WarCouncil) → Meydan (Battlefield; baba düşer) → Kâbus 3: Baba (NightmareFather) → Final**.
+ Hiçbir adım hub'a dönmez.
 
 Oynanış Chapter I üslubundadır: kısa altyazı, iç ses, tek görev satırı, [E] istemleri, kararmalar. Sonuç paneli, puan kutusu,
 kutulu ara yazı, "tekrar dene" seçeneği ya da bölüm sonu kartı yoktur (Elif'in üç oyununda yalnızca hikâye modunda; aşağıya bak).
@@ -198,19 +200,44 @@ Okçuluk (atış yerine yürürken de), Kılıç, Domuz Kovalamacası, Otağ, Me
 
 ## Chapter III (taslak)
 
-Hikâye: `docs/senaryo-yetiskinlik.md` §2 (2026-12-05'te yeniden yazıldı). Baba sağ ama yatalak (nüzul), beyliği sağlığında
-devreder; Chapter II'deki ağabey veliahtlık ziyafetinde şerbetten **zehirlenir** (kahramanın kadehini almıştı); kahraman bey olur;
-ilk sınavı sınır ırmağını geçen **Karaca Bey**: Otağ (`WarCouncil`) → Meydan (`Battlefield`), ikisi de yapılıyor.
+Hikâye: `docs/senaryo-yetiskinlik.md` §2 (2026-12-05'te yeniden yazıldı). Chapter II'deki ağabey veliahtlık ziyafetinde şerbetten
+**zehirlenir** (kahramanın kadehini almıştı); kahraman **veliaht** olur; ilk sınavı sınır ırmağını geçen **Karaca Bey**: Otağ
+(`WarCouncil`) → Meydan (`Battlefield`). **Kullanıcı kararı (2026-12-05): "Baba savaşta ölsün."** Baba yatalak değil (nüzul /
+"beyliği sağlığında devir" kaldırıldı): yaşına rağmen seferi kendisi yönetir, meydanda düşer; kahraman babasının naaşı başında
+Alp Ağa'nın ilk "Beyim."iyle bey olur → o gece Kâbus 3 (NightmareFather).
+
+- **Baba savaşta ölür (2026-12-05) — Otağ / Meydan uygulaması:**
+  - **Ordugâh** (`WarCouncilCamp.cs`, `PoisonRumors.cs`): ateş başı fısıltısı artık "Yaşlı bey bu yaşta sefere çıkılmaz derdi.
+    Oğlunu gömdü, kalktı geldi. Attan inerken öksürüyordu." · "Küçüğü veliaht yaptı…" (zehir satırları aynı), "Sus. Şehzade
+    geçiyor."; yaşlı sipahi "Bütün gece öksürdü diyorlar" / "Yarın ön safa çıkmasın, şehzadem."; hekimin selamında babanın göğsü;
+    kapıda Lala "Öksürüğü artmış. Hekim 'yatsın' dedi; dinlemedi." Ch3 boyunca kahramana "şehzadem" denir (bey = baba); altyazı
+    etiketi "Şehzade". Şafakta fısıltı "Yaşlı bey ön safta duracakmış…" → "Sus! Şehzade çıktı." → baba yağız atının üstünde
+    ("Uyuyabildin mi?" / "Biraz, baba." / "Ben ilk seferimden önce hiç uyumadım." / "Bin atına. Irmakta görüşürüz.") ve önden
+    ırmağa sürer.
+  - **Otağ** (`WarCouncilFather.cs`, `WarFigure.OldBey`): baba harita masasının başında (güney) makamda bağdaş kurup oturur, arada
+    öksürür. Açılış: "Geldin." · "Ağabeyin olsa taşları şimdiden dizmişti." · "Ben dinleyeceğim. Sen söyle." Mühürde: "Ben olsam…"
+    (öksürür) "Yok. Sen koydun. Öyle olsun." ve "Gün ağarmadan atlanın"dan sonra "Ben de atlanacağım." — Alp: "Beyim, hekim—" —
+    "Hekim yatsın." Çıkarım oyunu (raporlar, keşif, taşlar, mühür) değişmedi.
+  - **Meydan** (`BattlefieldFather.cs`, `RiderStyle.OldBey`, `BattlefieldRider.Fall/Cough`): baba komuta tepesinde sancağın dibinde.
+    Hat yarılınca "Turgut'u orada bırakmam." deyip önden iner (Alp: "Beyim! Durun—!" → "Şehzadem, kalın burada!"); [W] Babanın
+    ardından sür / [E] Tepede kal; 20 sn'de Lala "Baban gitti, şehzadem." Düşman bozulduğu an (`Rescue`) baba attan düşer — her
+    sonuçta. Hücumda "Bey! …Bey düştü!" → iç ses "Baba."; tepede kalınca "…Beyin atı. Boş geliyor." → "Ben tepedeydim."
+    Sonrası: ırmak kıyısında kaftanıyla örtülü naaş (yüz görünmez, kavuk yanında, yağız at boş), iç ses "Yüzünü örtmüşler.",
+    Turgut "Beni çıkarmaya indi.", Alp Ağa **"Beyim."** (herkes eğilir), iç ses "Ben istemedim ki." → kayıp raporu → elçi /
+    çekilme → "Ağır mı?… Ağırmış." → NightmareFather. İç ses etiketi naaştan önce "Şehzade (içinden)", sonra "Bey (içinden)".
+  - **Sol tık:** WarCouncil ve Battlefield'da bütün satır beklemeleri `Game.Core.DialogueInput.Wait` (sıradaki sözler de sol
+    tıkla geçer); hücumda (kılıç) `DialogueInput.Suppressed = true`, düşman bozulunca false.
+  - Yeni dosyalar: `WarCouncilFather.cs`, `BattlefieldFather.cs` (+ `.meta`). Proje kopyasıyla `dotnet build` 0 hata.
 
 - **Zincire bağlandı (2026-12-05):** Chapter II şafağı → karanlıkta "Dört yıl sonra" (PrinceRoom `ch2_dawn` sonu) → Otağ → Meydan.
-  Meydan bitince (`ch3_battle_done`, `ch3_battle_outcome` yazılır) hub'a dönülmez: ekran kararır, ses söner ve karanlıkta sade
-  **"Devam edecek…"** başlığı belirip kalır (`BattlefieldManager.EndOfStoryRoutine`, `BattlefieldHud.ShowEndTitle`; kutu / düğme yok).
-  Sonraki Chapter III sahnesi yazılınca `EndOfStoryRoutine` ona geçecek şekilde değiştirilmeli. Otağ'ın sonuç / skor paneli yok
+  Meydan bitince (`ch3_battle_done`, `ch3_battle_outcome` yazılır) hub'a dönülmez: ekran kararır, ses söner ve doğrudan
+  Kâbus 3'e (`NightmareFather`) geçilir (`BattlefieldManager.EndOfStoryRoutine`; kutu / düğme yok). Otağ'ın sonuç / skor paneli yok
   (keşif raporu kâğıdı oyunun parçası). Otağ'ın yedek "Battlefield yoksa hub" yolu kaldırıldı.
 - **Ordugâh girişi (2026-12-05, `WarCouncilCamp.cs`, `WarCouncilCampEnvironment.cs`):** "Dört yıl sonra"dan sonra akşamüstü
   ordugâhın kuzey ucunda (ırmağa, Karaca'nın ateşlerine bakarak) açılır; iç ses → "Otağa git". Yolda iki kaçınılmaz konuşma:
-  ateş başında iki nefer (baba nüzulden yatalak, beylik sağlığında devredildi, veliaht ziyafette şerbetten sonra sabahı görmedi,
-  hekimin "yemekten dokundu"su → "Sus. Bey geçiyor." → iç ses: "Seninki daha soğuk. Ver bakalım."), otağ kapısında suyu önce
+  ateş başında iki nefer (yaşlı bey oğlunu gömüp bu yaşta sefere çıktı, küçüğü veliaht yaptı, veliaht ziyafette şerbetten sonra
+  sabahı görmedi, hekimin "yemekten dokundu"su → "Sus. Şehzade geçiyor." → iç ses: "Seninki daha soğuk. Ver bakalım."),
+ otağ kapısında suyu önce
   kendisi içen saka çocuğu ve yarım kalan "kimi Gülbahar, kimi Nigâr…" → Lala karşılar. İsteğe bağlı [E] Konuş (en fazla iki
   soru, [1] / [2]): yaşlı sipahi, hekim, aşçı, saka çocuğu, üvey kardeşler, Lala; akıncı ateşinde fısıltı. [E] Otağa gir →
   perde açılır, Lala önden girer, oyuncu yürüyerek girer → çok kısa kararma (ışık gece iç mekânına döner) → meclis (değişmedi).
@@ -340,3 +367,21 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   Bilinen sınır: oyunların kendi girdisi (E, tık) duraklatmada susturulmaz; isteyen oyun `Game.MainMenu.PauseMenu.IsPaused`'a bakabilir.
 - **Core'a küçük ek (Elif'in bilgisine):** `MiniGameBuildSettingsSync` ana menü sahnesini varsa Build Settings'te hep 0. sıraya
   koyar; menüye "MiniGames > Ana Menü Sahnesini Aç (MainMenu)" eklendi.
+
+## Diyaloğu sol tıkla geçme + kontrol kurtarma (2026-12-05)
+- **`Game.Core.DialogueInput`** (`Assets/Core/Scripts/DialogueInput.cs`, yeni): `yield return DialogueInput.Wait(secs)` satır
+  süresini bekler, sol tıkla erken biter; `TryConsumeAdvance()` kendi döngüler için (bir tık = bir satır). `Suppressed = true`
+  sol tığın oyun girdisi olduğu fazlarda (sahne yüklenince false). Kart açıkken, duraklatmada, imleç serbestken UI üstüne tıkta
+  geçmez. `IsLineActive`: satır ekranda mı. Uygulanan sahneler: Ahır, Tambur, Saklambaç, Adaçayı, Harem/Mabeyn yürüyüşleri,
+  Aşık Kemiği, Divan (Ch1+Ch2), Oda (tüm modlar), Kâbus Ahır/Saray, Elif'in oyunlarının yalnızca hikâye yolları (Okçuluk tur
+  sonu + yürüyüş, Kılıç tur sonu, Av sonu). Atışta / kılıç turunda / kovalamacada / aşık atışında / yaba elindeyken Suppressed.
+- **Core'a küçük ek (Elif'in bilgisine) — `FirstPersonController`:** eski `SetInputLocked(bool)` aynen = SERT kilit (tık açmaz).
+  Yeni `SetInputLocked(bool, bool softLock)`: YUMUŞAK kilit; ekranda satır yokken, Suppressed değilken, kart/duraklatma yokken
+  sol tık kilidi açar + imleci kilitler (`ControlRecovered` olayı). Sert kilit üstüne yumuşak istenirse sert kalır. Yalnızca açılış
+  kararması/yerleşme kilitleri yumuşak (Ahır, Adaçayı, Saklambaç, Harem, Mabeyn, Kâbus Ahır); sinematikler sert. `IsInputLocked`,
+  `IsSoftLocked` eklendi. `MissionBriefing`: duraklatma açıkken H ile kart açılmaz (kapanınca oyunu menünün altında yürütüyordu).
+- **Okçuluk yürüyüşü (hikâye):** doğma artık `MK_PlayerSpawn` işaretçisinden; örtüşüyorsa atış yerine doğru boş yer aranır.
+  Yürüyüş çarpışması yalnızca Talimhane collider'larını sayar, ilk-örtüşme (mesafe 0) temasını engel saymaz; gövde bir
+  collider'a gömülü takılırsa (0.8 sn ilerleyemezse) içinden çıkana dek çarpışma kapanır (uyarı log'u). Walker açıkça kilitsiz başlar.
+- Not: Editörde Input System varsayılanı klavyeyi yalnızca Game view odaktayken iletir; "açılışta yürüyemiyorum, tıklayınca düzeliyor"
+  durumlarının bir kısmı budur (Game view'a tık odaklar).

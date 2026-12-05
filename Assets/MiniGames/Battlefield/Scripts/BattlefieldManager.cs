@@ -7,18 +7,24 @@ using UnityEngine;
 namespace MiniGames.Battlefield
 {
     /// <summary>
-    /// Cenk Meydanı (Chapter III): yeni bey ilk savaşını yönetir — önce komuta tepesinden emir verir, sonra hat yarılınca
+    /// Cenk Meydanı (Chapter III): veliaht şehzade ilk savaşını yönetir — önce komuta tepesinden emir verir, sonra hat yarılınca
     /// (isterse) kendisi hücuma kalkar. Birinci şahıs; kaybetme yok, sonuç değişir, oyun hep devam eder.
+    /// 2026-12-05 kullanıcı kararı ("Baba savaşta ölsün."): yaşlı bey de meydandadır (BattlefieldFather.cs). Komutayı oğluna
+    /// bırakmıştır; hat yarılınca ilk o atılır ve düşman bozulduğu anda düşer (her sonuçta). Savaş sonrası yürüyüşte şehzade
+    /// babasının örtülü naaşını bulur; Alp Ağa ilk kez "Beyim." der — kahraman burada bey olur. Ondan önce herkes ona "şehzadem" der.
     ///
     /// Akış:
     ///  1. Şafak, komuta tepesinde atın üstünde (BattlefieldManager.cs): Alp Ağa gelir, saflar plana göre dizilidir, Lala konuşur.
     ///  2. Komuta (BattlefieldCommand.cs): 1-4 / yön tuşlarıyla bölüklere emir; sancaktar bayrakla işaret verir, mehter
     ///     ritmi değişir. Zamanlama önemli: düşman suya girince ok, suda saplanınca sipahi. Plan zorluğu değiştirir.
-    ///  3. Hat yarılır (her zaman; yeri plana bağlı): azap dağılır, Turgut kuşatılır. Alp Ağa "Beyim, kalın burada!" —
-    ///     W ile hücum (asıl yol) ya da E ile tepede kal; 20 sn beklenirse Lala "Baban da giderdi." der, at kendiliğinden yürür.
+    ///  3. Hat yarılır (her zaman; yeri plana bağlı): azap dağılır, Turgut kuşatılır. Baba "Turgut'u orada bırakmam." deyip
+    ///     önden iner, Alp Ağa "Beyim! Durun—!", sonra şehzadeye "Şehzadem, kalın burada!" — W ile babanın ardından hücum
+    ///     (asıl yol) ya da E ile tepede kal; 20 sn beklenirse Lala "Baban gitti, şehzadem." der, at kendiliğinden yürür.
     ///  4. Hücum (BattlefieldCharge.cs): atla yokuş aşağı, sol tıkla kılıç; Turgut'a yetişince düşman bozulur. Ölüm yok.
     ///  5. Sonrası (BattlefieldAftermath.cs): duman, sessizlik; yaya olarak ölüler arasından yürü, askerlerin fısıltıları
-    ///     (zehir meselesi; çözülmez), Alp Ağa'nın kayıp raporu, elçi ya da geri çekilen düşman, iç ses: "Ağırmış."
+    ///     (zehir meselesi; çözülmez), ırmak kıyısında babanın örtülü naaşı, Alp Ağa'nın "Beyim."i, kayıp raporu, elçi ya da
+    ///     geri çekilen düşman, iç ses: "Ağırmış."
+    ///  Satır beklemeleri Game.Core.DialogueInput ile (sol tık satırı geçirir; hücumda kapalı).
     ///     Sonra PlayerPrefs ch3_battle_done=1, ch3_battle_outcome (iyi | agir | pahali). Hub'a dönülmez: ekran kararır ve
     ///     Kâbus 3'e (NightmareFather) geçilir (EndOfStoryRoutine).
     /// Tab / View (geliştirici kısayolu) her an hub'a döndürür.
@@ -162,6 +168,8 @@ namespace MiniGames.Battlefield
             // Beyliğin büyük sancağı (tepeye dikili)
             _beylik = BattlefieldBanner.Create("BeylikSancagi", _bannerRoot, new Color(0.58f, 0.08f, 0.08f), new Color(0.88f, 0.72f, 0.3f), 6.5f);
             _beylik.transform.position = BattlefieldWorld.Ground(spot.x + 5.5f, spot.z - 3.5f);
+
+            CreateFather();
         }
 
         private Vector3 UnitSpot(string region, Vector3 localOffset)
@@ -245,6 +253,7 @@ namespace MiniGames.Battlefield
                 HandleSwordInput();
             }
             if (_walkActive) WalkTick(dt);
+            FatherTick(dt);
             TickVolleys(dt);
 
             float t = Time.time;
@@ -273,11 +282,35 @@ namespace MiniGames.Battlefield
         private void TickCallouts(float dt)
         {
             if (_calloutGap > 0f) _calloutGap -= dt;
+            // sıradan gelen söz ekrandayken sol tık onu geçirir
+            if (_calloutShowing && _hud.SubtitleVisible && DialogueInput.TryConsumeAdvance())
+            {
+                _calloutShowing = false;
+                _hud.HideSubtitle();
+            }
             if (_hud.SubtitleVisible || _calloutGap > 0f || _callouts.Count == 0) return;
             Line l = _callouts.Dequeue();
             _hud.Say(l.Speaker, l.Text, l.Dur);
+            _calloutShowing = true;
             if (l.Who != null) l.Who.Talk(l.Dur * 0.8f);
             _calloutGap = 0.35f;
+        }
+
+        private bool _calloutShowing;
+
+        /// <summary>Akış içindeki satır (sıra dışı): sıradaki söz geçirmesini kapatır.</summary>
+        private void ShowLine(string speaker, string text, float dur)
+        {
+            _hud.Say(speaker, text, dur);
+            _calloutShowing = false;
+        }
+
+        /// <summary>Satır bekleme (DialogueInput): sol tıkla erken biter, geçilen satırın altyazısı kapanır.</summary>
+        private IEnumerator LineWait(float seconds)
+        {
+            float start = Time.time;
+            yield return DialogueInput.Wait(seconds);
+            if (Time.time - start < seconds - 0.02f) _hud.HideSubtitle();
         }
 
         /// <summary>Komuta anında kısa söz (sıraya girer; acil olan sırayı temizler).</summary>
@@ -295,9 +328,9 @@ namespace MiniGames.Battlefield
 
         private IEnumerator SayWait(string speaker, string text, float dur, BattlefieldRider who = null, float gap = 0.35f)
         {
-            _hud.Say(speaker, text, dur);
+            ShowLine(speaker, text, dur);
             if (who != null) who.Talk(dur * 0.85f);
-            yield return new WaitForSeconds(dur + gap);
+            yield return LineWait(dur + gap);
         }
 
         private void LockCursor()
@@ -340,7 +373,7 @@ namespace MiniGames.Battlefield
 
             MissionBriefing.Show(
                 "CENK MEYDANI",
-                "Karaca Bey sınır ırmağını geçmek üzere. Babanın yerine ilk kez sen komuta ediyorsun. Saflar savaş meclisinde kararlaştırdığın gibi dizildi.",
+                "Karaca Bey sınır ırmağını geçmek üzere. Baban yanında, ama emri ilk kez sen veriyorsun. Saflar savaş meclisinde kararlaştırdığın gibi dizildi.",
                 new[]
                 {
                     "Komuta tepesinden ovayı izle. Sağ tık / LT ile dikkatle bak.",
@@ -363,15 +396,15 @@ namespace MiniGames.Battlefield
             }
             _alp.FacePoint(spot + new Vector3(0f, 0f, 30f));
 
-            yield return SayWait(BattlefieldHud.SpeakerAlp, "“Beyim. Saflar dediğiniz gibi dizildi.”", 3.2f, _alp);
+            yield return SayWait(BattlefieldHud.SpeakerAlp, "“Beyim. Şehzadem. Saflar dediğiniz gibi dizildi.”", 3.2f, _alp);
             yield return SayWait(BattlefieldHud.SpeakerAlp, DeploymentLine(), 5.6f, _alp);
             yield return SayWait(BattlefieldHud.SpeakerAlp, ScoutLine(), 4.6f, _alp);
             _lala.FacePoint(_rider.transform.position);
-            yield return SayWait(BattlefieldHud.SpeakerLala, "“Bu tepede ağabeyin duracaktı… Şimdi sen duruyorsun, şehzadem. Beyim.”", 4.6f, _lala);
-            yield return SayWait(BattlefieldHud.SpeakerLala, "“Baban bu saatte hiç konuşmazdı. Beklerdi. Irmak acele edeni sever.”", 4.4f, _lala, 0.6f);
+            yield return SayWait(BattlefieldHud.SpeakerLala, "“Bu tepede ağabeyin duracaktı… Şimdi sen duruyorsun, şehzadem.”", 4.2f, _lala);
+            yield return FatherDawnRoutine();
             _lala.FacePoint(spot + new Vector3(0f, 0f, 30f));
             _herald.FacePoint(_rider.transform.position);
-            yield return SayWait(BattlefieldHud.SpeakerHerald, "“Emrinizi bayrakla gösteririm, beyim. Mehter duyurur.”", 3.4f, _herald);
+            yield return SayWait(BattlefieldHud.SpeakerHerald, "“Emrinizi bayrakla gösteririm, şehzadem. Mehter duyurur.”", 3.4f, _herald);
             _herald.FacePoint(spot + new Vector3(0f, 0f, 30f));
             _hud.SetCinematic(false);
         }
@@ -384,9 +417,10 @@ namespace MiniGames.Battlefield
 
         private string ScoutLine()
         {
-            if (_plan.Scouts <= 0) return "“Gözcü yollamadık. Irmağın öte yanı sis… Gözümüz kulağımız açık olsun, beyim.”";
+            if (_plan.Scouts <= 0) return "“Gözcü yollamadık. Irmağın öte yanı sis… Gözümüz kulağımız açık olsun, şehzadem.”";
             if (_plan.Scouts == 1) return "“Gözcümüz döndü. Kampta ateş çokmuş; nereden geçecekleri belli değil.”";
-            return "“Gözcüler döndü. Gece kampta at kişnemesi çokmuş… Yola çıkınca ilk biz duyarız, beyim.”";
+            return "“Gözcüler döndü. Gece kampta at kişnemesi çokmuş… Yola çıkınca ilk biz duyarız, şehzadem.”";
+
         }
 
         // ------------------------------------------------------------------

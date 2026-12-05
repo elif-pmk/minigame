@@ -23,6 +23,7 @@ namespace MiniGames.NightmarePalace
         private TextMeshProUGUI _subtitleText;
 
         private float _subtitleTimer;
+        private bool _subtitleTapToSkip;
         private float _fadeAlpha;
         private float _fadeTarget;
         private float _fadeSpeed = 1f;
@@ -246,17 +247,23 @@ namespace MiniGames.NightmarePalace
             _holdFill.offsetMax = new Vector2(-2f, -2f);
         }
 
-        public void ShowSubtitle(string text, float seconds)
+        /// <param name="tapToSkip">
+        /// true: HUD kendi zamanlayıcısında sol tıkla satırı kapatır (bağımsız satırlar).
+        /// false: satırın süresini bir coroutine (LineWait) yönetiyor; HUD tığı tüketmez.
+        /// </param>
+        public void ShowSubtitle(string text, float seconds, bool tapToSkip = true)
         {
             if (_subtitleText == null) return;
             _subtitleText.text = text;
             _subtitlePanel.SetActive(true);
             _subtitleTimer = seconds;
+            _subtitleTapToSkip = tapToSkip;
         }
 
         public void HideSubtitle()
         {
             _subtitleTimer = 0f;
+            _subtitleTapToSkip = false;
             if (_subtitlePanel != null) _subtitlePanel.SetActive(false);
         }
 
@@ -300,6 +307,11 @@ namespace MiniGames.NightmarePalace
         {
             if (_subtitleTimer > 0f)
             {
+                // Bağımsız satır ekrandayken sol tık onu kapatır (bir tık = bir satır).
+                if (_subtitleTapToSkip && DialogueInput.TryConsumeAdvance())
+                {
+                    HideSubtitle();
+                }
                 _subtitleTimer -= dt;
                 if (_subtitleTimer <= 0f && _subtitlePanel != null)
                 {

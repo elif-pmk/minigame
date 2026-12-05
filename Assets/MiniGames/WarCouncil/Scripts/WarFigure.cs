@@ -15,7 +15,8 @@ namespace MiniGames.WarCouncil
         Hekim,    // ordu hekimi: koyu mor cübbe, ak sarık, kır sakal
         Cook,     // ordu aşçısı: açık önlük, takke
         Boy,      // saka çocuğu: kısa boy, sakalsız, elde ibrik
-        Noble     // üvey kardeşler (Gülbahar'ın oğulları): renkli kısa kaftan, kalpak, kılıç (variant: renk)
+        Noble,    // üvey kardeşler (Gülbahar'ın oğulları): renkli kısa kaftan, kalpak, kılıç (variant: renk)
+        OldBey    // baba (yaşlı bey): koyu al kaftan, kürk yaka, sırma kuşak, büyük ak kavuk, uzun ak sakal, hafif kambur
     }
 
     /// <summary>
@@ -41,6 +42,14 @@ namespace MiniGames.WarCouncil
         private float _seed;
         private float _armHold, _armHoldTarget;
         private CapsuleCollider _collider;
+        private Transform _skirt;
+        private float _stoop;                 // sabit öne eğiklik (yaşlı bey)
+        private float _coughTimer, _coughDur = 1f;
+        private bool _seated, _mounted;
+
+        public bool Seated => _seated;
+        public bool Mounted => _mounted;
+
 
         public bool IsWalking => _pathIndex < _path.Count;
         public float Height => _h;
@@ -65,6 +74,7 @@ namespace MiniGames.WarCouncil
                 case WarFigureStyle.Cook: f._h = 1.72f; break;
                 case WarFigureStyle.Boy: f._h = 1.38f; break;
                 case WarFigureStyle.Noble: f._h = 1.78f + (variant % 2) * 0.04f; break;
+                case WarFigureStyle.OldBey: f._h = 1.72f; f._stoop = 7f; break;
                 default: f._h = 1.74f + (variant % 3) * 0.03f; break;
             }
             f.Build(style, variant);
@@ -161,6 +171,12 @@ namespace MiniGames.WarCouncil
                     hat = new Color(0.26f, 0.18f, 0.12f); hatAccent = new Color(0.60f, 0.14f, 0.12f);
                     beard = new Color(0.12f, 0.09f, 0.07f); beardLen = 0.4f; skirtLen = 0.8f;
                     break;
+                case WarFigureStyle.OldBey:
+                    robe = new Color(0.40f, 0.07f, 0.11f); inner = new Color(0.84f, 0.70f, 0.36f);
+                    sash = new Color(0.80f, 0.63f, 0.26f); legs = new Color(0.20f, 0.12f, 0.08f);
+                    hat = new Color(0.96f, 0.95f, 0.92f); hatAccent = new Color(0.62f, 0.10f, 0.10f);
+                    beard = new Color(0.94f, 0.94f, 0.92f); beardLen = 1.5f;
+                    break;
                 default:
                     Color[] robes = { new Color(0.46f, 0.14f, 0.10f), new Color(0.30f, 0.22f, 0.14f), new Color(0.20f, 0.24f, 0.34f) };
                     robe = robes[Mathf.Abs(variant) % robes.Length];
@@ -201,9 +217,9 @@ namespace MiniGames.WarCouncil
             _torso = MakePivot("Torso", _visual, new Vector3(0f, hipY, 0f));
             TrainingVisualUtils.CreatePart("Chest", PrimitiveType.Capsule, _torso,
                 new Vector3(0f, H * 0.18f, 0f), Vector3.zero, new Vector3(H * 0.25f, H * 0.2f, H * 0.18f), robeMat);
-            TrainingVisualUtils.CreatePart("Skirt", PrimitiveType.Cylinder, _visual,
+            _skirt = TrainingVisualUtils.CreatePart("Skirt", PrimitiveType.Cylinder, _visual,
                 new Vector3(0f, H * (0.48f - 0.17f * skirtLen + 0.03f), 0f), Vector3.zero,
-                new Vector3(H * 0.27f, H * 0.17f * skirtLen, H * 0.21f), robeMat);
+                new Vector3(H * 0.27f, H * 0.17f * skirtLen, H * 0.21f), robeMat).transform;
             TrainingVisualUtils.CreatePart("Inner", PrimitiveType.Cube, _torso,
                 new Vector3(0f, H * 0.12f, H * 0.098f), Vector3.zero, new Vector3(H * 0.09f, H * 0.32f, H * 0.012f), innerMat);
             TrainingVisualUtils.CreatePart("Sash", PrimitiveType.Cylinder, _torso,
@@ -229,6 +245,12 @@ namespace MiniGames.WarCouncil
                         TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.12f, 0.08f), 0.3f));
                     TrainingVisualUtils.CreatePart("Hilt", PrimitiveType.Cube, _visual,
                         new Vector3(-H * 0.14f, H * 0.58f, H * 0.1f), new Vector3(20f, 0f, -10f), new Vector3(H * 0.07f, H * 0.012f, H * 0.012f), sashMat);
+                    break;
+                case WarFigureStyle.OldBey:
+                    // Kürk yaka
+                    TrainingVisualUtils.CreatePart("Kurk", PrimitiveType.Cylinder, _torso,
+                        new Vector3(0f, H * 0.34f, 0f), Vector3.zero, new Vector3(H * 0.31f, H * 0.04f, H * 0.25f),
+                        TrainingVisualUtils.CreateMaterial(new Color(0.40f, 0.29f, 0.19f), 0.05f));
                     break;
                 case WarFigureStyle.Scout:
                     // Omuzdan çapraz azık torbası
@@ -304,6 +326,13 @@ namespace MiniGames.WarCouncil
                 case WarFigureStyle.Boy:
                     TrainingVisualUtils.CreatePart("Takke", PrimitiveType.Sphere, _headPivot,
                         new Vector3(0f, H * 0.12f, 0f), Vector3.zero, new Vector3(H * 0.12f, H * 0.06f, H * 0.12f), hatMat);
+                    break;
+                case WarFigureStyle.OldBey:
+                    // Büyük ak kavuk + al tepe
+                    TrainingVisualUtils.CreatePart("Turban", PrimitiveType.Sphere, _headPivot,
+                        new Vector3(0f, H * 0.15f, 0f), Vector3.zero, new Vector3(H * 0.21f, H * 0.14f, H * 0.21f), hatMat);
+                    TrainingVisualUtils.CreatePart("TurbanTop", PrimitiveType.Cylinder, _headPivot,
+                        new Vector3(0f, H * 0.215f, 0f), Vector3.zero, new Vector3(H * 0.08f, H * 0.035f, H * 0.08f), hatAccentMat);
                     break;
                 case WarFigureStyle.Soldier:
                     TrainingVisualUtils.CreatePart("Helmet", PrimitiveType.Sphere, _headPivot,
@@ -407,6 +436,45 @@ namespace MiniGames.WarCouncil
             _downTimer = duration;
         }
 
+        /// <summary>Öksürür: gövde birkaç kez öne silkinir (ses yok; altyazı isteyen ayrıca yazar).</summary>
+        public void Cough(float duration = 1.3f)
+        {
+            _coughDur = Mathf.Max(0.3f, duration);
+            _coughTimer = _coughDur;
+        }
+
+        /// <summary>Makamda bağdaş kurup oturur: kalça seatTop yüksekliğine iner, bacaklar kaftanın altında kalır.</summary>
+        public void SitCrossLegged(float seatTop)
+        {
+            _seated = true;
+            _mounted = false;
+            float hipY = _h * 0.48f;
+            if (_visual != null) _visual.localPosition = new Vector3(0f, seatTop - hipY + 0.03f, 0f);
+            if (_legL != null) _legL.gameObject.SetActive(false);
+            if (_legR != null) _legR.gameObject.SetActive(false);
+            if (_skirt != null)
+            {
+                _skirt.localPosition = new Vector3(0f, hipY - _h * 0.02f, _h * 0.05f);
+                _skirt.localScale = new Vector3(_h * 0.44f, _h * 0.035f, _h * 0.36f);
+            }
+        }
+
+        /// <summary>At sırtında oturur: kök (transform) eğerin üstüne konur; bacaklar iki yana sarkar.</summary>
+        public void SetMounted(bool on)
+        {
+            _mounted = on;
+            _seated = false;
+            float hipY = _h * 0.48f;
+            if (_visual != null) _visual.localPosition = on ? new Vector3(0f, -hipY + 0.04f, 0f) : Vector3.zero;
+            if (_legL != null) _legL.gameObject.SetActive(true);
+            if (_legR != null) _legR.gameObject.SetActive(true);
+            if (_skirt != null)
+            {
+                _skirt.localPosition = new Vector3(0f, on ? hipY - _h * 0.03f : _h * (0.48f - 0.17f + 0.03f), 0f);
+                _skirt.localScale = on ? new Vector3(_h * 0.3f, _h * 0.05f, _h * 0.24f) : new Vector3(_h * 0.27f, _h * 0.17f, _h * 0.21f);
+            }
+        }
+
         /// <summary>Sağ eli öne uzatılmış tutar (ibrik / kâse uzatma).</summary>
         public void HoldArm(bool on)
         {
@@ -451,14 +519,32 @@ namespace MiniGames.WarCouncil
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
 
             float swing = Mathf.Sin(_walkPhase) * 28f * _walkBlend;
-            if (_legL != null) _legL.localRotation = Quaternion.Euler(swing, 0f, 0f);
-            if (_legR != null) _legR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+            if (_mounted)
+            {
+                // ata binmiş: bacaklar öne ve iki yana açık
+                if (_legL != null) _legL.localRotation = Quaternion.Euler(-30f, 0f, -24f);
+                if (_legR != null) _legR.localRotation = Quaternion.Euler(-30f, 0f, 24f);
+                swing = 0f;
+            }
+            else
+            {
+                if (_legL != null) _legL.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                if (_legR != null) _legR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+            }
 
-            // Gövde: nefes, eğilme
+            // Gövde: nefes, eğilme, öksürük
             if (_bowTimer > 0f) _bowTimer -= dt;
             float bow = _bowTimer > 0f ? Mathf.Sin(Mathf.Clamp01(1f - _bowTimer / _bowDur) * Mathf.PI) * 30f : 0f;
             float breathe = Mathf.Sin(t * 1.7f) * 0.8f;
-            if (_torso != null) _torso.localRotation = Quaternion.Euler(bow + breathe * 0.6f, 0f, 0f);
+            float cough = 0f;
+            if (_coughTimer > 0f)
+            {
+                _coughTimer -= dt;
+                float ck = Mathf.Clamp01(1f - _coughTimer / _coughDur);
+                cough = Mathf.Abs(Mathf.Sin(ck * Mathf.PI * 3f)) * 10f * (1f - ck * 0.5f);
+            }
+            if (_torso != null) _torso.localRotation = Quaternion.Euler(bow + breathe * 0.6f + _stoop + cough, 0f, 0f);
+
 
             // Kollar
             if (_pointTimer > 0f) _pointTimer -= dt;

@@ -395,6 +395,8 @@ namespace MiniGames.BoarChase
 
             _escapedToShelter = false;
             _brotherRescued = false;
+            // Hikâye: kovalamaca boyunca sol tık oyun girdisi (fare kilidi); diyalog geçirmesin.
+            if (_storyMode) DialogueInput.Suppressed = true;
             _rescueOutroTimer = 0f;
             _rescueElapsed = 0f;
             _elapsed = 0f;
@@ -835,6 +837,7 @@ namespace MiniGames.BoarChase
             if (_brotherRescued || _escapedToShelter) return;
 
             _brotherRescued = true;
+            if (_storyMode) DialogueInput.Suppressed = false; // kovalamaca bitti: bitiş satırları tıkla geçilebilir
             _rescueOutroTimer = 0f;
             _rescueElapsed = _elapsed;
             _cameraShake = Mathf.Max(_cameraShake, 0.25f);
@@ -921,6 +924,7 @@ namespace MiniGames.BoarChase
             if (dist <= 2.35f)
             {
                 _escapedToShelter = true;
+                if (_storyMode) DialogueInput.Suppressed = false; // kovalamaca bitti: bitiş satırları tıkla geçilebilir
                 UnlockCursor();
 
                 // Ağabey tutturmadan önce kendi başına kaçtın: ağabey yayını indirir
@@ -981,7 +985,7 @@ namespace MiniGames.BoarChase
                         ? "“Bir dahaki sefere yanında olmayabilirim.”"
                         : "“Kaçmayı iyi biliyorsun. Bir dahaki sefere yanında olmayabilirim.”"), false);
                 }
-                yield return new WaitForSeconds(3.4f);
+                yield return DialogueInput.Wait(3.4f);
                 if (brotherArcher != null) brotherArcher.ClearLine();
 
                 // Ormanın kıyısından bir atlı yaklaşır (uzaktan dörtnala), çağrıyı bağırır
@@ -993,7 +997,7 @@ namespace MiniGames.BoarChase
                 }
                 _endReady = true;
                 _objectiveState = -1;
-                yield return new WaitForSeconds(6f);
+                yield return DialogueInput.Wait(6f);
                 if (brotherArcher != null) brotherArcher.ClearLine();
             }
             else
@@ -1339,6 +1343,8 @@ namespace MiniGames.BoarChase
         private const string StoryNextIdFallback = "divan_call";
 
         private bool _storyMode;
+        /// <summary>Hikâyeden (Chapter II) açıldıysa true; ağabeyin bitiş satırları yalnızca o zaman tıkla geçilir.</summary>
+        public bool IsStoryMode => _storyMode;
         private bool _storyLeaving;
         private float _storyGateStart = -1f;
         private bool _storyGateReleased;

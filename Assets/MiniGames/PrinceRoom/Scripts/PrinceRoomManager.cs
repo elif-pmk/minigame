@@ -250,29 +250,25 @@ namespace MiniGames.PrinceRoom
 
             // Lala arkadan seslenir; şehzade ona döner (kısa, kilitli), sonra serbest kalır.
             _lala.SetTalking(true);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala + "“Şehzadem… Hayırlı geceler.”", 3.2f);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala + "“Şehzadem… Hayırlı geceler.”", 3.2f, false);
             yield return TurnPlayerTowards(_lala.transform.position, 1.4f);
             LockPlayer(false);
             _state = State.Free;
-            yield return new WaitForSeconds(1.8f);
+            yield return LineWait(1.8f);
             if (_mode == Mode.Ch2Night)
             {
                 // Chapter II sonu: baba ve büyük ağabey şafakta sefere çıkıyor; Lala'nın övgüsü (senaryo: "senden iyi bey olur").
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                    "“Baban da ağabeyin de şafakta yola çıkıyor. Saray bu gece erken sustu.”", 4.4f);
-                yield return new WaitForSeconds(4.6f);
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                    "“Kim ne derse desin, şehzadem… senden iyi bey olur. Ben bilirim.”", 4.4f);
-                yield return new WaitForSeconds(4.6f);
+                yield return Say(PrinceRoomHud.SpeakerLala +
+                    "“Baban da ağabeyin de şafakta yola çıkıyor. Saray bu gece erken sustu.”", 4.4f, 4.6f);
+                yield return Say(PrinceRoomHud.SpeakerLala +
+                    "“Kim ne derse desin, şehzadem… senden iyi bey olur. Ben bilirim.”", 4.4f, 4.6f);
             }
             else
             {
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                    "“Bugün bahçede kardeşlerini güzel yendin. Baban şafakta yola çıkıyor; duysa memnun olurdu.”", 4.4f);
-                yield return new WaitForSeconds(4.6f);
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                    "“Kandili çok yakma, erkenden uyu. Ben kapının dışındayım.”", 3.8f);
-                yield return new WaitForSeconds(4.0f);
+                yield return Say(PrinceRoomHud.SpeakerLala +
+                    "“Bugün bahçede kardeşlerini güzel yendin. Baban şafakta yola çıkıyor; duysa memnun olurdu.”", 4.4f, 4.6f);
+                yield return Say(PrinceRoomHud.SpeakerLala +
+                    "“Kandili çok yakma, erkenden uyu. Ben kapının dışındayım.”", 3.8f, 4.0f);
             }
             _lala.SetTalking(false);
             _lalaSpoken = true;
@@ -574,7 +570,7 @@ namespace MiniGames.PrinceRoom
             // Gerçek bir zaman atlaması: karanlıkta tek, sade bir başlık.
             yield return new WaitForSeconds(0.8f);
             _hud.ShowCard("Altı yıl sonra", "", 1.4f);
-            yield return new WaitForSeconds(3.2f);
+            yield return DialogueInput.Wait(3.2f); // ara yazı satırı: tıkla geçilir
             _hud.HideCard(1.2f);
             yield return new WaitForSeconds(1.4f);
 
@@ -611,12 +607,10 @@ namespace MiniGames.PrinceRoom
             ObjectiveHUD.Set("Ağabeyini dinle", "Kapıda bekliyor.");
 
             _brother.SetTalking(true);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerBrother +
-                "“Talimhanede bekliyorum. Geç kalırsan okları sen toplarsın.”", 3.8f);
-            yield return new WaitForSeconds(4.0f);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerBrother +
-                "“Bir de şu tahta atı artık kaldır. Çocuk değilsin.”", 3.4f);
-            yield return new WaitForSeconds(3.6f);
+            yield return Say(PrinceRoomHud.SpeakerBrother +
+                "“Talimhanede bekliyorum. Geç kalırsan okları sen toplarsın.”", 3.8f, 4.0f);
+            yield return Say(PrinceRoomHud.SpeakerBrother +
+                "“Bir de şu tahta atı artık kaldır. Çocuk değilsin.”", 3.4f, 3.6f);
             _brother.SetTalking(false);
             _lalaSpoken = true;
             _lalaDone = true;
@@ -699,12 +693,9 @@ namespace MiniGames.PrinceRoom
             yield return TurnPlayerTowards(_env.WindowCenter, 0.9f);
             _audio.SetMehterVolume(0.32f);
 
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Gidiyorlar.</i>", 2.8f);
-            yield return new WaitForSeconds(3.4f);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Babam önde. Ağabeyim… dönüp bakmadı.</i>", 4.4f);
-            yield return new WaitForSeconds(5.0f);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Bu ev artık bana emanet. Ben istemedim ki.</i>", 4.6f);
-            yield return new WaitForSeconds(5.2f);
+            yield return Say(PrinceRoomHud.SpeakerThought + "<i>Gidiyorlar.</i>", 2.8f, 3.4f);
+            yield return Say(PrinceRoomHud.SpeakerThought + "<i>Babam önde. Ağabeyim… dönüp bakmadı.</i>", 4.4f, 5.0f);
+            yield return Say(PrinceRoomHud.SpeakerThought + "<i>Bu ev artık bana emanet. Ben istemedim ki.</i>", 4.6f, 5.2f);
 
             // Yavaş kararma; davul uzaklaşıp söner.
             _hud.HideSubtitle();
@@ -722,7 +713,7 @@ namespace MiniGames.PrinceRoom
             // ardından Chapter III'ün ilk sahnesi (Otağ — Savaş Masası). Hub'a dönülmez.
             yield return new WaitForSeconds(0.8f);
             _hud.ShowCard("Dört yıl sonra", "", 1.4f);
-            yield return new WaitForSeconds(3.2f);
+            yield return DialogueInput.Wait(3.2f); // ara yazı satırı: tıkla geçilir
             _hud.HideCard(1.2f);
             yield return new WaitForSeconds(1.4f);
 
@@ -859,11 +850,12 @@ namespace MiniGames.PrinceRoom
                 _bow.rotation = Quaternion.Slerp(r0, r1, k);
                 yield return null;
             }
-            yield return new WaitForSeconds(1.6f);
+            yield return new WaitForSeconds(1.6f); // yay elde tutulur (satır beklemesi değil)
             Destroy(_bow.gameObject);
             _bow = null;
 
-            yield return new WaitForSeconds(3.0f);
+            // İlk iç ses satırının kalan süresi: tıkla söndürülürse hemen ikinci satıra geçilir.
+            yield return WaitWhileSubtitle(3.0f);
             _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
                 "<i>Talimde ıskaladığım her oku saydı. Yine de bunu bana bıraktı.</i>", 4.4f);
             yield return new WaitForSeconds(1.5f);
@@ -919,26 +911,21 @@ namespace MiniGames.PrinceRoom
             if (_mode == Mode.Ch2Night)
             {
                 // Chapter I'deki iç sesin tekrarı (motif), ardından kardeş katli korkusu.
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                    "<i>Lala “senden iyi bey olur” dedi. Neden sevinemedim ki?</i>", 5f);
-                yield return new WaitForSeconds(5.3f);
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                    "<i>Bir gün babamın yerine ağabeyim geçecek. Geçince… bize ne yapacak?</i>", 4.6f);
-                yield return new WaitForSeconds(4.9f);
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                    "<i>Koridordaki çocuk: “Abin seni öldürecek.” Saçma. …Değil mi?</i>", 4.6f);
+                yield return Say(PrinceRoomHud.SpeakerThought +
+                    "<i>Lala “senden iyi bey olur” dedi. Neden sevinemedim ki?</i>", 5f, 5.3f);
+                yield return Say(PrinceRoomHud.SpeakerThought +
+                    "<i>Bir gün babamın yerine ağabeyim geçecek. Geçince… bize ne yapacak?</i>", 4.6f, 4.9f);
                 _audio.Play("breath", 0.6f);
-                yield return new WaitForSeconds(4.8f);
+                yield return Say(PrinceRoomHud.SpeakerThought +
+                    "<i>Koridordaki çocuk: “Abin seni öldürecek.” Saçma. …Değil mi?</i>", 4.6f, 4.8f);
             }
             else
             {
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                    "<i>Lala “Aferin şehzadem” dedi. Kardeşim ağlıyordu ama… Neden sevinemedim ki?</i>", 5f);
-                yield return new WaitForSeconds(5.3f);
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                    "<i>Ahırdaki o at… sabaha kadar dayanır mı acaba?</i>", 4f);
+                yield return Say(PrinceRoomHud.SpeakerThought +
+                    "<i>Lala “Aferin şehzadem” dedi. Kardeşim ağlıyordu ama… Neden sevinemedim ki?</i>", 5f, 5.3f);
                 _audio.Play("breath", 0.6f);
-                yield return new WaitForSeconds(4.2f);
+                yield return Say(PrinceRoomHud.SpeakerThought +
+                    "<i>Ahırdaki o at… sabaha kadar dayanır mı acaba?</i>", 4f, 4.2f);
             }
             _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Gözlerim… kapanıyor…</i>", 3f);
 
@@ -1112,6 +1099,46 @@ namespace MiniGames.PrinceRoom
         // ------------------------------------------------------------------
         // Yardımcılar
         // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Akışın beklediği bir altyazı satırı: <paramref name="showSeconds"/> ekranda kalır, akış
+        /// <paramref name="waitSeconds"/> bekler; sol tık (DialogueInput) beklemeyi bitirir ve satırı söndürür
+        /// (sıradaki satır gelirse onun yerini alır).
+        /// </summary>
+        private IEnumerator Say(string text, float showSeconds, float waitSeconds)
+        {
+            _hud.ShowSubtitle(text, showSeconds, false);
+            yield return LineWait(waitSeconds);
+        }
+
+        /// <summary>Ekrandaki (Say ile açılmış) satırın bekleyişi; tıkla geçilirse altyazı söner.</summary>
+        private IEnumerator LineWait(float seconds)
+        {
+            DialogueInput.MarkLineActive();
+            yield return null;
+            float t = 0f;
+            while (t < seconds)
+            {
+                if (DialogueInput.TryConsumeAdvance())
+                {
+                    _hud.HideSubtitle();
+                    yield break;
+                }
+                t += Time.deltaTime;
+                yield return null;
+            }
+        }
+
+        /// <summary>Kendi zamanlayıcısıyla duran (tıkla sönebilen) altyazı açıkken en fazla <paramref name="maxSeconds"/> bekler.</summary>
+        private IEnumerator WaitWhileSubtitle(float maxSeconds)
+        {
+            float t = 0f;
+            while (t < maxSeconds && _hud.SubtitleVisible)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+        }
 
         private void LockPlayer(bool locked)
         {

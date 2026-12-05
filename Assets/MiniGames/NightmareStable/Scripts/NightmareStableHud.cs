@@ -31,6 +31,7 @@ namespace MiniGames.NightmareStable
         private TextMeshProUGUI _subtitleText;
 
         private float _subtitleTimer;
+        private bool _subtitleTapToSkip;
         private float _bannerTimer;
         private float _bannerDuration = 1f;
         private float _fadeAlpha;
@@ -322,17 +323,23 @@ namespace MiniGames.NightmareStable
             if (show) _ringFill.fillAmount = Mathf.Clamp01(progress01);
         }
 
-        public void ShowSubtitle(string text, float seconds)
+        /// <param name="tapToSkip">
+        /// true: HUD kendi zamanlayıcısında sol tıkla satırı kapatır (bağımsız satırlar).
+        /// false: satırın süresini bir coroutine (LineWait) yönetiyor; HUD tığı tüketmez.
+        /// </param>
+        public void ShowSubtitle(string text, float seconds, bool tapToSkip = true)
         {
             if (_subtitleText == null) return;
             _subtitleText.text = text;
             _subtitlePanel.SetActive(true);
             _subtitleTimer = seconds;
+            _subtitleTapToSkip = tapToSkip;
         }
 
         public void HideSubtitle()
         {
             _subtitleTimer = 0f;
+            _subtitleTapToSkip = false;
             if (_subtitlePanel != null) _subtitlePanel.SetActive(false);
         }
 
@@ -369,6 +376,12 @@ namespace MiniGames.NightmareStable
         {
             if (_subtitleTimer > 0f)
             {
+                // Bağımsız satır ekrandayken sol tık onu kapatır (bir tık = bir satır).
+                // Yaba elindeyken sol tık "dürt"tür: manager o sırada DialogueInput.Suppressed = true yapar.
+                if (_subtitleTapToSkip && DialogueInput.TryConsumeAdvance())
+                {
+                    HideSubtitle();
+                }
                 _subtitleTimer -= dt;
                 if (_subtitleTimer <= 0f && _subtitlePanel != null)
                 {

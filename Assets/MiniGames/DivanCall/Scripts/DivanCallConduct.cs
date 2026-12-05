@@ -188,17 +188,15 @@ namespace MiniGames.DivanCall
             StartCoroutine(Glance(_father, pp, 4.0f));
             if (_ch1)
             {
-                Say(DivanCallHud.SpeakerEmperor, _emperor, "“Bu aslan da sefere koşuyor galiba.”", 3.2f);
                 StartCoroutine(Chuckle());
-                yield return new WaitForSeconds(3.4f);
+                yield return SayFor(DivanCallHud.SpeakerEmperor, _emperor, "“Bu aslan da sefere koşuyor galiba.”", 3.2f, 3.4f);
                 if (CanReactWalkIn()) Say(DivanCallHud.SpeakerThought, null, "<i>Herkes güldü. Babam gülmedi.</i>", 3.0f);
             }
             else
             {
                 _audio.SetMurmur(0f, 0.3f);
-                Say(DivanCallHud.SpeakerEmperor, _emperor, "“Divanda koşulmaz, şehzade.”", 3.0f);
                 _audio.Play("heart", 0.6f);
-                yield return new WaitForSeconds(3.2f);
+                yield return SayFor(DivanCallHud.SpeakerEmperor, _emperor, "“Divanda koşulmaz, şehzade.”", 3.0f, 3.2f);
                 _audio.SetMurmur(MurmurBase, 1.5f);
             }
         }
@@ -243,9 +241,8 @@ namespace MiniGames.DivanCall
             {
                 DivanFigure aga = NearestNotable();
                 StartCoroutine(Glance(aga, pp, 3f));
-                Say(DivanCallHud.SpeakerAga, aga, "“Maşallah… lalasını geride bıraktı.”", 3.0f);
                 StartCoroutine(Chuckle());
-                yield return new WaitForSeconds(3.1f);
+                yield return SayFor(DivanCallHud.SpeakerAga, aga, "“Maşallah… lalasını geride bıraktı.”", 3.0f, 3.1f);
                 if (CanReactWalkIn())
                 {
                     Say(DivanCallHud.SpeakerLala, _lala, "“Şehzadem… bari hünkârın önüne benden önce varma.”", 3.4f);
@@ -254,8 +251,7 @@ namespace MiniGames.DivanCall
             else
             {
                 StartCoroutine(Glance(_vizier, pp, 3f));
-                Say(DivanCallHud.SpeakerVizier, _vizier, "“Lalası yetişemiyor şehzadeye.”", 2.8f);
-                yield return new WaitForSeconds(3.0f);
+                yield return SayFor(DivanCallHud.SpeakerVizier, _vizier, "“Lalası yetişemiyor şehzadeye.”", 2.8f, 3.0f);
                 if (CanReactWalkIn())
                 {
                     Say(DivanCallHud.SpeakerLala, _lala, "“Altı yıldır öğretiyorum… Divanda lala önden yürür, şehzadem.”", 3.8f);
@@ -298,14 +294,12 @@ namespace MiniGames.DivanCall
             {
                 if (n == 1)
                 {
-                    Say(DivanCallHud.SpeakerLala, _lala, "“Şehzadem! Oraya çıkılmaz!”", 2.6f);
-                    yield return new WaitForSeconds(2.8f);
+                    yield return SayFor(DivanCallHud.SpeakerLala, _lala, "“Şehzadem! Oraya çıkılmaz!”", 2.6f, 2.8f);
                     if (CanReactWalkIn() && FigureFree(_emperor))
                     {
                         StartCoroutine(Glance(_emperor, pp, 3.6f));
-                        Say(DivanCallHud.SpeakerEmperor, _emperor, "“Bırak, Lala. Babasının tahtını merak etmiş.”", 3.4f);
                         StartCoroutine(Chuckle());
-                        yield return new WaitForSeconds(3.6f);
+                        yield return SayFor(DivanCallHud.SpeakerEmperor, _emperor, "“Bırak, Lala. Babasının tahtını merak etmiş.”", 3.4f, 3.6f);
                         if (CanReactWalkIn())
                         {
                             StartCoroutine(Glance(_father, pp, 2.6f));
@@ -329,21 +323,18 @@ namespace MiniGames.DivanCall
             {
                 if (n == 1)
                 {
-                    Say(DivanCallHud.SpeakerLala, _lala, "“Şehzadem, ne yapıyorsun?!”", 2.4f);
                     _audio.SetMurmur(0f, 0.3f);
                     _audio.Play("heart", 0.8f);
-                    yield return new WaitForSeconds(2.6f);
+                    yield return SayFor(DivanCallHud.SpeakerLala, _lala, "“Şehzadem, ne yapıyorsun?!”", 2.4f, 2.6f);
                     if (CanReactWalkIn() && FigureFree(_emperor))
                     {
                         StartCoroutine(Glance(_emperor, pp, 4f));
                         StartCoroutine(Glance(_vizier, pp, 4f));
                         StartCoroutine(Glance(_brother, pp, 4.5f));
-                        Say(DivanCallHud.SpeakerEmperor, _emperor, "“Tahta bu kadar mı meraklısın?”", 3.4f);
-                        yield return new WaitForSeconds(3.6f);
+                        yield return SayFor(DivanCallHud.SpeakerEmperor, _emperor, "“Tahta bu kadar mı meraklısın?”", 3.4f, 3.6f);
                         if (CanReactWalkIn())
                         {
-                            Say(DivanCallHud.SpeakerThought, null, "<i>Kimse kıpırdamıyor. Ağabeyim de bana bakıyor.</i>", 3.2f);
-                            yield return new WaitForSeconds(3.2f);
+                            yield return SayFor(DivanCallHud.SpeakerThought, null, "<i>Kimse kıpırdamıyor. Ağabeyim de bana bakıyor.</i>", 3.2f, 3.2f);
                         }
                     }
                     _audio.SetMurmur(MurmurBase, 1.5f);
@@ -407,23 +398,19 @@ namespace MiniGames.DivanCall
             StartCoroutine(Glance(_emperor, PlayerHead(), 3.6f));
             if (_ch1)
             {
-                Say(DivanCallHud.SpeakerEmperor, _emperor, "“Ne bakıyorsun öyle, küçük?”", 2.8f);
                 StartCoroutine(Chuckle());
-                yield return new WaitForSeconds(3.0f);
+                yield return SayFor(DivanCallHud.SpeakerEmperor, _emperor, "“Ne bakıyorsun öyle, küçük?”", 2.8f, 3.0f);
                 if (CanReactWalkIn())
                 {
-                    Say(DivanCallHud.SpeakerThought, null, "<i>Sakalı babamınkinden de uzun… Kavuğu da.</i>", 3.4f);
-                    yield return new WaitForSeconds(3.5f);
+                    yield return SayFor(DivanCallHud.SpeakerThought, null, "<i>Sakalı babamınkinden de uzun… Kavuğu da.</i>", 3.4f, 3.5f);
                 }
             }
             else
             {
-                Say(DivanCallHud.SpeakerEmperor, _emperor, "“Bir şey mi soracaksın, şehzade?”", 3.0f);
-                yield return new WaitForSeconds(3.2f);
+                yield return SayFor(DivanCallHud.SpeakerEmperor, _emperor, "“Bir şey mi soracaksın, şehzade?”", 3.0f, 3.2f);
                 if (CanReactWalkIn())
                 {
-                    Say(DivanCallHud.SpeakerThought, null, "<i>Soracağım şey burada sorulmaz.</i>", 3.0f);
-                    yield return new WaitForSeconds(3.1f);
+                    yield return SayFor(DivanCallHud.SpeakerThought, null, "<i>Soracağım şey burada sorulmaz.</i>", 3.0f, 3.1f);
                 }
             }
             if (CanReactWalkIn() && _emperorReady)
@@ -531,11 +518,12 @@ namespace MiniGames.DivanCall
         {
             bool emperorHere = _stage == Stage.WalkIn && !_bowStarted && FigureFree(_emperor);
             StartCoroutine(Glance(_lala, PlayerHead(), 3f));
-            Say(DivanCallHud.SpeakerLala, _lala, emperorHere
-                ? "“Hünkârın kedisi o, şehzadem…”"
-                : "“Hünkârın kedisi o, şehzadem… Sahibi gitti, o kaldı.”", 3.2f);
-            if (!emperorHere) yield break;
-            yield return new WaitForSeconds(3.3f);
+            if (!emperorHere)
+            {
+                Say(DivanCallHud.SpeakerLala, _lala, "“Hünkârın kedisi o, şehzadem… Sahibi gitti, o kaldı.”", 3.2f);
+                yield break;
+            }
+            yield return SayFor(DivanCallHud.SpeakerLala, _lala, "“Hünkârın kedisi o, şehzadem…”", 3.2f, 3.3f);
             if (!CanReactWalkIn() || !FigureFree(_emperor)) yield break;
             StartCoroutine(Glance(_emperor, PlayerHead(), 3.8f));
             _emperor.Nod(0.8f);
@@ -549,14 +537,12 @@ namespace MiniGames.DivanCall
             _scribe.HoldArm(true, -40f); // eliyle kâğıdı örter
             if (_ch1)
             {
-                Say(DivanCallHud.SpeakerThought, null, "<i>Kıvrım kıvrım harfler… Okuyabildiğim tek kelime: “sefer”.</i>", 4.0f);
-                yield return new WaitForSeconds(4.1f);
+                yield return SayFor(DivanCallHud.SpeakerThought, null, "<i>Kıvrım kıvrım harfler… Okuyabildiğim tek kelime: “sefer”.</i>", 4.0f, 4.1f);
                 Say(DivanCallHud.SpeakerScribe, _scribe, "“Mürekkebe dokunma, şehzadem. Daha kurumadı.”", 3.0f);
             }
             else
             {
-                Say(DivanCallHud.SpeakerThought, null, "<i>“…nizam-ı âlem için…” Gerisini göremeden kâtip eliyle kâğıdı örttü.</i>", 4.4f);
-                yield return new WaitForSeconds(4.5f);
+                yield return SayFor(DivanCallHud.SpeakerThought, null, "<i>“…nizam-ı âlem için…” Gerisini göremeden kâtip eliyle kâğıdı örttü.</i>", 4.4f, 4.5f);
                 Say(DivanCallHud.SpeakerScribe, _scribe, "“Ferman hünkârındır, şehzadem.”", 2.8f);
             }
             yield return new WaitForSeconds(2.0f);

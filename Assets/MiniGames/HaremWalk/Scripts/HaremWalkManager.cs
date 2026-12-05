@@ -151,10 +151,13 @@ namespace MiniGames.HaremWalk
             public string Text;
             public float Seconds;
             public HaremWalkFigure Speaker;
+            public int Id;
         }
 
         private readonly Queue<Line> _lines = new Queue<Line>();
         private bool _lineRunning;
+        private int _lineSerial;          // Say'in verdiği son satır numarası
+        private int _lastSkippedLine;     // sol tıkla geçilen son satırın numarası (an rutinleri bekleyişini kısaltır)
 
         // Ses
         private AudioSource _sfx;
@@ -637,7 +640,8 @@ namespace MiniGames.HaremWalk
             spawn.y = _groundY;
             _player.Initialize(mainCamera, spawn, YawOf(facing));
             _lastPlayerPos = _player.transform.position;
-            LockPlayer(true);
+            // Açılış kararması/yerleşme kilidi: sinematik değil, yumuşak (sol tık erken açar; IntroRoutine yine açar).
+            LockPlayer(true, true);
         }
 
         private void SetupAudio()
@@ -827,8 +831,8 @@ namespace MiniGames.HaremWalk
         private IEnumerator LaundryRoutine()
         {
             _laundryTeal.Talk(4.2f);
-            Say(SpeakerConcubine + "“…kalfa duymasın ama, bu çarşaflar akşama kurumazsa yine bize kızacak.”", 4.2f, _laundryTeal);
-            yield return new WaitForSeconds(3.6f);
+            int line = Say(SpeakerConcubine + "“…kalfa duymasın ama, bu çarşaflar akşama kurumazsa yine bize kızacak.”", 4.2f, _laundryTeal);
+            yield return WaitLine(line, 3.6f);
             _laundryRose.SetArmRaise(0.2f, 0.2f);
             _laundryRose.SetLooking(true, _player.transform.position);
             Say(SpeakerConcubine + "“Şşt! Şehzade geçiyor.”", 2.4f, _laundryRose);
@@ -882,6 +886,7 @@ namespace MiniGames.HaremWalk
         // Sunum modu (yalnızca PresentationMode açıkken): Ch2 sabahının kısaltılmış hâli.
         private bool _presWhisper;
         private float _whisperCalledAt = -1f;   // "Abin seni öldürecek…" söylendiği an
+        private int _whisperLineId = int.MaxValue; // o satırın numarası (geçilirse kararma sayacı erken başlar)
 
         /// <summary>
         /// Sunum modu: fısıltı sahnesi kendi akışıyla oynar (arkadan gelen söz dahil); söz bittikten birkaç saniye sonra
@@ -892,7 +897,10 @@ namespace MiniGames.HaremWalk
         {
             while (_whisperCalledAt < 0f && !_leaving) yield return null;
             if (_leaving) yield break;
-            while (Time.time - _whisperCalledAt < 3.4f + 2.6f && !_leaving) yield return null; // söz + birkaç saniye
+            // Söz (3.4 sn; sol tıkla geçilirse o an biter) + birkaç saniye (2.6 sn, geçilmez).
+            while (Time.time - _whisperCalledAt < 3.4f && _lastSkippedLine < _whisperLineId && !_leaving) yield return null;
+            float holdUntil = Time.time + 2.6f;
+            while (Time.time < holdUntil && !_leaving) yield return null;
             if (_leaving || _finishing) yield break;
 
             _finishing = true;
@@ -938,8 +946,8 @@ namespace MiniGames.HaremWalk
         private IEnumerator HalfSiblingsRoutine()
         {
             _halfSibA.Talk(2.6f);
-            Say(SpeakerHalfSibling + "“…babam ölünce yerine o geçecek. O zaman ilk iş…”", 3.0f, _halfSibA);
-            yield return new WaitForSeconds(2.2f);
+            int line = Say(SpeakerHalfSibling + "“…babam ölünce yerine o geçecek. O zaman ilk iş…”", 3.0f, _halfSibA);
+            yield return WaitLine(line, 2.2f);
             _halfSibB.SetLooking(true, _player.transform.position);
             Say(SpeakerHalfSibling + "“Şşt. Geliyor.”", 1.8f, _halfSibB);
             yield return new WaitForSeconds(0.6f);
@@ -956,7 +964,7 @@ namespace MiniGames.HaremWalk
                 if (!called && (t > 4.5f || ToB(pp).y < 16.4f))
                 {
                     called = true;
-                    Say(SpeakerHalfSiblingLoud + "“Abin seni öldürecek, biliyor musun?”", 3.4f, _halfSibA);
+                    _whisperLineId = Say(SpeakerHalfSiblingLoud + "“Abin seni öldürecek, biliyor musun?”", 3.4f, _halfSibA);
                     _whisperCalledAt = Time.time;
                 }
                 yield return null;
@@ -969,8 +977,8 @@ namespace MiniGames.HaremWalk
         private IEnumerator LittleSiblingRoutine()
         {
             _littleSibling.SetLooking(true, _player.transform.position);
-            Say(SpeakerLittleSibling + "“Ağabey! Yine mi talim?”", 2.6f, _littleSibling);
-            yield return new WaitForSeconds(2.2f);
+            int line = Say(SpeakerLittleSibling + "“Ağabey! Yine mi talim?”", 2.6f, _littleSibling);
+            yield return WaitLine(line, 2.2f);
             Say(SpeakerLittleSibling + "“Büyük ağabey sana kızarsa bana gel. Saklambaçtaki yerim hâlâ duruyor, ikimiz de sığarız.”",
                 4.6f, _littleSibling);
             float t = 0f;
@@ -1105,10 +1113,10 @@ namespace MiniGames.HaremWalk
             _childSibling.WalkPath(1.15f, W(4.9f, 25.4f), W(4.6f, 27.6f), W(3.0f, 29.6f));
             _childOther.WalkPath(1.2f, W(5.2f, 25.75f), W(4.9f, 27.6f), W(4.3f, 29.7f));
             yield return new WaitForSeconds(1.4f);
-            Say(SpeakerSibling + (_ch2Evening
+            int line = Say(SpeakerSibling + (_ch2Evening
                     ? "“Ağabey… büyük ağabey sefere mi gidiyor? Döner, değil mi?”"
                     : "“Ağabey… yarın yine saklambaç oynar mıyız?”"), 3.4f, _childSibling);
-            yield return new WaitForSeconds(2.6f);
+            yield return WaitLine(line, 2.6f);
             _nanny.Talk(2.6f);
             Say(SpeakerNanny + "“Haydi kuzularım, doğru yatağa.”", 2.8f, _nanny);
             while (_nanny.IsWalking) yield return null;
@@ -1534,31 +1542,58 @@ namespace MiniGames.HaremWalk
         // Altyazı
         // ------------------------------------------------------------------
 
-        private void Say(string text, float seconds, HaremWalkFigure speaker)
+        /// <summary>Satırı kuyruğa ekler; satır numarasını döner (bitişte -1).</summary>
+        private int Say(string text, float seconds, HaremWalkFigure speaker)
         {
-            if (_finishing) return;
-            _lines.Enqueue(new Line { Text = text, Seconds = seconds, Speaker = speaker });
+            if (_finishing) return -1;
+            int id = ++_lineSerial;
+            _lines.Enqueue(new Line { Text = text, Seconds = seconds, Speaker = speaker, Id = id });
             if (!_lineRunning) StartCoroutine(LineRoutine());
+            return id;
+        }
+
+        /// <summary>
+        /// An rutinlerinde bir satırın ardından gelen bekleyiş: en çok <paramref name="seconds"/> sürer; satır sol tıkla
+        /// geçilirse hemen biter (tık LineRoutine'de tüketilir, burada yalnızca sonucu okunur).
+        /// </summary>
+        private IEnumerator WaitLine(int lineId, float seconds)
+        {
+            float t = 0f;
+            while (t < seconds && _lastSkippedLine < lineId)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
         }
 
         private IEnumerator LineRoutine()
         {
             _lineRunning = true;
+            bool skipped = false;
             while (_lines.Count > 0 && !_finishing)
             {
                 Line l = _lines.Dequeue();
                 _hud.ShowSubtitle(l.Text, l.Seconds);
                 if (l.Speaker != null) l.Speaker.Talk(l.Seconds * 0.8f);
                 // Yanından geçilen yeni bir an varsa satır en az 1.8 sn gösterildikten sonra ona yer açar:
-                // altyazılar yürüyüşün gerisinde kalmaz.
+                // altyazılar yürüyüşün gerisinde kalmaz. Sol tık satırı hemen geçirir.
                 float shown = 0f;
+                skipped = false;
                 while (shown < l.Seconds + 0.15f && !_finishing)
                 {
+                    if (DialogueInput.TryConsumeAdvance())
+                    {
+                        skipped = true;
+                        _lastSkippedLine = Mathf.Max(_lastSkippedLine, l.Id);
+                        break;
+                    }
                     if (_lines.Count > 0 && shown >= Mathf.Min(1.8f, l.Seconds)) break;
                     shown += Time.deltaTime;
                     yield return null;
                 }
             }
+            // Geçilen satırın ardından sırada satır yoksa altyazı kalan süresince asılı kalmasın.
+            if (skipped && !_finishing) _hud.HideSubtitle();
             _lineRunning = false;
         }
 
@@ -1648,10 +1683,11 @@ namespace MiniGames.HaremWalk
             return m;
         }
 
-        private void LockPlayer(bool locked)
+        /// <param name="soft">Yumuşak kilit (yalnızca açılıştaki kararma/yerleşme): sol tık kontrolü erken geri verir.</param>
+        private void LockPlayer(bool locked, bool soft = false)
         {
             if (_player == null) return;
-            _player.SetInputLocked(locked);
+            _player.SetInputLocked(locked, soft);
             if (!locked)
             {
                 Cursor.lockState = CursorLockMode.Locked;

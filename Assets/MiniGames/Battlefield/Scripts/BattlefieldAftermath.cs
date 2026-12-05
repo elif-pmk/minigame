@@ -12,8 +12,10 @@ namespace MiniGames.Battlefield
     /// Savaş sonrası: kuşluk vakti, duman, sessizlik. Bey attan inmiş, ovada yürür (ortak FirstPersonController; yürüme
     /// bölgesi düz). Örtülü ölüler (kan yok), yere düşmüş sancaklar, kırık mızraklar. Yol boyunca askerlerin kendi
     /// aralarında konuştukları duyulur — zehir meselesi dahil; hiçbiri çözülmez, oyun hüküm vermez. Biri bey geçerken
-    /// susar. Irmak kıyısında Alp Ağa kayıpları sözle bildirir (sayı ekranı yok), sonra elçi gelir ya da düşman çekilir.
-    /// En sonda iç ses: "Ağır mı?" — "Değil, baba." — "Ağırmış."
+    /// susar. 2026-12-05 (baba savaşta ölür): ırmak kıyısında babanın örtülü naaşı yatar (yüzü örtülü, kavuğu yanında, yağız atı
+    /// boş bekler). Şehzade durur; Turgut "Beni çıkarmaya indi." der; Alp Ağa döner ve ilk kez "Beyim." der, herkes eğilir —
+    /// kahraman burada bey olur. İç ses: "Ben istemedim ki." Sonra Alp Ağa kayıpları sözle bildirir (sayı ekranı yok), elçi gelir
+    /// ya da düşman çekilir. En sonda iç ses: "Ağır mı?" — "Değil, baba." — "Ağırmış."
     /// </summary>
     public partial class BattlefieldManager
     {
@@ -142,18 +144,17 @@ namespace MiniGames.Battlefield
 
             while (!_reachedAlp) yield return null;
 
-            // --- Alp Ağa'nın raporu ---
+            // --- Babanın naaşı, ilk "Beyim." ---
             _walkActive = false;
             while (_asideRunning) yield return null;
             _walker.SetInputLocked(true);
             LockCursor();
             _hud.SetControls("");
             _hud.SetCinematic(true);
-            ObjectiveHUD.Set("Irmak kıyısı", "");
-            _alpFoot.FacePoint(_walker.transform.position, false);
-            _lalaFoot.FacePoint(_walker.transform.position, false);
-            yield return LookAtSmooth(_alpFoot.HeadPosition, 1.2f);
+            ObjectiveHUD.Hide();
+            yield return FatherBodyRoutine();
 
+            // --- Alp Ağa'nın raporu ---
             yield return ReportLines();
             if (_outcome == "agir") yield return EnemyRetreats();
             else yield return EnvoyComes();
@@ -190,9 +191,9 @@ namespace MiniGames.Battlefield
 
         private IEnumerator SayWaitFigure(string speaker, string text, float dur, DivanFigure who, float gap = 0.35f)
         {
-            _hud.Say(speaker, text, dur);
+            ShowLine(speaker, text, dur);
             if (who != null) who.TalkFor(dur * 0.85f);
-            yield return new WaitForSeconds(dur + gap);
+            yield return LineWait(dur + gap);
         }
 
         private IEnumerator LookAtSmooth(Vector3 target, float seconds)
@@ -235,12 +236,12 @@ namespace MiniGames.Battlefield
             yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, a2, 4.2f, _alpFoot);
             if (_stayed)
             {
-                yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Turgut'u ben çıkardım. Kolum… bir şey değil, beyim.”", 3.8f, _alpFoot);
+                yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Turgut'u ben çıkardım. Babanıza… yetişemedim.”", 3.8f, _alpFoot);
                 yield return SayWaitFigure(BattlefieldHud.SpeakerTurgut, "“Alp Ağa yetişti, beyim. Sağ olsun.”", 3f, _turgutFoot);
             }
             else
             {
-                yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Tepeden indiniz. …Babanız da dinlemezdi.”", 3.6f, _alpFoot);
+                yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Babanızın ardından indiniz. Kimse yetişemezdi; siz de.”", 3.8f, _alpFoot);
                 yield return SayWaitFigure(BattlefieldHud.SpeakerTurgut, "“Borcum var, beyim.”", 2.6f, _turgutFoot);
             }
         }
@@ -258,12 +259,9 @@ namespace MiniGames.Battlefield
             }
             envoy.FacePoint(_walker.transform.position);
             yield return LookAtSmooth(envoy.HeadPosition, 1f);
-            _hud.Say(BattlefieldHud.SpeakerEnvoy, "“Karaca Bey selam eder. Irmağın berisi sizindir, der.”", 3.6f);
-            envoy.Talk(3f);
-            yield return new WaitForSeconds(4f);
-            _hud.Say(BattlefieldHud.SpeakerEnvoy, "“Şartlarınızı sorar.”", 2.4f);
-            envoy.Talk(2f);
-            yield return new WaitForSeconds(2.4f + 2.2f); // bey bir şey söylemez
+            yield return SayWait(BattlefieldHud.SpeakerEnvoy, "“Karaca Bey selam eder. Irmağın berisi sizindir, der.”", 3.6f, envoy, 0.4f);
+            yield return SayWait(BattlefieldHud.SpeakerEnvoy, "“Şartlarınızı sorar.”", 2.4f, envoy, 0f);
+            yield return new WaitForSeconds(2.2f); // bey bir şey söylemez
             yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“…Beyim?”", 2f, _alpFoot, 0.8f);
             yield return SayWaitFigure(BattlefieldHud.SpeakerLala, "“Yarın. Bugün ölüler gömülür.”", 3.2f, _lalaFoot);
             envoy.RideTo(new Vector3(36f, 0f, 45f), 3.2f);
@@ -317,7 +315,7 @@ namespace MiniGames.Battlefield
             if (!_walkHinted && _walkTime > 45f)
             {
                 _walkHinted = true;
-                Callout(BattlefieldHud.SpeakerLala, "“Beyim! Buradayız.”", 2.4f);
+                Callout(BattlefieldHud.SpeakerLala, "“Şehzadem… buradayız.”", 2.4f);
                 _alpFoot.Point(2.4f);
             }
 
@@ -341,9 +339,9 @@ namespace MiniGames.Battlefield
                 DivanFigure who = b ? a.B : a.A;
                 string speaker = b ? BattlefieldHud.SpeakerSoldier2 : BattlefieldHud.SpeakerSoldier;
                 float dur = Mathf.Clamp(1.6f + a.Lines[i].Length * 0.045f, 2.2f, 4.4f);
-                _hud.Say(speaker, a.Lines[i], dur);
+                ShowLine(speaker, a.Lines[i], dur);
                 if (who != null) who.TalkFor(dur * 0.85f);
-                yield return new WaitForSeconds(dur + 0.4f);
+                yield return LineWait(dur + 0.4f);
             }
             if (a.Silent)
             {
@@ -354,7 +352,7 @@ namespace MiniGames.Battlefield
                     w += Time.deltaTime;
                     yield return null;
                 }
-                _hud.Say("", "<i><color=#C9C2B2>(Seni görünce susuyor.)</color></i>", 2.6f);
+                ShowLine("", "<i><color=#C9C2B2>(Seni görünce susuyor.)</color></i>", 2.6f);
                 if (a.A != null)
                 {
                     a.A.SetTalking(false);
@@ -362,7 +360,7 @@ namespace MiniGames.Battlefield
                     a.A.Bow(1.4f, 0.5f);
                 }
                 a.Bowed = true;
-                yield return new WaitForSeconds(2.8f);
+                yield return LineWait(2.8f);
             }
             _asideRunning = false;
         }
@@ -386,6 +384,8 @@ namespace MiniGames.Battlefield
             _kir = BattlefieldRider.Create("Kir", RiderStyle.Guard, new Vector3(-6f, 0f, 42.6f), 80f, _afterRoot, true);
             _groom = DivanFigure.Create("Seyis", DivanFigureStyle.Kapikulu, new Vector3(-5.2f, 0f, 41.4f), _afterRoot, 3);
             _groom.FacePoint(_kir.transform.position, true);
+            BuildFatherBody();
+
 
             // fısıltılar
             AddAside(new Vector3(-4.6f, 0f, 14.6f), new Vector3(-3.3f, 0f, 13.3f), true, true,
@@ -398,12 +398,12 @@ namespace MiniGames.Battlefield
             if (_charged)
             {
                 AddAside(new Vector3(4.6f, 0f, 35.4f), new Vector3(5.7f, 0f, 36.3f), false, false,
-                    new[] { "“Bey kendisi indi tepeden, gördün mü?”", "“Gördüm. Kim için indi, onu bilmiyorum.”" }, new[] { false, true }, false);
+                    new[] { "“Yaşlı bey öne atıldı. Şehzade de ardından indi, gördün mü?”", "“Gördüm. Yetişemedi.”" }, new[] { false, true }, false);
             }
             else
             {
                 AddAside(new Vector3(4.6f, 0f, 35.4f), new Vector3(5.7f, 0f, 36.3f), false, false,
-                    new[] { "“Bey tepeden inmedi.”", "“İnmesin. Bir bey daha mı gömeceğiz?”" }, new[] { false, true }, false);
+                    new[] { "“Yaşlı bey öne atıldı. Kimse tutamadı.”", "“Şehzade tepede kaldı. …İnse ne değişirdi?”" }, new[] { false, true }, false);
             }
             AddAside(new Vector3(2.3f, 0f, 39.6f), new Vector3(3.3f, 0f, 40.6f), false, true,
                 new[] { "“Derler ki o gece şerbeti ilk tadan—”" }, new[] { false }, true);

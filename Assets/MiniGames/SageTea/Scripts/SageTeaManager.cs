@@ -136,6 +136,8 @@ namespace MiniGames.SageTea
         private bool _busy = true;
         private bool _leaving;
         private float _dialogUntil;
+        private float _subtitleUntil;
+        private int _lineWaits;
         private float _motherLookOverrideUntil;
 
         private bool _talked;
@@ -547,7 +549,8 @@ namespace MiniGames.SageTea
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
             _prevFramePos = _lastPlayerPos;
-            LockPlayer(true);
+            // Açılış kararması / yerleşme kilidi: sol tıkla geri alınabilir (yumuşak).
+            _player.SetInputLocked(true, true);
         }
 
         private void BuildMarker()
@@ -617,20 +620,15 @@ namespace MiniGames.SageTea
             _busy = true;
             _talked = true;
             _mother.Nod();
-            Say(SpeakerMother, "“Gelin bakayım, kuzularım… Yavaş, yavaş. Başım zonkluyor bugün.”", 4.2f);
-            yield return new WaitForSeconds(4.3f);
-            Say(SpeakerMother, "“Perdeleri ondan çektirdim; ışık gözüme bıçak gibi batıyor.”", 3.8f);
-            yield return new WaitForSeconds(3.9f);
-            Say(SpeakerYou, "“Sana adaçayı demleyeyim mi anne? Hani sen bana demlerdin.”", 3.8f);
-            yield return new WaitForSeconds(3.9f);
+            yield return SayWait(SpeakerMother, "“Gelin bakayım, kuzularım… Yavaş, yavaş. Başım zonkluyor bugün.”", 4.2f, 4.3f);
+            yield return SayWait(SpeakerMother, "“Perdeleri ondan çektirdim; ışık gözüme bıçak gibi batıyor.”", 3.8f, 3.9f);
+            yield return SayWait(SpeakerYou, "“Sana adaçayı demleyeyim mi anne? Hani sen bana demlerdin.”", 3.8f, 3.9f);
             _mother.Nod();
-            Say(SpeakerMother, "“Demler misin?… Rafta, krem kapaklı kavanozda kurusu var. Mangalın közü sönmek üzere, bir canlandırıver.”", 5.2f);
-            yield return new WaitForSeconds(5.3f);
+            yield return SayWait(SpeakerMother, "“Demler misin?… Rafta, krem kapaklı kavanozda kurusu var. Mangalın közü sönmek üzere, bir canlandırıver.”", 5.2f, 5.3f);
 
             // Anne kardeşi bahçeye yollar.
             _motherLookOverrideUntil = Time.time + 5f;
-            Say(SpeakerMother, "“Sen de bahçeye koş yavrum; ağabeyin birazdan gelir.”", 3.4f);
-            yield return new WaitForSeconds(3.5f);
+            yield return SayWait(SpeakerMother, "“Sen de bahçeye koş yavrum; ağabeyin birazdan gelir.”", 3.4f, 3.5f);
             _sibling.SetJoy(true);
             Say(SpeakerSibling, "“Aşıkları ben dizerim! Çabuk gel ağabey!”", 3.0f);
             _busy = false;
@@ -661,12 +659,9 @@ namespace MiniGames.SageTea
         private IEnumerator BrewTalkRoutine()
         {
             yield return new WaitForSeconds(1.2f);
-            Say(SpeakerMother, "“Ahırdan mı geldin sen? Saman kokuyorsun… Yine atların yanındaydın, değil mi?”", 4.4f);
-            yield return new WaitForSeconds(4.6f);
-            Say(SpeakerYou, "“Kır tay bugün elimden yedi, anne.”", 3.0f);
-            yield return new WaitForSeconds(3.2f);
-            Say(SpeakerMother, "“Baban seni talimde görmek ister; ağabeylerin gibi kılıç kuşanasın, ok atasın…”", 4.4f);
-            yield return new WaitForSeconds(4.6f);
+            yield return SayWait(SpeakerMother, "“Ahırdan mı geldin sen? Saman kokuyorsun… Yine atların yanındaydın, değil mi?”", 4.4f, 4.6f);
+            yield return SayWait(SpeakerYou, "“Kır tay bugün elimden yedi, anne.”", 3.0f, 3.2f);
+            yield return SayWait(SpeakerMother, "“Baban seni talimde görmek ister; ağabeylerin gibi kılıç kuşanasın, ok atasın…”", 4.4f, 4.6f);
             _mother.Nod();
             Say(SpeakerMother, "“Ama bu eller ibrik tutmayı da biliyor. Bu ikimizin sırrı olsun.”", 4.4f);
         }
@@ -703,8 +698,7 @@ namespace MiniGames.SageTea
                 // Yumuşak tekrar: soğumuş çay. İkinci seferde bir daha soğumaz.
                 _mother.SetPose(SageTeaMotherFigure.Pose.HoldingCup);
                 yield return new WaitForSeconds(0.6f);
-                Say(SpeakerMother, "“…Soğumuş biraz, kuzum.”", 2.6f);
-                yield return new WaitForSeconds(2.7f);
+                yield return SayWait(SpeakerMother, "“…Soğumuş biraz, kuzum.”", 2.6f, 2.7f);
                 _mother.Nod();
                 Say(SpeakerMother, "“İbrikte sıcağı vardır; bir tazeleyiver, olur mu?”", 3.4f);
                 yield return new WaitForSeconds(1.2f);
@@ -735,8 +729,7 @@ namespace MiniGames.SageTea
             _mother.SetPose(SageTeaMotherFigure.Pose.HoldingCup);
             SetLiquid(0.65f);
             yield return new WaitForSeconds(0.6f);
-            Say(SpeakerMother, "“Oh… İçim ısındı. Ellerine sağlık, aslanım.”", 3.6f);
-            yield return new WaitForSeconds(3.8f);
+            yield return SayWait(SpeakerMother, "“Oh… İçim ısındı. Ellerine sağlık, aslanım.”", 3.6f, 3.8f);
 
             // İkinci yudum
             _mother.SetPose(SageTeaMotherFigure.Pose.Drinking);
@@ -746,8 +739,7 @@ namespace MiniGames.SageTea
             _mother.SetPose(SageTeaMotherFigure.Pose.HoldingCup);
             SetLiquid(0.3f);
             _mother.Nod();
-            Say(SpeakerMother, "“Annesinin hekimi olmuş benim oğlum.”", 3.2f);
-            yield return new WaitForSeconds(3.4f);
+            yield return SayWait(SpeakerMother, "“Annesinin hekimi olmuş benim oğlum.”", 3.2f, 3.4f);
             Say(SpeakerMother, "“Hadi, kardeşlerin bahçede bekliyor. Sen gülünce benim başım da geçer.”", 4.4f);
             yield return new WaitForSeconds(1.0f);
             _mother.SetPose(SageTeaMotherFigure.Pose.Resting);
@@ -792,6 +784,7 @@ namespace MiniGames.SageTea
 
             UpdateMotherLook();
             UpdateFlames(dt);
+            UpdateFreeSubtitleSkip();
 
             if (_goal == Goal.Intro) return;
 
@@ -1494,6 +1487,39 @@ namespace MiniGames.SageTea
         {
             _hud.ShowSubtitle(speaker, line, seconds);
             _dialogUntil = Time.time + seconds;
+            _subtitleUntil = Time.time + seconds;
+        }
+
+        /// <summary>
+        /// Satırı gösterir ve <paramref name="wait"/> kadar bekler; sol tıkla erken biter (DialogueInput).
+        /// Geçilirse altyazı asılı kalmaz (sıradaki satır yenisini gösterir).
+        /// </summary>
+        private IEnumerator SayWait(string speaker, string line, float seconds, float wait)
+        {
+            Say(speaker, line, seconds);
+            float start = Time.time;
+            _lineWaits++;
+            yield return DialogueInput.Wait(wait);
+            _lineWaits--;
+            // Yalnızca geçildiyse gizle (süresi dolduysa HUD zaten gizledi).
+            if (Time.time - start < seconds - 0.05f) HideSubtitleNow();
+        }
+
+        private void HideSubtitleNow()
+        {
+            if (_hud != null) _hud.HideSubtitle();
+            _subtitleUntil = 0f;
+            if (_dialogUntil > Time.time) _dialogUntil = Time.time;
+        }
+
+        /// <summary>
+        /// Bekleyişsiz gösterilen serbest altyazılar (kardeşin selamı, annenin ipuçları, kapanış satırları):
+        /// ekrandayken sol tık altyazıyı kapatır. Etkileşim E / X ile olduğu için sol tık oyun girdisi değildir.
+        /// </summary>
+        private void UpdateFreeSubtitleSkip()
+        {
+            if (_lineWaits > 0 || Time.time >= _subtitleUntil) return;
+            if (DialogueInput.TryConsumeAdvance()) HideSubtitleNow();
         }
 
         private void PlayOneShot(AudioClip clip, float volume, float pitch)

@@ -54,6 +54,7 @@ namespace MiniGames.SwordTraining
         private int _countersThrown;
         private int _countersBlocked;
         private Coroutine _counterRoutine;
+        private bool _roundOver;          // tur bitti (sinematik son sözler): yalnızca o zaman satırlar tıkla geçilir
         private SwordStrikeDirection _lastCounterDir = SwordStrikeDirection.Overhead;
         private readonly Dictionary<string, int> _lineCursor = new Dictionary<string, int>();
 
@@ -211,6 +212,9 @@ namespace MiniGames.SwordTraining
             _anger = 0;
             _countersThrown = 0;
             _countersBlocked = 0;
+            _roundOver = false;
+            // Tur boyunca sol tık vuruş / karşılama: altyazı satırlarını geçirmesin.
+            DialogueInput.Suppressed = true;
             if (_brother != null)
             {
                 _brother.Guard();
@@ -289,6 +293,8 @@ namespace MiniGames.SwordTraining
 
         public void OnRoundFinished()
         {
+            _roundOver = true;
+            DialogueInput.Suppressed = false; // tur bitti: ağabeyin son sözleri sol tıkla geçilebilir
             StopCounter();
             ClearSubtitles();
             if (_brother != null) _brother.Rest();
@@ -523,12 +529,20 @@ namespace MiniGames.SwordTraining
         {
             if (_subTimer > 0f)
             {
-                _subTimer -= Time.deltaTime;
-                if (_subTimer <= 0.35f && _subGroup != null && _subQueue.Count == 0)
+                // Yalnızca tur bittikten sonra (vuruş / karşılama fazı dışında) sol tık satırı geçirir.
+                if (_roundOver && DialogueInput.TryConsumeAdvance())
                 {
-                    _subGroup.alpha = Mathf.Clamp01(_subTimer / 0.35f);
+                    ShowNext(); // sıradaki satır yoksa altyazıyı gizler
                 }
-                if (_subTimer <= 0f) ShowNext();
+                else
+                {
+                    _subTimer -= Time.deltaTime;
+                    if (_subTimer <= 0.35f && _subGroup != null && _subQueue.Count == 0)
+                    {
+                        _subGroup.alpha = Mathf.Clamp01(_subTimer / 0.35f);
+                    }
+                    if (_subTimer <= 0f) ShowNext();
+                }
             }
 
             if (_flash != null && _flashAlpha > 0f)

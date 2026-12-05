@@ -10,8 +10,11 @@ namespace MiniGames.WarCouncil
     ///    akşamüstü ordugâhta açılır; oyuncu otağa yürür, yolda askerlerden ağabeyin ölümünü öğrenir (iki konuşma yolda kaçınılmaz,
     ///    gerisi isteğe bağlı [E] Konuş, en fazla iki soru), kapıda Lala karşılar, [E] Otağa gir → içeri yürür → meclis.
     ///    Sonda şafak: otağdan çıkılır, fısıltı, [E] Atına bin → kararma → Battlefield.
-    /// Otağ — Savaş Masası (Chapter III). Sınır ırmağının kıyısındaki ordugâh, savaştan önceki gece. Yeni bey (oyuncu) babasının
-    /// komutanlarıyla (Alp Ağa, Turgut, Lala; bir de keşif eri) boyalı vadi haritasının başında. Masa başı bir çıkarım oyunu:
+    /// Otağ — Savaş Masası (Chapter III). Sınır ırmağının kıyısındaki ordugâh, savaştan önceki gece. Veliaht şehzade (oyuncu)
+    /// babasının komutanlarıyla (Alp Ağa, Turgut, Lala; bir de keşif eri) boyalı vadi haritasının başında. 2026-12-05 kullanıcı
+    /// kararı ("Baba savaşta ölsün."): yaşlı bey seferi kendisi yönetir; masanın başında makamda oturur, az konuşur ve kararı
+    /// oğluna bırakır ("Sen söyle."); mühürde "Ben de atlanacağım" der, şafakta atının üstünde önden gider (WarCouncilFather.cs).
+    /// Masa başı bir çıkarım oyunu:
     ///  1) Masadaki keşif raporlarını oku (bak + E). İstersen bir bölgeye bakıp E ile keşif eri gönder (3 er); er bir süre sonra
     ///     yeni bir kâğıtla döner. Raporlar kısmen çelişkilidir; erlerin kimi güvenilir, kimi abartır (komutanlar söyler).
     ///  2) Tahta taşları (sipahi, okçu, azap, akıncı) E ile al, bölgeye bakıp E ile koy; kırmızı sancakla hücum yerini, kara
@@ -129,6 +132,7 @@ namespace MiniGames.WarCouncil
             _hud.SetFadeImmediate(1f);
 
             CreateFigures();
+            CreateFather();
 
             _pieceTargets = new Vector3[_env.Pieces.Count];
             for (int i = 0; i < _env.Pieces.Count; i++) _pieceTargets[i] = _env.Pieces[i].T.position;
@@ -234,7 +238,7 @@ namespace MiniGames.WarCouncil
             _hud.FadeTo(0f, 1.6f);
             yield return MissionBriefing.ShowAndWait(
                 "OTAĞ — SAVAŞ MASASI",
-                "Sınır ırmağının kıyısındaki ordugâh, savaştan önceki gece. Karaca Bey ırmağı geçti. Babanın komutanları masanın başında; karar senin.",
+                "Sınır ırmağının kıyısındaki ordugâh, savaştan önceki gece. Karaca Bey ırmağı geçti. Baban masanın başında, komutanları çevresinde; kararı sana bıraktı.",
                 new[]
                 {
                     "Masadaki keşif raporlarını oku: kâğıda bak, E / X.",
@@ -259,7 +263,7 @@ namespace MiniGames.WarCouncil
             if (_placementOpen) return;
             _placementOpen = true;
             _placementOpenedAt = Time.time;
-            Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Üç keşif eri hazır bekliyor, beyim. Haritada bir yere bakıp gönderin; dönmeleri biraz sürer.");
+            Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Üç keşif eri hazır bekliyor, şehzadem. Haritada bir yere bakıp gönderin; dönmeleri biraz sürer.");
             Enqueue(WarCouncilHud.SpeakerTurgut, _turgut, "Erleri bekleyip vakit yitirmeyelim derim. Taşları dizelim!");
             UpdateObjective();
         }
@@ -313,6 +317,7 @@ namespace MiniGames.WarCouncil
             }
 
             ProcessQueue();
+            UpdateFather();
             UpdateGaze();
             UpdatePulse();
 
@@ -612,14 +617,14 @@ namespace MiniGames.WarCouncil
             Progress();
             string name = WarIntel.ScoutName(s);
             if (!_messengerBusy) StartCoroutine(DispatchRoutine(name, region));
-            else Enqueue(WarCouncilHud.SpeakerScout, _scout, "Baş üstüne, beyim. " + name + " gidiyor.");
+            else Enqueue(WarCouncilHud.SpeakerScout, _scout, "Baş üstüne, şehzadem. " + name + " gidiyor.");
             UpdateObjective();
         }
 
         private IEnumerator DispatchRoutine(string name, string region)
         {
             _messengerBusy = true;
-            Enqueue(WarCouncilHud.SpeakerScout, _scout, "Baş üstüne, beyim.");
+            Enqueue(WarCouncilHud.SpeakerScout, _scout, "Baş üstüne, şehzadem.");
             _scout.Bow(1.0f);
             yield return new WaitForSeconds(0.9f);
             _scout.WalkPath(new[] { _env.DoorInside }, 1.6f);
@@ -663,7 +668,7 @@ namespace MiniGames.WarCouncil
             IntelNote note = _intel.Report(p.Scout, p.Region);
             PlaceNote(note);
             _audio.Play("paper", 0.7f);
-            Enqueue(WarCouncilHud.SpeakerScout, _scout, WarIntel.ScoutName(p.Scout) + " döndü, beyim. " + WarRegions.Ablative(p.Region) + " haber var.");
+            Enqueue(WarCouncilHud.SpeakerScout, _scout, WarIntel.ScoutName(p.Scout) + " döndü, şehzadem. " + WarRegions.Ablative(p.Region) + " haber var.");
             UpdateObjective();
             yield return new WaitForSeconds(1.2f);
             _scout.WalkPath(new[] { _env.ScoutIdle }, 1.4f);
@@ -733,7 +738,7 @@ namespace MiniGames.WarCouncil
             if (_pending.Count > 0 && !_sealWarned)
             {
                 _sealWarned = true;
-                Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Erler daha dönmedi, beyim. Yine de mühürleyecek misiniz?");
+                Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Erler daha dönmedi, şehzadem. Yine de mühürleyecek misiniz?");
                 return;
             }
             StartCoroutine(SealRoutine());
@@ -769,16 +774,18 @@ namespace MiniGames.WarCouncil
             ObjectiveHUD.Hide();
             yield return new WaitForSeconds(0.8f);
 
+            yield return FatherSealRoutine();
             _alp.Nod(1.0f);
-            yield return SayWait(WarCouncilHud.SpeakerAlp, _alp, "Emriniz olur, beyim.");
+            yield return SayWait(WarCouncilHud.SpeakerAlp, _alp, "Emriniz olur, şehzadem.");
             WarPiece akinci = PieceByKey("akinci");
             WarPiece hucum = PieceByKey("hucum");
-            string turgutLine = akinci.Region == hucum.Region ? "Akıncı önde! İşte bu, beyim!"
-                : akinci.Region == WarRegions.Yedek ? "Akıncı yedekte… Peki, beyim. Emir sizin."
-                : "Baş üstüne, beyim. Atlar eğerli.";
+            string turgutLine = akinci.Region == hucum.Region ? "Akıncı önde! İşte bu, şehzadem!"
+                : akinci.Region == WarRegions.Yedek ? "Akıncı yedekte… Peki, şehzadem. Emir sizin."
+                : "Baş üstüne, şehzadem. Atlar eğerli.";
             yield return SayWait(WarCouncilHud.SpeakerTurgut, _turgut, turgutLine);
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Bir saat de olsa uyumaya çalış, beyim.");
+            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Bir saat de olsa uyumaya çalış, şehzadem.");
             yield return SayWait(WarCouncilHud.SpeakerHero, null, "Gün ağarmadan atlanın.");
+            yield return FatherRidesTooRoutine();
 
             // Komutanlar eğilip çıkar; Lala kapının yanında bekler
             _alp.Bow(1.4f);
@@ -796,7 +803,7 @@ namespace MiniGames.WarCouncil
             StartCoroutine(HideWhenOut(_alp));
             StartCoroutine(HideWhenOut(_turgut));
 
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Doğru mu, yanlış mı… sabah belli olacak. Babam da böyle mi beklerdi?</i>", 4.2f);
+            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Doğru mu, yanlış mı… sabah belli olacak. Babam haritaya bakıyor; bana değil.</i>", 4.2f);
 
             _phase = Phase.Leave;
             _env.SetFlapInteractable(true);
@@ -853,6 +860,8 @@ namespace MiniGames.WarCouncil
             _audio.SetDawn();
             _lala.SetVisible(false);
             ShowDawnCamp();
+            PlaceFatherForDawn();
+
             _player.Initialize(mainCamera, _env.DoorInside, 0f);
             _lastPlayerPos = _player.transform.position;
             _whisperA.FacePoint(_whisperB.transform.position, true);
@@ -902,7 +911,7 @@ namespace MiniGames.WarCouncil
             _lastProgress = Time.time - hintDelay * 0.4f; // bir süre sonra yine hatırlatır
             if (_phase == Phase.Leave)
             {
-                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Ordu seni bekliyor, beyim. Kapı burada.");
+                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Ordu seni bekliyor, şehzadem. Kapı burada.");
                 SetPulse(_env.Flap);
                 return;
             }
@@ -912,7 +921,7 @@ namespace MiniGames.WarCouncil
                 {
                     if (_notes[i] != null && _notes[i].Initial && !_notes[i].Read)
                     {
-                        Enqueue(WarCouncilHud.SpeakerLala, _lala, "Raporlar masada, beyim. Kâğıtlara bir bak.");
+                        Enqueue(WarCouncilHud.SpeakerLala, _lala, "Raporlar masada, şehzadem. Kâğıtlara bir bak.");
                         SetPulse(_env.NoteTransform(i));
                         return;
                     }
@@ -923,7 +932,7 @@ namespace MiniGames.WarCouncil
             WarPiece dusman = PieceByKey("dusman");
             if (!WarRegions.IsBattle(hucum.Region))
             {
-                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Nereden vuracağını işaretle, beyim. Kırmızı sancak yedek tablasında.");
+                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Nereden vuracağını işaretle, şehzadem. Kırmızı sancak yedek tablasında.");
                 SetPulse(hucum.T);
             }
             else if (dusman.Region == WarRegions.Yedek)
@@ -933,7 +942,7 @@ namespace MiniGames.WarCouncil
             }
             else
             {
-                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Ne zaman istersen, beyim. Mühür önünde.");
+                Enqueue(WarCouncilHud.SpeakerLala, _lala, "Ne zaman istersen, şehzadem. Mühür önünde.");
                 SetPulse(_env.Seal);
             }
         }

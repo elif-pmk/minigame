@@ -25,6 +25,7 @@ namespace MiniGames.PrinceRoom
         private TextMeshProUGUI _subtitleText;
 
         private float _subtitleTimer;
+        private bool _subtitleClickSkips = true;
         private float _fadeAlpha;
         private float _fadeTarget;
         private float _fadeSpeed = 1f;
@@ -124,12 +125,18 @@ namespace MiniGames.PrinceRoom
             if (!visible) SetPrompt(null);
         }
 
-        public void ShowSubtitle(string text, float seconds)
+        /// <summary>
+        /// Altyazı gösterir. <paramref name="clickSkips"/> true (varsayılan): kendi zamanlayıcısıyla duran, akışı
+        /// beklemeyen satır — ekrandayken sol tık (DialogueInput) onu hemen söndürür. false: satırı bir coroutine
+        /// bekliyor (PrinceRoomManager.Say) ve tık orada tüketiliyor; burada tüketilmez.
+        /// </summary>
+        public void ShowSubtitle(string text, float seconds, bool clickSkips = true)
         {
             if (_subtitleText == null) return;
             _subtitleText.text = text;
             _subtitlePanel.SetActive(true);
             _subtitleTimer = seconds;
+            _subtitleClickSkips = clickSkips;
         }
 
         public void HideSubtitle()
@@ -137,6 +144,9 @@ namespace MiniGames.PrinceRoom
             _subtitleTimer = 0f;
             if (_subtitlePanel != null) _subtitlePanel.SetActive(false);
         }
+
+        /// <summary>Altyazı şu an ekranda mı?</summary>
+        public bool SubtitleVisible => _subtitlePanel != null && _subtitlePanel.activeSelf;
 
         public void SetFadeImmediate(float alpha)
         {
@@ -169,6 +179,11 @@ namespace MiniGames.PrinceRoom
         {
             if (_subtitleTimer > 0f)
             {
+                // Akışı beklemeyen satır: sol tık satırı geçer (söndürür).
+                if (_subtitleClickSkips && DialogueInput.TryConsumeAdvance())
+                {
+                    _subtitleTimer = 0f;
+                }
                 _subtitleTimer -= dt;
                 if (_subtitleTimer <= 0f && _subtitlePanel != null)
                 {

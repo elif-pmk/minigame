@@ -203,6 +203,7 @@ namespace MiniGames.Knucklebones
 
         private void OnDisable()
         {
+            DialogueInput.Suppressed = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -631,6 +632,8 @@ namespace MiniGames.Knucklebones
             _playerReleased = false;
             _charging = false;
             _power = 0f;
+            // Atış sırasında sol tık fırlatma girdisidir: diyalog geçirmesin.
+            DialogueInput.Suppressed = true;
             if (_hud != null)
             {
                 _hud.SetPower(0f);
@@ -642,6 +645,7 @@ namespace MiniGames.Knucklebones
                 yield return null;
             }
             _awaitingPlayerThrow = false;
+            DialogueInput.Suppressed = false;
             if (_hud != null) _hud.SetPowerVisible(false);
 
             Vector3 from = _heldBone != null ? _heldBone.transform.position : mainCamera.transform.position;
@@ -915,17 +919,19 @@ namespace MiniGames.Knucklebones
                 }
                 if (fig != _sibling) _sibling.SetJoy(true);
             }
-            yield return new WaitForSeconds(1.4f);
-            for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(false);
-            _sibling.SetJoy(false);
-            yield return new WaitForSeconds(1.2f);
+            // Tepki satırı 2.6 sn ekranda kalır (1.4 sn'de kıkırdama söner); tek sol tık satırın tamamını geçer.
+            yield return LineWaitWithMid(2.6f, 1.4f, () =>
+            {
+                for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(false);
+                _sibling.SetJoy(false);
+            });
 
             // İkinci faulde (Lala'nın kendisine değmediyse) Lala bir kez araya girer.
             if (fig != _lala && !_lalaWarned && TotalPeopleHits >= 2)
             {
                 _lalaWarned = true;
                 _hud.ShowSubtitle("Lala", "Şehzadem, aşıklara at. Hedefini şaşırma.");
-                yield return new WaitForSeconds(2.4f);
+                yield return DialogueInput.Wait(2.4f);
             }
             _hud.HideSubtitle();
 
@@ -1137,7 +1143,7 @@ namespace MiniGames.Knucklebones
             StartJoyAudio();
             _hud.ShowSubtitle("Kardeşin", "Bir daha! Bir daha!");
 
-            yield return new WaitForSeconds(1.8f);
+            yield return DialogueInput.Wait(1.8f);
 
             // Lala'nın sesi: kenarlar kararır, sevinç söner.
             _hud.ShowSubtitle("Lala", "Aferin şehzadem. Böyle alt et hepsini.");
@@ -1146,8 +1152,7 @@ namespace MiniGames.Knucklebones
             _sibling.SetBow(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(false);
 
-            yield return VignetteTo(_hud.VignetteMax, 2.5f);
-            yield return new WaitForSeconds(1.6f);
+            yield return LineWithVignette(_hud.VignetteMax, 2.5f, 1.6f);
             _hud.HideSubtitle();
             yield return new WaitForSeconds(0.9f);
         }
@@ -1161,14 +1166,13 @@ namespace MiniGames.Knucklebones
             _sibling.SetJoy(true);
             _hud.ShowSubtitle("Kardeşin", "Berabere! Yarın rövanş!");
             PlaySfx("round_complete", 0.4f, 1.1f);
-            yield return new WaitForSeconds(2.2f);
+            yield return DialogueInput.Wait(2.2f);
             _sibling.SetJoy(false);
 
             _lala.FacePoint(_throwPoint);
             _hud.ShowSubtitle("Lala", "Berabere mi? Hm.");
             for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_lala.transform.position);
-            yield return VignetteTo(_hud.VignetteMax * 0.5f, 2.0f);
-            yield return new WaitForSeconds(1.4f);
+            yield return LineWithVignette(_hud.VignetteMax * 0.5f, 2.0f, 1.4f);
             _hud.HideSubtitle();
             for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_center);
             yield return new WaitForSeconds(0.8f);
@@ -1184,9 +1188,9 @@ namespace MiniGames.Knucklebones
             for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(true);
             StartJoyAudio();
             _hud.ShowSubtitle("Kardeşin", "Yendim! Ağabeyimi yendim! Gördünüz mü?");
-            yield return new WaitForSeconds(2.2f);
+            yield return DialogueInput.Wait(2.2f);
             _hud.ShowSubtitle("Kardeşin", "Yarın da yenerim, bak!");
-            yield return new WaitForSeconds(1.6f);
+            yield return DialogueInput.Wait(1.6f);
 
             // Lala: sevinç bir anda söner, kenarlar galibiyettekinden daha koyu kararır.
             StopJoyAudio();
@@ -1199,8 +1203,7 @@ namespace MiniGames.Knucklebones
             }
             _lala.FacePoint(_throwPoint);
             _hud.ShowSubtitle("Lala", "Bir şehzade kardeşine yenilmez… Bunu unutma, şehzadem.");
-            yield return VignetteTo(_hud.VignetteStrong, 3.0f);
-            yield return new WaitForSeconds(1.8f);
+            yield return LineWithVignette(_hud.VignetteStrong, 3.0f, 1.8f);
             _hud.HideSubtitle();
             for (int i = 0; i < _children.Count; i++) _children[i].SetBow(false);
             yield return new WaitForSeconds(0.9f);
@@ -1220,15 +1223,18 @@ namespace MiniGames.Knucklebones
             Vector3 toPlayer = _throwPoint - startPos;
             toPlayer.y = 0f;
             Vector3 endPos = startPos + toPlayer.normalized * Mathf.Min(3.5f, toPlayer.magnitude * 0.3f);
+            // Abi yürüyüşünü her durumda tamamlar; satır yürüyüş sırasında tıkla geçilirse kalan tutma süresi atlanır.
             float walk = 0f;
+            bool lineSkipped = false;
             while (walk < 2.8f)
             {
+                if (!lineSkipped && walk > 0f && DialogueInput.TryConsumeAdvance()) lineSkipped = true;
                 walk += Time.deltaTime;
                 _elder.transform.position = Vector3.Lerp(startPos, endPos, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(walk / 2.0f)));
                 yield return null;
             }
 
-            yield return new WaitForSeconds(1.0f);
+            if (!lineSkipped) yield return DialogueInput.Wait(1.0f);
         }
 
         // ------------------------------------------------------------------
@@ -1275,20 +1281,20 @@ namespace MiniGames.Knucklebones
             _lala.FacePoint(_throwPoint);
 
             _hud.ShowSubtitle("Lala", "Şehzadem! Baban seni divana çağırıyor. İmparator gelmiş, çabuk!");
-            yield return new WaitForSeconds(2.8f);
+            yield return DialogueInput.Wait(2.8f);
             _sibling.FacePoint(_lala.transform.position);
             _hud.ShowSubtitle("Kardeşin", "İmparator mu? Ben de gelebilir miyim?");
-            yield return new WaitForSeconds(2.4f);
+            yield return DialogueInput.Wait(2.4f);
             _hud.ShowSubtitle("Lala", "Sen annenin yanına. Haydi çocuklar, siz de annelerinize.");
             _sibling.SetBow(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetBow(true);
-            yield return new WaitForSeconds(3.0f);
+            yield return DialogueInput.Wait(3.0f);
 
             // Oyunda birilerine aşık attıysan Lala bunu bir kez hatırlatır.
             if (_lalaHits > 0 || TotalPeopleHits >= 3)
             {
                 _hud.ShowSubtitle("Lala", "Bugünkü kemik atışlarını babana anlatmayacağım, şehzadem. Bu seferlik.");
-                yield return new WaitForSeconds(3.0f);
+                yield return DialogueInput.Wait(3.0f);
             }
 
             ObjectiveHUD.Set("Divana git — İmparator geldi", "Bahçe kapısından hareme, oradan divana.");
@@ -1370,12 +1376,20 @@ namespace MiniGames.Knucklebones
                 if (!hinted && t > 20f)
                 {
                     hinted = true;
-                    _hud.ShowSubtitle("Lala", "Bu taraftan, şehzadem. Harem kapısı burada.");
+                    StartCoroutine(GateHintLine());
                 }
                 yield return null;
             }
             _walker.SetInputLocked(true);
             _hud.HideSubtitle();
+        }
+
+        /// <summary>Kapı ipucu satırı: 6 sn ekranda kalır, sol tıkla geçilir (yürüyüş bitince zaten gizlenir).</summary>
+        private IEnumerator GateHintLine()
+        {
+            _hud.ShowSubtitle("Lala", "Bu taraftan, şehzadem. Harem kapısı burada.");
+            yield return DialogueInput.Wait(6f);
+            if (_hud != null && !_leaving && _walkMode) _hud.HideSubtitle();
         }
 
         private void LateUpdate()
@@ -1504,7 +1518,7 @@ namespace MiniGames.Knucklebones
                 _hud.SetCaption(text, t / fadeIn);
                 yield return null;
             }
-            yield return new WaitForSeconds(hold);
+            yield return DialogueInput.Wait(hold);   // iç ses satırı: sol tıkla erken söner
             t = 0f;
             while (t < fadeOut)
             {
@@ -1808,8 +1822,39 @@ namespace MiniGames.Knucklebones
 
         private IEnumerator HideSubtitleLater(float seconds)
         {
-            yield return new WaitForSeconds(seconds);
+            yield return DialogueInput.Wait(seconds);
             if (_hud != null) _hud.HideSubtitle();
+        }
+
+        /// <summary>
+        /// Bir satırın ekranda kalma süresi (<paramref name="total"/>); <paramref name="at"/> saniyede <paramref name="mid"/>
+        /// çalışır. Tek sol tık satırın tamamını geçer; ara olay yine de (hemen) çalışır.
+        /// </summary>
+        private IEnumerator LineWaitWithMid(float total, float at, System.Action mid)
+        {
+            DialogueInput.MarkLineActive();
+            yield return null;
+            float t = 0f;
+            bool fired = false;
+            while (t < total)
+            {
+                if (DialogueInput.TryConsumeAdvance()) break;
+                t += Time.deltaTime;
+                if (!fired && t >= at)
+                {
+                    fired = true;
+                    mid();
+                }
+                yield return null;
+            }
+            if (!fired) mid();
+        }
+
+        /// <summary>Satır ekrandayken kenar kararması: kararma arkada sürer, satır tıkla geçilebilir.</summary>
+        private IEnumerator LineWithVignette(float targetAlpha, float vignetteDuration, float hold)
+        {
+            StartCoroutine(VignetteTo(targetAlpha, vignetteDuration));
+            yield return DialogueInput.Wait(vignetteDuration + hold);
         }
 
         private static float FlatDistance(Vector3 a, Vector3 b)

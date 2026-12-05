@@ -1036,6 +1036,9 @@ namespace MiniGames.Archery
         private bool _storyGateReleased;
 
         /// <summary>Tur bittikten ~1 sn sonra, tuş bırakılıp yeniden basılınca true (X ile yanlışlıkla atlanmasın).</summary>
+        /// <summary>Hikâye: atış fazı mı (sol tık yayı gerer; diyalog geçme susturulur).</summary>
+        public bool StoryShootingPhase => _storyMode && _gameStarted && !_roundFinished && !_storyLeaving;
+
         private bool StoryContinuePressed()
         {
             if (_storyGateStart < 0f)

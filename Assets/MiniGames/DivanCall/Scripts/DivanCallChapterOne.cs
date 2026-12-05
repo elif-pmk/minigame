@@ -124,9 +124,8 @@ namespace MiniGames.DivanCall
             {
                 // Küçük ağabey dönüp sırıtır; büyüğü kıpırdamaz.
                 if (_brother != null) _brother.SetLookAt(true, _player.transform.position);
-                Say(DivanCallHud.SpeakerThought, null,
-                    "<i>Ağabeylerim de burada. Büyüğü dimdik duruyor… küçüğü yine bana sırıtıyor.</i>", 5f);
-                yield return new WaitForSeconds(2.6f);
+                yield return SayFor(DivanCallHud.SpeakerThought, null,
+                    "<i>Ağabeylerim de burada. Büyüğü dimdik duruyor… küçüğü yine bana sırıtıyor.</i>", 5f, 2.6f);
                 if (_brother != null && !_emperorRisen) _brother.SetLookAt(true, B(-1.4f, 23f));
             }
         }
@@ -375,8 +374,8 @@ namespace MiniGames.DivanCall
             _hud.FadeTo(1f, 1.6f);
             _audio.SetMurmur(0f, 1.6f);
             _audio.SetMehter(0.05f, 1.6f);
-            _hud.ShowSubtitle(DivanCallHud.SpeakerThought + "<i>Gerçek bir yay… Dönünce ilk onu soracağım.</i>", 3.8f);
-            yield return new WaitForSeconds(4.0f);
+            yield return SayFor(DivanCallHud.SpeakerThought, null, "<i>Gerçek bir yay… Dönünce ilk onu soracağım.</i>", 3.8f, 4.0f, false);
+            while (_hud.FadeAlpha < 0.999f) yield return null; // satır geçilse de kararma tamamlansın
             _hud.HideSubtitle();
             ObjectiveHUD.Hide();
             yield return new WaitForSeconds(0.4f);

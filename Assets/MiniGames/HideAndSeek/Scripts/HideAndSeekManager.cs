@@ -109,6 +109,8 @@ namespace MiniGames.HideAndSeek
         private const string SpeakerSibling = "<color=#F2C46B><b>Kardeş</b></color>\n";
         private const string SpeakerConcubine = "<color=#E9A0B4><b>Cariye</b></color>\n";
 
+        private int _lineWaits;   // DialogueInput.Wait ile beklenen satır sayısı (serbest altyazı geçişi bunu bekler)
+
         // ------------------------------------------------------------------
         // Kurulum
         // ------------------------------------------------------------------
@@ -301,7 +303,9 @@ namespace MiniGames.HideAndSeek
             float yaw = toSibling.sqrMagnitude > 0.01f ? Mathf.Atan2(toSibling.x, toSibling.z) * Mathf.Rad2Deg : 0f;
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
-            LockPlayer(true);
+            // Açılış (kart + kardeşin çağrısı) yerleşme kilidi: sol tıkla geri alınabilir (yumuşak).
+            // Sayım başlarken CountdownRoutine bunu sert kilide çevirir.
+            _player.SetInputLocked(true, true);
         }
 
         private void BuildLamps()
@@ -587,8 +591,7 @@ namespace MiniGames.HideAndSeek
             _state = GameState.Intro;
             ObjectiveHUD.Set("Kardeşini dinle", "");
             _sibling.SetJoy(true);
-            _hud.ShowSubtitle(SpeakerSibling + "“Ağabey! Saklambaç oynayalım mı? Sen ebesin!”", 4.2f);
-            yield return new WaitForSeconds(4.4f);
+            yield return SayWait(SpeakerSibling + "“Ağabey! Saklambaç oynayalım mı? Sen ebesin!”", 4.2f, 4.4f);
             _sibling.SetJoy(false);
 
             for (_round = 0; _round < roundCount; _round++)
@@ -687,8 +690,7 @@ namespace MiniGames.HideAndSeek
             _sibling.SetJoy(true);
             PlayGiggle();
             _hud.ShowBanner("Buldun!", new Color(0.55f, 1f, 0.6f, 1f), 2.5f);
-            _hud.ShowSubtitle(SpeakerSibling + "“Buldun! Bir daha!”", 3f);
-            yield return new WaitForSeconds(3.2f);
+            yield return SayWait(SpeakerSibling + "“Buldun! Bir daha!”", 3f, 3.2f);
 
             _sibling.SetJoy(false);
             LockPlayer(false);
@@ -704,8 +706,7 @@ namespace MiniGames.HideAndSeek
             yield return RevealSiblingRoutine();
             _sibling.SetJoy(true);
             PlayGiggle();
-            _hud.ShowSubtitle(SpeakerSibling + "“Bulamadın! Ben kazandım!”", 3.2f);
-            yield return new WaitForSeconds(3.4f);
+            yield return SayWait(SpeakerSibling + "“Bulamadın! Ben kazandım!”", 3.2f, 3.4f);
             _sibling.SetJoy(false);
         }
 
@@ -899,14 +900,12 @@ namespace MiniGames.HideAndSeek
             _sibling.SetJoy(false);
             _sibling.FacePoint(p);
 
-            _hud.ShowSubtitle(SpeakerSibling + "“Yoruldum. Anneme gidelim mi?”", 4.5f);
-            yield return new WaitForSeconds(4.8f);
+            yield return SayWait(SpeakerSibling + "“Yoruldum. Anneme gidelim mi?”", 4.5f, 4.8f);
 
             // Hikâye zinciri: Saklambaç -> Adaçayı (annenin odası).
             ObjectiveHUD.Set("Annene uğra", "Kardeşin seni annenizin odasına götürüyor.");
             _sibling.SetJoy(true);
-            _hud.ShowSubtitle(SpeakerSibling + "“Cariye kadın söyledi, annemin başı yine ağrıyormuş… Hadi ağabey, koş!”", 3.6f);
-            yield return new WaitForSeconds(3.4f);
+            yield return SayWait(SpeakerSibling + "“Cariye kadın söyledi, annemin başı yine ağrıyormuş… Hadi ağabey, koş!”", 3.6f, 3.4f);
 
             _hud.FadeTo(1f, 1.1f);
             yield return new WaitForSeconds(1.3f);
@@ -1150,6 +1149,7 @@ namespace MiniGames.HideAndSeek
             }
 
             UpdateConcubines();
+            UpdateFreeSubtitleSkip();
 
             if (_hud != null) _hud.Tick(dt);
         }
@@ -1269,9 +1269,8 @@ namespace MiniGames.HideAndSeek
                         "“Kardeşini mi arıyorsun şehzadem? Burada değil… Annene selam söyle, başı yine ağrıyormuş.”", 5f);
                     break;
                 case 1:
-                    _hud.ShowSubtitle(SpeakerConcubine +
-                        "“…büyüğü sefere gidecekmiş. Dönmezse sıra kimin oğlunda, onu düşün sen.”", 4.8f);
-                    yield return new WaitForSeconds(5f);
+                    yield return SayWait(SpeakerConcubine +
+                        "“…büyüğü sefere gidecekmiş. Dönmezse sıra kimin oğlunda, onu düşün sen.”", 4.8f, 5f);
                     _lookAllowed[1] = true; // Şimdi oyuncuyu fark edip susar.
                     _hud.ShowSubtitle(SpeakerConcubine + "“…Bir şey mi istedin çocuğum?”", 3.5f);
                     break;
@@ -1343,6 +1342,30 @@ namespace MiniGames.HideAndSeek
         // ------------------------------------------------------------------
         // Yardımcılar
         // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Altyazı satırı + bekleyiş: sol tıkla erken biter (DialogueInput). Geçilirse altyazı asılı kalmaz.
+        /// </summary>
+        private IEnumerator SayWait(string text, float seconds, float wait)
+        {
+            _hud.ShowSubtitle(text, seconds);
+            float start = Time.time;
+            _lineWaits++;
+            yield return DialogueInput.Wait(wait);
+            _lineWaits--;
+            // Yalnızca geçildiyse gizle (süresi dolduysa HUD zaten gizledi; arada başka satır gelmişse ona dokunma).
+            if (_hud != null && Time.time - start < seconds - 0.05f) _hud.HideSubtitle();
+        }
+
+        /// <summary>
+        /// Bekleyişsiz gösterilen serbest altyazılar (cariyelerin sözleri, kardeşin seslenmesi): ekrandayken sol tık
+        /// altyazıyı kapatır. Arama E / X ile yapıldığından sol tık oyun girdisi değildir.
+        /// </summary>
+        private void UpdateFreeSubtitleSkip()
+        {
+            if (_lineWaits > 0 || _hud == null || !_hud.SubtitleVisible) return;
+            if (DialogueInput.TryConsumeAdvance()) _hud.HideSubtitle();
+        }
 
         private void LockPlayer(bool locked)
         {

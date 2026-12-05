@@ -287,7 +287,9 @@ namespace Game.Core
                     return;
                 }
 
-                if (toggle) ReopenLast();
+                // Duraklatma menüsü açıkken (timeScale 0) kart açılmasın: kapanınca zamanı 1'e çekip
+                // duraklatma menüsünün altında oyunu yürütüyordu.
+                if (toggle && Time.timeScale > 0f) ReopenLast();
             }
 
             private void OnDestroy()

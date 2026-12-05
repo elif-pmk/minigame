@@ -62,6 +62,11 @@ namespace MiniGames.Archery
         private Vector3 _lastWalkPos;
         private const float WalkerRadius = 0.3f;
         private const float WalkerProbeHeight = 0.9f;
+        private Transform _locRoot;                 // yalnızca mekânın kendi collider'ları yürüyüşü engeller
+        private Vector3 _spawnMarkerPos;
+        private bool _hasSpawnMarker;
+        private bool _walkerGhost;                  // takılma koruması: çarpışma çözümü kapatıldı
+        private float _stuckTime;
 
         /// <summary>Yürüyüş sırasında Tab ile hub'a dönüldüyse true (yönetici turu başlatmaz).</summary>
         public bool LeftDuringWalk { get; private set; }
@@ -158,6 +163,11 @@ namespace MiniGames.Archery
             // Elif'in tahtası ilk sehpanın yerine geçer; mekândaki sehpa gizlenir (diğer ikisi dekor olarak kalır).
             Transform t1 = loc.Find("ArcheryTarget_01");
             if (t1 != null) t1.gameObject.SetActive(false);
+
+            _locRoot = loc.Root.transform;
+            Transform spawnMk = loc.Marker("PlayerSpawn");
+            _hasSpawnMarker = spawnMk != null;
+            if (_hasSpawnMarker) _spawnMarkerPos = spawnMk.position;
             return true;
         }
 
@@ -278,7 +288,9 @@ namespace MiniGames.Archery
             }
 
             float shootFov = _cam.fieldOfView;
-            Vector3 spawn = B(BlenderPlayerSpawn);
+            Vector3 spawn = _hasSpawnMarker ? _spawnMarkerPos : B(BlenderPlayerSpawn);
+            spawn.y = _origin.y;
+            spawn = FindFreeSpawn(spawn);
             float yaw = Mathf.Atan2(_fwd.x, _fwd.z) * Mathf.Rad2Deg;   // kuzey: avlunun içine doğru
 
             GameObject go = new GameObject("Talimhane_Walker");
@@ -289,7 +301,11 @@ namespace MiniGames.Archery
             _walker.jumpVelocity = 0f;
             _cam.fieldOfView = 64f;
             _walker.Initialize(_cam, spawn, yaw);
+            _walker.SetInputLocked(false);
             _lastWalkPos = _walker.transform.position;
+            _walkerGhost = false;
+            _stuckTime = 0f;
+            if (Time.timeScale <= 0f && !MissionBriefing.IsOpen) Time.timeScale = 1f;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
 
@@ -383,7 +399,8 @@ namespace MiniGames.Archery
             Vector3 cur = _walker.transform.position;
             Vector3 move = cur - _lastWalkPos;
             move.y = 0f;
-            if (move.sqrMagnitude < 0.0000001f)
+            if (_walkerGhost && !WalkerOverlaps(cur)) _walkerGhost = false;   // içinden çıktı: çarpışma yeniden açık
+            if (move.sqrMagnitude < 0.0000001f || _walkerGhost)
             {
                 _lastWalkPos = cur;
                 return;
@@ -399,7 +416,7 @@ namespace MiniGames.Archery
                 Vector3 origin = new Vector3(pos.x, cur.y + WalkerProbeHeight, pos.z);
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, WalkerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore)
-                    && hit.rigidbody == null)
+                    && IsWalkBlocker(hit))
                 {
                     float travel = Mathf.Max(0f, hit.distance - 0.02f);
                     pos += dir * travel;
@@ -421,6 +438,29 @@ namespace MiniGames.Archery
             }
 
             Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+
+            // Takılma koruması: oyuncu yürümeye çalışıyor ama çözüm onu her karede yerinde tutuyor VE gövdesi bir
+            // collider'ın içine gömülü (başlangıçta iç içe doğma vb.) ise, içinden çıkana dek çarpışma çözümünü kapat.
+            // Duvara yalnızca dayanmak (gömülü değil) bunu tetiklemez.
+            Vector3 got = resolved - _lastWalkPos;
+            got.y = 0f;
+            if (move.sqrMagnitude > 0.000004f && got.sqrMagnitude < move.sqrMagnitude * 0.01f)
+            {
+                _stuckTime += Time.deltaTime;
+                if (_stuckTime > 0.8f && WalkerOverlaps(_lastWalkPos))
+                {
+                    _walkerGhost = true;
+                    _stuckTime = 0f;
+                    Debug.LogWarning("[ArcheryTalimhaneStory] Yürüyüşte gömülü takılma (" + _lastWalkPos + "); içinden çıkana dek çarpışma kapalı.");
+                    _lastWalkPos = cur;
+                    return;
+                }
+            }
+            else
+            {
+                _stuckTime = 0f;
+            }
+
             Vector3 delta = resolved - cur;
             if (delta.sqrMagnitude > 0.0000001f)
             {
@@ -428,6 +468,42 @@ namespace MiniGames.Archery
                 if (_cam != null) _cam.transform.position += delta;
             }
             _lastWalkPos = resolved;
+        }
+
+        /// <summary>Yalnızca mekânın kendi (statik) collider'ları engeller; başlangıçta iç içe kalınan (mesafe 0) temaslar engel sayılmaz.</summary>
+        private bool IsWalkBlocker(RaycastHit hit)
+        {
+            if (hit.rigidbody != null || hit.collider == null) return false;
+            if (hit.distance <= 0.0001f && hit.point == Vector3.zero) return false;   // ilk örtüşme: içinden çıkabilsin
+            if (_locRoot != null && !hit.collider.transform.IsChildOf(_locRoot)) return false;
+            return true;
+        }
+
+        private bool WalkerOverlaps(Vector3 feet)
+        {
+            Vector3 probe = new Vector3(feet.x, feet.y + WalkerProbeHeight, feet.z);
+            Collider[] hits = Physics.OverlapSphere(probe, WalkerRadius * 0.9f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].attachedRigidbody != null) continue;
+                if (_locRoot == null || hits[i].transform.IsChildOf(_locRoot)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Doğma noktası bir collider'la örtüşüyorsa atış yerine doğru (en çok ~4 m) boş yer arar.</summary>
+        private Vector3 FindFreeSpawn(Vector3 spawn)
+        {
+            Vector3 toStand = _standPos - spawn;
+            toStand.y = 0f;
+            Vector3 step = toStand.sqrMagnitude > 0.01f ? toStand.normalized * 0.25f : _fwd * 0.25f;
+            Vector3 p = spawn;
+            for (int i = 0; i < 16; i++)
+            {
+                if (!WalkerOverlaps(p)) return p;
+                p += step;
+            }
+            return spawn;
         }
 
         // ------------------------------------------------------------------
@@ -574,6 +650,18 @@ namespace MiniGames.Archery
 
         private void Update()
         {
+            if (IsStory)
+            {
+                // Atış sırasında sol tık yayı gerer: satır geçmesin. Yürüyüşte ve tur sonunda sol tık satırı geçirir.
+                DialogueInput.Suppressed = _manager != null && _manager.StoryShootingPhase;
+                if (_subTimer > 0.35f && _subGroup != null && _subGroup.alpha > 0.5f && DialogueInput.TryConsumeAdvance())
+                {
+                    _subTimer = 0f;
+                    if (_brother != null) _brother.Talk(0f);
+                    ShowNext();
+                }
+            }
+
             if (_subTimer > 0f)
             {
                 _subTimer -= Time.deltaTime;

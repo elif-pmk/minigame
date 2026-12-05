@@ -297,13 +297,13 @@ namespace MiniGames.WarCouncil
                 case WarRegions.Tepe:
                     return "Tepenin ardına dolandım. Ateşler yanıyor ama başlarında üç beş çoban var. Ateşlerin çoğu boşuna yanıyor.";
                 case WarRegions.Koru:
-                    return "Korunun içine kadar girdim, beyim. Kuş bile kıpırdamıyor; adam yok. Yalnızca eski bir kömürcü izi.";
+                    return "Korunun içine kadar girdim, şehzadem. Kuş bile kıpırdamıyor; adam yok. Yalnızca eski bir kömürcü izi.";
                 case WarRegions.GecitBati:
                     return "Batı geçidi boş. Su diz boyu; karşıda iki nöbetçi var, uyukluyorlar.";
                 case WarRegions.GecitDogu:
                     return "Doğu geçidinde at izi yok. Çamur düz, kimse geçmemiş.";
                 case WarRegions.Kamp:
-                    return "Ordugâh sessiz, beyim. Ateşler var, adam var. Kaç kişi, bilemedim.";
+                    return "Ordugâh sessiz, şehzadem. Ateşler var, adam var. Kaç kişi, bilemedim.";
                 default:
                     return "Köy sessiz. Kimse bir şey görmemiş.";
             }
@@ -314,17 +314,17 @@ namespace MiniGames.WarCouncil
             switch (region)
             {
                 case WarRegions.Kamp:
-                    return "Ordugâh dolu, beyim! Hepsi orada, sabahı bekliyorlar. Binlerce!";
+                    return "Ordugâh dolu, şehzadem! Hepsi orada, sabahı bekliyorlar. Binlerce!";
                 case WarRegions.Koy:
-                    return "Köylüler her yerden ses duymuş, beyim! Her yerden! Ben de duydum!";
+                    return "Köylüler her yerden ses duymuş, şehzadem! Her yerden! Ben de duydum!";
                 case WarRegions.Tepe:
-                    return "Tepenin ardı dolu, beyim! Yüzlerce atlı… belki bin! Mızrakları ay ışığında gördüm!";
+                    return "Tepenin ardı dolu, şehzadem! Yüzlerce atlı… belki bin! Mızrakları ay ışığında gördüm!";
                 case WarRegions.Koru:
-                    return "Koru dolu, beyim! Her ağacın ardında bir adam! Yüzlerce!";
+                    return "Koru dolu, şehzadem! Her ağacın ardında bir adam! Yüzlerce!";
                 case WarRegions.GecitBati:
-                    return "Batı geçidi dolu, beyim! Yüzlerce kalkan, suyun içine kadar!";
+                    return "Batı geçidi dolu, şehzadem! Yüzlerce kalkan, suyun içine kadar!";
                 default:
-                    return "Doğu geçidi dolu, beyim! Yüzlerce atlı, belki bin!";
+                    return "Doğu geçidi dolu, şehzadem! Yüzlerce atlı, belki bin!";
             }
         }
 
