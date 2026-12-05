@@ -16,8 +16,11 @@ namespace MiniGames.FinalScenes
     {
         // Bulutlu akşamüstü: gök gri-mavi, ufukta soluk turuncu bir şerit. Kamera arka planı da aynı tonda.
         public static readonly Color SkyBackdropColor = new Color(0.20f, 0.22f, 0.27f, 1f);
-        // Floresan altındaki ofis: hafif yeşilimsi-soğuk, doygunluğu düşük orta ton (üç tonlu ortam ışığına açılır)
-        private static readonly Color OfficeAmbientColor = new Color(0.25f, 0.28f, 0.30f, 1f);
+        // Floresan altındaki keçe ofis: hâlâ soğuk ama yeşil değil (yeşil ton keçe renklerini çamura çevirir).
+        // Keçe ışığı emer ve hiç parlamaz; bu yüzden ortam biraz daha aydınlık ve alt yüzler daha yumuşak (diorama ışığı).
+        private static readonly Color OfficeAmbientColor = new Color(0.29f, 0.30f, 0.33f, 1f);
+        private const float AmbientSkyBoost = 1.35f;
+        private const float AmbientGroundScale = 0.52f;
         private static readonly Color BlackoutAmbientColor = new Color(0.006f, 0.007f, 0.010f, 1f);
 
         /// <summary>Uzak masalarda klavye sesinin geleceği noktalar (oturan iş arkadaşları).</summary>
@@ -72,13 +75,20 @@ namespace MiniGames.FinalScenes
             rootGo.transform.SetParent(transform, false);
             Transform root = rootGo.transform;
 
+            // Bütün ofis keçeden: karakterlerle aynı malzeme (bkz. FinalOfficeFelt)
+            FinalOfficeFelt.BeginScene();
+
             SetupAmbience();
             BuildArchitecture(root);
             BuildCitySkyline(root);
             BuildPlayerWorkstation(root);
             BuildSurroundingOffice(root);
             BuildColleagues(root);
+            BuildFeltCraftDetails(root);
             BuildLights(root);
+
+            // Lifler her parçada aynı dünya boyunda görünsün (zeminde de fok biblosunda da)
+            FinalOfficeFelt.ApplyFeltUVs(root);
 
             PlayerSpawn = new Vector3(0.42f, 0f, -0.58f);
             SeatedEyePos = new Vector3(0.02f, 1.24f, 0.56f);
@@ -101,10 +111,10 @@ namespace MiniGames.FinalScenes
         private static void SetupAmbience()
         {
             // Tavan floresanından gelen ışık: yukarı bakan yüzler aydınlık, alt yüzler belirgin koyu (üç ton)
-            LocationAtmosphere.SetAmbient(OfficeAmbientColor, 1.4f, 0.42f);
+            LocationAtmosphere.SetAmbient(OfficeAmbientColor, AmbientSkyBoost, AmbientGroundScale);
             RenderSettings.fog = false;
             RenderSettings.skybox = null;
-            RenderSettings.reflectionIntensity = 0.25f;
+            RenderSettings.reflectionIntensity = 0.08f;
 
             Light[] existing = FindObjectsByType<Light>();
             for (int i = 0; i < existing.Length; i++)
@@ -123,13 +133,14 @@ namespace MiniGames.FinalScenes
         private void BuildArchitecture(Transform root)
         {
             Material carpet = CreateCarpetMaterial();
-            Material wallPlaster = TrainingVisualUtils.CreateMaterial(new Color(0.76f, 0.78f, 0.81f), 0.08f);
-            Material accentWall = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.28f, 0.34f), 0.14f);
-            Material ceilingGrid = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.84f, 0.87f), 0.06f);
-            Material aluminum = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.32f, 0.35f), 0.35f, 0.35f);
-            Material pillarMat = TrainingVisualUtils.CreateMaterial(new Color(0.68f, 0.70f, 0.73f), 0.12f);
+            // Keçe paleti: sıcak açık gri duvar, denim mavisi vurgu duvarı, krem tavan, kömür grisi "metal" şeritler
+            Material wallPlaster = FinalOfficeFelt.CreateMaterial(new Color(0.76f, 0.75f, 0.72f), 0.08f);
+            Material accentWall = FinalOfficeFelt.CreateMaterial(new Color(0.26f, 0.34f, 0.46f), 0.14f);
+            Material ceilingGrid = FinalOfficeFelt.CreateMaterial(new Color(0.84f, 0.83f, 0.80f), 0.06f);
+            Material aluminum = FinalOfficeFelt.CreateMaterial(new Color(0.30f, 0.31f, 0.34f), 0.35f, 0.35f);
+            Material pillarMat = FinalOfficeFelt.CreateMaterial(new Color(0.69f, 0.68f, 0.66f), 0.12f);
             Material ledLens = RegisterEmissive(
-                TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.96f, 1f), 0.2f, 0f, new Color(0.84f, 0.91f, 1f) * 1.9f),
+                FinalOfficeFelt.CreateMaterial(new Color(0.92f, 0.96f, 1f), 0.2f, 0f, new Color(0.84f, 0.91f, 1f) * 1.9f),
                 new Color(0.84f, 0.91f, 1f) * 1.9f);
 
             // Zemin (X: -5.2..5.2, Z: -4.5..5.5)
@@ -181,7 +192,7 @@ namespace MiniGames.FinalScenes
                 new Vector3(-3.9f, 1.58f, -3.55f), Vector3.zero, new Vector3(0.45f, 3.16f, 0.45f), pillarMat, false);
 
             // Asma tavan ızgarası (60 cm karolar): ince açık gri profiller
-            Material gridMat = TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.72f, 0.75f), 0.1f);
+            Material gridMat = FinalOfficeFelt.CreateMaterial(new Color(0.70f, 0.72f, 0.75f), 0.1f);
             for (int i = 0; i <= 17; i++)
             {
                 float x = -5.1f + i * 0.6f;
@@ -210,7 +221,7 @@ namespace MiniGames.FinalScenes
                     {
                         // Koridordaki bir panel ara ara titrer (bozuk balast)
                         _flickerLensBase = new Color(0.84f, 0.91f, 1f) * 1.9f;
-                        _flickerLens = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.96f, 1f), 0.2f, 0f, _flickerLensBase);
+                        _flickerLens = FinalOfficeFelt.CreateMaterial(new Color(0.92f, 0.96f, 1f), 0.2f, 0f, _flickerLensBase);
                         lens = RegisterEmissive(_flickerLens, _flickerLensBase);
                     }
                     TrainingVisualUtils.CreatePart("LedLens_" + ix + "_" + iz, PrimitiveType.Cube, root,
@@ -219,8 +230,8 @@ namespace MiniGames.FinalScenes
             }
 
             // Havalandırma menfezleri
-            Material ventMat = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.64f, 0.67f), 0.15f);
-            Material ventSlot = TrainingVisualUtils.CreateMaterial(new Color(0.18f, 0.19f, 0.21f), 0.1f);
+            Material ventMat = FinalOfficeFelt.CreateMaterial(new Color(0.62f, 0.64f, 0.67f), 0.15f);
+            Material ventSlot = FinalOfficeFelt.CreateMaterial(new Color(0.18f, 0.19f, 0.21f), 0.1f);
             Vector3[] vents = { new Vector3(0.3f, 3.13f, 0.7f), new Vector3(-2.1f, 3.13f, 3.1f), new Vector3(2.7f, 3.13f, -1.7f) };
             for (int i = 0; i < vents.Length; i++)
             {
@@ -241,7 +252,7 @@ namespace MiniGames.FinalScenes
         /// <summary>Cam cepheye inmiş jaluziler (iki bölmede, farklı yüksekliklere kadar).</summary>
         private static void BuildWindowBlinds(Transform root, float zFrom, float zTo, float bottomY, Material rail)
         {
-            Material slatMat = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.79f, 0.80f), 0.12f);
+            Material slatMat = FinalOfficeFelt.CreateMaterial(new Color(0.78f, 0.79f, 0.80f), 0.12f);
             float width = zTo - zFrom - 0.1f;
             float zc = (zFrom + zTo) * 0.5f;
             TrainingVisualUtils.CreatePart("BlindRail", PrimitiveType.Cube, root,
@@ -259,11 +270,11 @@ namespace MiniGames.FinalScenes
         /// <summary>Batı duvarında yarısı silinmiş toplantı tahtası: kutular, oklar, bir "son tarih" daire içinde.</summary>
         private static void BuildWhiteboard(Transform root, Vector3 pos)
         {
-            Material frame = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.64f, 0.67f), 0.3f, 0.2f);
+            Material frame = FinalOfficeFelt.CreateMaterial(new Color(0.62f, 0.64f, 0.67f), 0.3f, 0.2f);
             Material board = CreateWhiteboardMaterial();
-            Material tray = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.57f, 0.60f), 0.3f);
-            Material markerBlue = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.32f, 0.58f), 0.3f);
-            Material markerRed = TrainingVisualUtils.CreateMaterial(new Color(0.66f, 0.22f, 0.22f), 0.3f);
+            Material tray = FinalOfficeFelt.CreateMaterial(new Color(0.55f, 0.57f, 0.60f), 0.3f);
+            Material markerBlue = FinalOfficeFelt.CreateMaterial(new Color(0.20f, 0.32f, 0.58f), 0.3f);
+            Material markerRed = FinalOfficeFelt.CreateMaterial(new Color(0.66f, 0.22f, 0.22f), 0.3f);
 
             GameObject wb = new GameObject("Whiteboard");
             wb.transform.SetParent(root, false);
@@ -284,10 +295,10 @@ namespace MiniGames.FinalScenes
 
         private void BuildWallClock(Transform root, Vector3 pos)
         {
-            Material rim = TrainingVisualUtils.CreateMaterial(new Color(0.14f, 0.16f, 0.19f), 0.5f, 0.5f);
-            Material face = TrainingVisualUtils.CreateMaterial(new Color(0.93f, 0.94f, 0.96f), 0.25f);
-            Material hand = TrainingVisualUtils.CreateMaterial(new Color(0.10f, 0.11f, 0.13f), 0.4f);
-            Material redHand = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.16f, 0.16f), 0.4f);
+            Material rim = FinalOfficeFelt.CreateMaterial(new Color(0.14f, 0.16f, 0.19f), 0.5f, 0.5f);
+            Material face = FinalOfficeFelt.CreateMaterial(new Color(0.93f, 0.94f, 0.96f), 0.25f);
+            Material hand = FinalOfficeFelt.CreateMaterial(new Color(0.10f, 0.11f, 0.13f), 0.4f);
+            Material redHand = FinalOfficeFelt.CreateMaterial(new Color(0.78f, 0.16f, 0.16f), 0.4f);
 
             GameObject clock = new GameObject("WallClock_1847");
             clock.transform.SetParent(root, false);
@@ -316,10 +327,10 @@ namespace MiniGames.FinalScenes
 
         private void BuildCorporatePoster(Transform root, Vector3 pos)
         {
-            Material frame = TrainingVisualUtils.CreateMaterial(new Color(0.12f, 0.13f, 0.16f), 0.45f, 0.4f);
-            Material paper = TrainingVisualUtils.CreateMaterial(new Color(0.88f, 0.90f, 0.93f), 0.12f);
-            Material barBlue = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.34f, 0.56f), 0.2f);
-            Material barTeal = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.52f, 0.58f), 0.2f);
+            Material frame = FinalOfficeFelt.CreateMaterial(new Color(0.12f, 0.13f, 0.16f), 0.45f, 0.4f);
+            Material paper = FinalOfficeFelt.CreateMaterial(new Color(0.88f, 0.90f, 0.93f), 0.12f);
+            Material barBlue = FinalOfficeFelt.CreateMaterial(new Color(0.16f, 0.34f, 0.56f), 0.2f);
+            Material barTeal = FinalOfficeFelt.CreateMaterial(new Color(0.22f, 0.52f, 0.58f), 0.2f);
 
             GameObject poster = new GameObject("CorporatePoster");
             poster.transform.SetParent(root, false);
@@ -349,9 +360,8 @@ namespace MiniGames.FinalScenes
             city.transform.SetParent(root, false);
 
             // 1) Bulutlu akşamüstü gökyüzü: ışıktan etkilenmeyen (yalnız ışıyan) dev bir perde
-            Material skyMat = TrainingVisualUtils.CreateMaterial(Color.black, 0f, 0f, Color.white);
-            Texture2D skyTex = CreateDuskSkyTexture();
-            AssignTexture(skyMat, skyTex, Vector2.one);
+            Material skyMat = FinalOfficeFelt.CreateMaterial(Color.black, 0f, 0f, Color.white);
+            Texture2D skyTex = AssignTexture(skyMat, CreateDuskSkyTexture(), Vector2.one, 0.55f);
             if (skyMat.HasProperty("_EmissionMap")) skyMat.SetTexture("_EmissionMap", skyTex);
             RegisterEmissive(skyMat, Color.white);
             TrainingVisualUtils.CreatePart("DuskSkyBackdrop", PrimitiveType.Quad, city.transform,
@@ -359,9 +369,9 @@ namespace MiniGames.FinalScenes
 
             // 2) Pusun içindeki uzak kuleler: yalnızca düz, soluk mavi-gri siluet
             Color hazeCol = new Color(0.25f, 0.27f, 0.32f);
-            Material hazeFar = RegisterEmissive(TrainingVisualUtils.CreateMaterial(Color.black, 0f, 0f, hazeCol), hazeCol);
+            Material hazeFar = RegisterEmissive(FinalOfficeFelt.CreateMaterial(Color.black, 0f, 0f, hazeCol), hazeCol);
             Color hazeNearCol = new Color(0.17f, 0.18f, 0.22f);
-            Material hazeNear = RegisterEmissive(TrainingVisualUtils.CreateMaterial(Color.black, 0f, 0f, hazeNearCol), hazeNearCol);
+            Material hazeNear = RegisterEmissive(FinalOfficeFelt.CreateMaterial(Color.black, 0f, 0f, hazeNearCol), hazeNearCol);
             System.Random rng = new System.Random(600);
             for (int i = 0; i < 22; i++)
             {
@@ -375,15 +385,15 @@ namespace MiniGames.FinalScenes
             }
 
             // 3) Yakın plaza kuleleri: düz koyu renk (ışığa sırtı dönük cepheler siluet kalır)
-            Material towerDark = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.12f, 0.15f), 0.15f);
-            Material towerMid = TrainingVisualUtils.CreateMaterial(new Color(0.14f, 0.15f, 0.19f), 0.15f);
+            Material towerDark = FinalOfficeFelt.CreateMaterial(new Color(0.11f, 0.12f, 0.15f), 0.15f);
+            Material towerMid = FinalOfficeFelt.CreateMaterial(new Color(0.14f, 0.15f, 0.19f), 0.15f);
             Color coolEm = new Color(0.62f, 0.74f, 0.80f) * 0.95f;   // karşı ofislerin aynı floresanı
             Color warmEm = new Color(0.90f, 0.74f, 0.50f) * 0.75f;
             Color redEm = new Color(1f, 0.18f, 0.14f) * 1.6f;
-            Material litCool = RegisterEmissive(TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.62f, 0.66f), 0.1f, 0f, coolEm), coolEm);
-            Material litWarm = RegisterEmissive(TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.62f, 0.50f), 0.1f, 0f, warmEm), warmEm);
-            Material dark = TrainingVisualUtils.CreateMaterial(new Color(0.07f, 0.08f, 0.10f), 0.3f);
-            Material aviation = RegisterEmissive(TrainingVisualUtils.CreateMaterial(new Color(0.5f, 0.1f, 0.1f), 0.1f, 0f, redEm), redEm);
+            Material litCool = RegisterEmissive(FinalOfficeFelt.CreateMaterial(new Color(0.55f, 0.62f, 0.66f), 0.1f, 0f, coolEm), coolEm);
+            Material litWarm = RegisterEmissive(FinalOfficeFelt.CreateMaterial(new Color(0.70f, 0.62f, 0.50f), 0.1f, 0f, warmEm), warmEm);
+            Material dark = FinalOfficeFelt.CreateMaterial(new Color(0.07f, 0.08f, 0.10f), 0.3f);
+            Material aviation = RegisterEmissive(FinalOfficeFelt.CreateMaterial(new Color(0.5f, 0.1f, 0.1f), 0.1f, 0f, redEm), redEm);
 
             float[] xPos = { 16f, 21f, 18f, 25f, 17f, 23f, 28f, 33f };
             float[] zPos = { -9f, -4.5f, -0.5f, 2.5f, 6.0f, 10.5f, -1.5f, 6f };
@@ -432,20 +442,21 @@ namespace MiniGames.FinalScenes
 
         private void BuildPlayerWorkstation(Transform root)
         {
-            Material deskTop = TrainingVisualUtils.CreateMaterial(new Color(0.74f, 0.67f, 0.56f), 0.28f);
-            Material deskMetal = TrainingVisualUtils.CreateMaterial(new Color(0.18f, 0.20f, 0.23f), 0.55f, 0.68f);
-            Material partitionFabric = TrainingVisualUtils.CreateMaterial(new Color(0.32f, 0.37f, 0.44f), 0.06f);
-            Material partitionTrim = TrainingVisualUtils.CreateMaterial(new Color(0.58f, 0.60f, 0.64f), 0.45f, 0.55f);
-            Material plasticDark = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.12f, 0.14f), 0.35f);
-            Material keyMat = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.22f, 0.25f), 0.25f);
-            Material paperCup = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.90f, 0.85f), 0.15f);
-            Material cupSleeve = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.46f, 0.30f), 0.1f);
-            Material folderBlue = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.29f, 0.48f), 0.2f);
-            Material folderGrey = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.39f, 0.42f), 0.2f);
-            Material paperWhite = TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.95f, 0.92f), 0.08f);
-            Material stickyYellow = TrainingVisualUtils.CreateMaterial(new Color(0.98f, 0.88f, 0.38f), 0.1f);
-            Material stickyPink = TrainingVisualUtils.CreateMaterial(new Color(0.96f, 0.62f, 0.68f), 0.1f);
-            Material chairFabric = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.18f, 0.22f), 0.12f);
+            // Kahramanın masası ofisin geri kalanından sıcak: karamel keçe tabla, toz mavisi bölmeler
+            Material deskTop = FinalOfficeFelt.CreateMaterial(new Color(0.78f, 0.60f, 0.40f), 0.28f);
+            Material deskMetal = FinalOfficeFelt.CreateMaterial(new Color(0.18f, 0.20f, 0.23f), 0.55f, 0.68f);
+            Material partitionFabric = FinalOfficeFelt.CreateMaterial(new Color(0.30f, 0.39f, 0.49f), 0.06f);
+            Material partitionTrim = FinalOfficeFelt.CreateMaterial(new Color(0.58f, 0.60f, 0.64f), 0.45f, 0.55f);
+            Material plasticDark = FinalOfficeFelt.CreateMaterial(new Color(0.11f, 0.12f, 0.14f), 0.35f);
+            Material keyMat = FinalOfficeFelt.CreateMaterial(new Color(0.20f, 0.22f, 0.25f), 0.25f);
+            Material paperCup = FinalOfficeFelt.CreateMaterial(new Color(0.92f, 0.90f, 0.85f), 0.15f);
+            Material cupSleeve = FinalOfficeFelt.CreateMaterial(new Color(0.62f, 0.46f, 0.30f), 0.1f);
+            Material folderBlue = FinalOfficeFelt.CreateMaterial(new Color(0.16f, 0.29f, 0.48f), 0.2f);
+            Material folderGrey = FinalOfficeFelt.CreateMaterial(new Color(0.36f, 0.39f, 0.42f), 0.2f);
+            Material paperWhite = FinalOfficeFelt.CreateMaterial(new Color(0.95f, 0.95f, 0.92f), 0.08f);
+            Material stickyYellow = FinalOfficeFelt.CreateMaterial(new Color(0.98f, 0.88f, 0.38f), 0.1f);
+            Material stickyPink = FinalOfficeFelt.CreateMaterial(new Color(0.96f, 0.62f, 0.68f), 0.1f);
+            Material chairFabric = FinalOfficeFelt.CreateMaterial(new Color(0.16f, 0.18f, 0.22f), 0.12f);
 
             GameObject station = new GameObject("PlayerWorkstation");
             station.transform.SetParent(root, false);
@@ -567,9 +578,9 @@ namespace MiniGames.FinalScenes
         /// <summary>Chapter I PrinceRoom'daki tahta atın küçük masa üstü ahşap biblo yankısı.</summary>
         private static Transform BuildDeskWoodenHorse(Transform parent, Vector3 localPos, float yaw)
         {
-            Material woodWarm = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.43f, 0.25f), 0.35f);
-            Material woodDark = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.21f, 0.11f), 0.32f);
-            Material maneMat = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.14f, 0.08f), 0.18f);
+            Material woodWarm = FinalOfficeFelt.CreateMaterial(new Color(0.62f, 0.43f, 0.25f), 0.35f);
+            Material woodDark = FinalOfficeFelt.CreateMaterial(new Color(0.34f, 0.21f, 0.11f), 0.32f);
+            Material maneMat = FinalOfficeFelt.CreateMaterial(new Color(0.22f, 0.14f, 0.08f), 0.18f);
 
             GameObject horse = new GameObject("Desk_WoodenHorse");
             horse.transform.SetParent(parent, false);
@@ -605,7 +616,7 @@ namespace MiniGames.FinalScenes
         /// <summary>Çayırda at ve köpek resimli küçük masa fotoğraf çerçevesi.</summary>
         private static void BuildDeskPhotoFrame(Transform parent, Vector3 localPos, float yaw)
         {
-            Material walnut = TrainingVisualUtils.CreateMaterial(new Color(0.28f, 0.18f, 0.11f), 0.45f);
+            Material walnut = FinalOfficeFelt.CreateMaterial(new Color(0.28f, 0.18f, 0.11f), 0.45f);
             Material photoMat = CreateMeadowPhotoMaterial();
 
             GameObject frame = new GameObject("Desk_PhotoFrame");
@@ -624,10 +635,10 @@ namespace MiniGames.FinalScenes
         /// <summary>Açık şiir / gazel not defteri ve bordo-pirinç dolma kalem (Sükuti mahlası).</summary>
         private static void BuildDeskPoetryNotebook(Transform parent, Vector3 localPos, float yaw)
         {
-            Material leatherCover = TrainingVisualUtils.CreateMaterial(new Color(0.28f, 0.14f, 0.12f), 0.35f);
+            Material leatherCover = FinalOfficeFelt.CreateMaterial(new Color(0.28f, 0.14f, 0.12f), 0.35f);
             Material pageMat = CreatePoetryPageMaterial();
-            Material penBody = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.11f, 0.13f), 0.68f, 0.15f);
-            Material goldTrim = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.67f, 0.30f), 0.8f, 0.85f);
+            Material penBody = FinalOfficeFelt.CreateMaterial(new Color(0.42f, 0.11f, 0.13f), 0.68f, 0.15f);
+            Material goldTrim = FinalOfficeFelt.CreateMaterial(new Color(0.82f, 0.67f, 0.30f), 0.8f, 0.85f);
 
             GameObject nb = new GameObject("Desk_PoetryNotebook");
             nb.transform.SetParent(parent, false);
@@ -658,9 +669,9 @@ namespace MiniGames.FinalScenes
         /// <summary>Gürültülü açık ofiste sığındığı sessiz müzik kulaklığı.</summary>
         private static void BuildDeskHeadphones(Transform parent, Vector3 localPos, float yaw)
         {
-            Material matte = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.17f, 0.20f), 0.42f, 0.15f);
-            Material cushion = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.21f, 0.19f), 0.15f);
-            Material metal = TrainingVisualUtils.CreateMaterial(new Color(0.68f, 0.64f, 0.56f), 0.72f, 0.8f);
+            Material matte = FinalOfficeFelt.CreateMaterial(new Color(0.16f, 0.17f, 0.20f), 0.42f, 0.15f);
+            Material cushion = FinalOfficeFelt.CreateMaterial(new Color(0.24f, 0.21f, 0.19f), 0.15f);
+            Material metal = FinalOfficeFelt.CreateMaterial(new Color(0.68f, 0.64f, 0.56f), 0.72f, 0.8f);
 
             GameObject hp = new GameObject("Desk_Headphones");
             hp.transform.SetParent(parent, false);
@@ -689,9 +700,9 @@ namespace MiniGames.FinalScenes
         /// <summary>Annenin adaçayına ince gönderme yapan küçük toprak saksıda adaçayı bitkisi.</summary>
         private static void BuildDeskSagePot(Transform parent, Vector3 localPos)
         {
-            Material terracotta = TrainingVisualUtils.CreateMaterial(new Color(0.68f, 0.36f, 0.24f), 0.25f);
-            Material soil = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.17f, 0.12f), 0.08f);
-            Material sageLeaf = TrainingVisualUtils.CreateMaterial(new Color(0.46f, 0.58f, 0.45f), 0.14f);
+            Material terracotta = FinalOfficeFelt.CreateMaterial(new Color(0.68f, 0.36f, 0.24f), 0.25f);
+            Material soil = FinalOfficeFelt.CreateMaterial(new Color(0.24f, 0.17f, 0.12f), 0.08f);
+            Material sageLeaf = FinalOfficeFelt.CreateMaterial(new Color(0.46f, 0.58f, 0.45f), 0.14f);
 
             GameObject pot = new GameObject("Desk_SagePlant");
             pot.transform.SetParent(parent, false);
@@ -722,13 +733,13 @@ namespace MiniGames.FinalScenes
         /// <summary>Kübik ön bölmesine iğnelenmiş kardeşin çizimi, sinema bileti, eczane notu ve şiir kâğıdı.</summary>
         private static void BuildCubiclePinboard(Transform station)
         {
-            Material pinRed = TrainingVisualUtils.CreateMaterial(new Color(0.84f, 0.20f, 0.20f), 0.5f);
-            Material pinYellow = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.76f, 0.22f), 0.5f);
-            Material pinGreen = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.68f, 0.42f), 0.5f);
+            Material pinRed = FinalOfficeFelt.CreateMaterial(new Color(0.84f, 0.20f, 0.20f), 0.5f);
+            Material pinYellow = FinalOfficeFelt.CreateMaterial(new Color(0.92f, 0.76f, 0.22f), 0.5f);
+            Material pinGreen = FinalOfficeFelt.CreateMaterial(new Color(0.24f, 0.68f, 0.42f), 0.5f);
             Material drawingMat = CreateChildDrawingMaterial();
-            Material ticketMat = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.26f, 0.26f), 0.15f);
-            Material ticketStripe = TrainingVisualUtils.CreateMaterial(new Color(0.96f, 0.92f, 0.80f), 0.12f);
-            Material noteMint = TrainingVisualUtils.CreateMaterial(new Color(0.76f, 0.94f, 0.82f), 0.12f);
+            Material ticketMat = FinalOfficeFelt.CreateMaterial(new Color(0.82f, 0.26f, 0.26f), 0.15f);
+            Material ticketStripe = FinalOfficeFelt.CreateMaterial(new Color(0.96f, 0.92f, 0.80f), 0.12f);
+            Material noteMint = FinalOfficeFelt.CreateMaterial(new Color(0.76f, 0.94f, 0.82f), 0.12f);
             Material poemPaper = CreatePoetryPageMaterial();
 
             GameObject board = new GameObject("Cubicle_PinboardNotes");
@@ -763,9 +774,9 @@ namespace MiniGames.FinalScenes
 
         private void BuildDeskLamp(Transform parent, Vector3 localPos)
         {
-            Material lampMetal = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.17f, 0.20f), 0.6f, 0.7f);
+            Material lampMetal = FinalOfficeFelt.CreateMaterial(new Color(0.16f, 0.17f, 0.20f), 0.6f, 0.7f);
             Material bulbMat = RegisterEmissive(
-                TrainingVisualUtils.CreateMaterial(new Color(1f, 0.90f, 0.70f), 0.3f, 0f, new Color(1f, 0.86f, 0.58f) * 2.4f),
+                FinalOfficeFelt.CreateMaterial(new Color(1f, 0.90f, 0.70f), 0.3f, 0f, new Color(1f, 0.86f, 0.58f) * 2.4f),
                 new Color(1f, 0.86f, 0.58f) * 2.4f);
 
             GameObject lamp = new GameObject("DeskLamp");
@@ -807,18 +818,17 @@ namespace MiniGames.FinalScenes
 
         private void BuildSurroundingOffice(Transform root)
         {
-            Material deskTop = TrainingVisualUtils.CreateMaterial(new Color(0.66f, 0.63f, 0.57f), 0.2f);
-            Material metal = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.25f, 0.28f), 0.3f, 0.3f);
-            Material fabric = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.38f, 0.42f), 0.06f);
-            Material cabinetMat = TrainingVisualUtils.CreateMaterial(new Color(0.58f, 0.60f, 0.63f), 0.25f, 0.2f);
-            Material chairMat = TrainingVisualUtils.CreateMaterial(new Color(0.17f, 0.19f, 0.22f), 0.12f);
-            Material potMat = TrainingVisualUtils.CreateMaterial(new Color(0.80f, 0.80f, 0.79f), 0.2f);
-            Material leafMat = TrainingVisualUtils.CreateMaterial(new Color(0.26f, 0.40f, 0.29f), 0.12f);
+            Material deskTop = FinalOfficeFelt.CreateMaterial(new Color(0.66f, 0.63f, 0.57f), 0.2f);
+            Material metal = FinalOfficeFelt.CreateMaterial(new Color(0.24f, 0.25f, 0.28f), 0.3f, 0.3f);
+            Material fabric = FinalOfficeFelt.CreateMaterial(new Color(0.38f, 0.42f, 0.46f), 0.06f);
+            Material cabinetMat = FinalOfficeFelt.CreateMaterial(new Color(0.58f, 0.60f, 0.63f), 0.25f, 0.2f);
+            Material chairMat = FinalOfficeFelt.CreateMaterial(new Color(0.17f, 0.19f, 0.22f), 0.12f);
+            Material potMat = FinalOfficeFelt.CreateMaterial(new Color(0.80f, 0.80f, 0.79f), 0.2f);
+            Material leafMat = FinalOfficeFelt.CreateMaterial(new Color(0.29f, 0.48f, 0.30f), 0.12f);
             // Komşu ekranlar: aynı kurumsal uygulama, biraz daha sönük
             Color dimEm = new Color(0.62f, 0.66f, 0.72f);
-            Material dimScreen = TrainingVisualUtils.CreateMaterial(Color.white, 0.2f, 0f, dimEm);
-            Texture2D screenTex = GetMonitorScreenTexture();
-            AssignTexture(dimScreen, screenTex, Vector2.one);
+            Material dimScreen = FinalOfficeFelt.CreateMaterial(Color.white, 0.2f, 0f, dimEm);
+            Texture2D screenTex = AssignTexture(dimScreen, GetMonitorScreenTexture(), Vector2.one, 0.45f);
             if (dimScreen.HasProperty("_EmissionMap")) dimScreen.SetTexture("_EmissionMap", screenTex);
             RegisterEmissive(dimScreen, dimEm);
 
@@ -830,9 +840,9 @@ namespace MiniGames.FinalScenes
             BuildNeighborCubicle(root, new Vector3(-0.6f, 0f, -2.0f), 0f, deskTop, metal, fabric, chairMat, dimScreen);
 
             // Sahibi çoktan gitmiş masada çalıp duran telefon (kimse açmıyor); kırmızı ışığı yanıp söner
-            Material phoneBody = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.17f, 0.19f), 0.25f);
+            Material phoneBody = FinalOfficeFelt.CreateMaterial(new Color(0.16f, 0.17f, 0.19f), 0.25f);
             Color ledEm = new Color(1f, 0.25f, 0.2f) * 1.8f;
-            _phoneLedMat = TrainingVisualUtils.CreateMaterial(new Color(0.6f, 0.1f, 0.1f), 0.3f, 0f, ledEm);
+            _phoneLedMat = FinalOfficeFelt.CreateMaterial(new Color(0.6f, 0.1f, 0.1f), 0.3f, 0f, ledEm);
             RegisterEmissive(_phoneLedMat, ledEm);
             GameObject phoneGo = new GameObject("RingingDeskPhone");
             phoneGo.transform.SetParent(root, false);
@@ -847,8 +857,8 @@ namespace MiniGames.FinalScenes
             RingingPhonePos = new Vector3(-0.5f, 0.85f, 3.5f);
 
             // Fotokopi / yazıcı köşesi (koridorun dibinde)
-            Material printerMat = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.82f, 0.80f), 0.2f);
-            Material printerDark = TrainingVisualUtils.CreateMaterial(new Color(0.26f, 0.27f, 0.29f), 0.2f);
+            Material printerMat = FinalOfficeFelt.CreateMaterial(new Color(0.82f, 0.82f, 0.80f), 0.2f);
+            Material printerDark = FinalOfficeFelt.CreateMaterial(new Color(0.26f, 0.27f, 0.29f), 0.2f);
             GameObject printer = new GameObject("Printer");
             printer.transform.SetParent(root, false);
             printer.transform.localPosition = new Vector3(2.0f, 0f, -4.05f);
@@ -860,7 +870,7 @@ namespace MiniGames.FinalScenes
                 new Vector3(0.40f, 0.72f, 0f), new Vector3(0f, 0f, -8f), new Vector3(0.16f, 0.02f, 0.34f), printerDark);
             TrainingVisualUtils.CreatePart("Paper", PrimitiveType.Cube, printer.transform,
                 new Vector3(0.40f, 0.735f, 0f), new Vector3(0f, 0f, -8f), new Vector3(0.14f, 0.012f, 0.30f),
-                TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.95f, 0.93f), 0.1f));
+                FinalOfficeFelt.CreateMaterial(new Color(0.95f, 0.95f, 0.93f), 0.1f));
 
             // Saksı bitkileri (düz renkli, low-poly)
             BuildPottedPlant(root, new Vector3(-4.55f, 0f, 4.85f), 1.25f, potMat, leafMat);
@@ -896,7 +906,7 @@ namespace MiniGames.FinalScenes
             cooler.transform.localPosition = new Vector3(4.25f, 0f, -3.55f);
             TrainingVisualUtils.CreatePart("Body", PrimitiveType.Cube, cooler.transform,
                 new Vector3(0f, 0.52f, 0f), Vector3.zero, new Vector3(0.42f, 1.04f, 0.42f), potMat, false);
-            Material jugMat = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.78f, 0.92f), 0.75f);
+            Material jugMat = FinalOfficeFelt.CreateMaterial(new Color(0.55f, 0.78f, 0.92f), 0.75f);
             TrainingVisualUtils.CreatePart("Jug", PrimitiveType.Cylinder, cooler.transform,
                 new Vector3(0f, 1.24f, 0f), Vector3.zero, new Vector3(0.28f, 0.22f, 0.28f), jugMat);
         }
@@ -934,9 +944,9 @@ namespace MiniGames.FinalScenes
                 new Vector3(0f, 1.36f, 0.44f), Vector3.zero, new Vector3(1.68f, 0.025f, 0.075f), metal);
 
             // Sıradan masa kalabalığı: klavye, kupa, kâğıt yığını
-            Material plastic = TrainingVisualUtils.CreateMaterial(new Color(0.15f, 0.16f, 0.18f), 0.25f);
-            Material paper = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.92f, 0.90f), 0.08f);
-            Material mug = TrainingVisualUtils.CreateMaterial(new Color(0.84f, 0.84f, 0.82f), 0.25f);
+            Material plastic = FinalOfficeFelt.CreateMaterial(new Color(0.15f, 0.16f, 0.18f), 0.25f);
+            Material paper = FinalOfficeFelt.CreateMaterial(new Color(0.92f, 0.92f, 0.90f), 0.08f);
+            Material mug = FinalOfficeFelt.CreateMaterial(new Color(0.84f, 0.84f, 0.82f), 0.25f);
             TrainingVisualUtils.CreatePart("Keyboard", PrimitiveType.Cube, cub.transform,
                 new Vector3(0f, 0.772f, -0.10f), new Vector3(4f, 0f, 0f), new Vector3(0.42f, 0.018f, 0.14f), plastic);
             TrainingVisualUtils.CreatePart("Papers", PrimitiveType.Cube, cub.transform,
@@ -945,13 +955,19 @@ namespace MiniGames.FinalScenes
                 new Vector3(0.48f, 0.81f, -0.05f), Vector3.zero, new Vector3(0.08f, 0.05f, 0.08f), mug);
 
             BuildOfficeChair(cub.transform, new Vector3(0.05f, 0f, -0.72f), 14f, chairMat, metal);
+
+            // Bölme panosunun iki yüzünde de kenar dikişi (sönük gri iplik: kimsenin özenmediği masalar)
+            FinalOfficeFelt.StitchBuilder st = new FinalOfficeFelt.StitchBuilder();
+            st.Rect(new Vector3(0f, 0.68f, 0.41f), Vector3.right, Vector3.up, Vector3.back, 1.66f, 1.34f, 0.045f);
+            st.Rect(new Vector3(0f, 0.68f, 0.47f), Vector3.right, Vector3.up, Vector3.forward, 1.66f, 1.34f, 0.045f);
+            st.Build("DividerStitches", cub.transform, new Color(0.62f, 0.64f, 0.66f));
         }
 
         /// <summary>Düz renkli saksı bitkisi: konik saksı + birkaç yassı küre yaprak öbeği.</summary>
         private static void BuildPottedPlant(Transform root, Vector3 pos, float height, Material potMat, Material leafMat)
         {
-            Material leafLight = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.48f, 0.33f), 0.12f);
-            Material trunkMat = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.27f, 0.20f), 0.1f);
+            Material leafLight = FinalOfficeFelt.CreateMaterial(new Color(0.47f, 0.60f, 0.30f), 0.12f);
+            Material trunkMat = FinalOfficeFelt.CreateMaterial(new Color(0.34f, 0.27f, 0.20f), 0.1f);
             GameObject plant = new GameObject("PottedPlant");
             plant.transform.SetParent(root, false);
             plant.transform.localPosition = pos;
@@ -979,8 +995,8 @@ namespace MiniGames.FinalScenes
         /// <summary>Masa/dolap üstüne küçük paşa kılıcı (dik, sivri yapraklar).</summary>
         private static void BuildSnakePlant(Transform root, Vector3 pos, Material potMat)
         {
-            Material leaf = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.44f, 0.30f), 0.12f);
-            Material leafEdge = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.62f, 0.38f), 0.12f);
+            Material leaf = FinalOfficeFelt.CreateMaterial(new Color(0.30f, 0.44f, 0.30f), 0.12f);
+            Material leafEdge = FinalOfficeFelt.CreateMaterial(new Color(0.62f, 0.62f, 0.38f), 0.12f);
             GameObject plant = new GameObject("SnakePlant");
             plant.transform.SetParent(root, false);
             plant.transform.localPosition = pos;
@@ -1055,37 +1071,109 @@ namespace MiniGames.FinalScenes
         }
 
         // ------------------------------------------------------------------
+        // Keçe el işi detayları: dikişler, aplike şeritler, masanın altındaki keçe kilim
+        // ------------------------------------------------------------------
+
+        private static void BuildFeltCraftDetails(Transform root)
+        {
+            GameObject craft = new GameObject("FeltCraftDetails");
+            craft.transform.SetParent(root, false);
+            Transform t = craft.transform;
+
+            // 1) Zemin: 1.2 m'lik halı karolarının ek yerleri koyu iplikle dikilmiş
+            FinalOfficeFelt.StitchBuilder floor = new FinalOfficeFelt.StitchBuilder(0.034f, 0.026f, 0.0065f);
+            for (float x = -4.2f; x <= 4.81f; x += 1.2f)
+            {
+                floor.Line(new Vector3(x, 0f, -4.38f), new Vector3(x, 0f, 5.38f), Vector3.up);
+            }
+            for (float z = -3.6f; z <= 5.21f; z += 1.2f)
+            {
+                floor.Line(new Vector3(-5.08f, 0f, z), new Vector3(5.0f, 0f, z), Vector3.up);
+            }
+            floor.Build("FloorSeamStitches", t, new Color(0.20f, 0.23f, 0.29f));
+
+            // 2) Duvarlar: bel hizasında aplike keçe şerit, iki kenarı krem iplikle dikili
+            Material bandMat = FinalOfficeFelt.CreateMaterial(new Color(0.44f, 0.53f, 0.58f), 0.06f);
+            const float bandY = 0.86f;
+            const float bandH = 0.16f;
+            FinalOfficeFelt.StitchBuilder walls = new FinalOfficeFelt.StitchBuilder();
+            // Batı duvarı (yüzü +X)
+            TrainingVisualUtils.CreatePart("WallBand_West", PrimitiveType.Cube, t,
+                new Vector3(-5.094f, bandY, 0.5f), Vector3.zero, new Vector3(0.012f, bandH, 10.2f), bandMat);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float y = bandY + s * (bandH * 0.5f - 0.025f);
+                walls.Line(new Vector3(-5.088f, y, -4.38f), new Vector3(-5.088f, y, 5.38f), Vector3.right);
+            }
+            // Güney duvarı (yüzü +Z)
+            TrainingVisualUtils.CreatePart("WallBand_South", PrimitiveType.Cube, t,
+                new Vector3(0f, bandY, -4.394f), Vector3.zero, new Vector3(10.2f, bandH, 0.012f), bandMat);
+            // Kuzey vurgu duvarı (yüzü -Z)
+            TrainingVisualUtils.CreatePart("WallBand_North", PrimitiveType.Cube, t,
+                new Vector3(0f, bandY, 5.394f), Vector3.zero, new Vector3(10.2f, bandH, 0.012f), bandMat);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float y = bandY + s * (bandH * 0.5f - 0.025f);
+                walls.Line(new Vector3(-5.08f, y, -4.388f), new Vector3(5.0f, y, -4.388f), Vector3.forward);
+                walls.Line(new Vector3(-5.08f, y, 5.388f), new Vector3(5.0f, y, 5.388f), Vector3.back);
+            }
+            walls.Build("WallBandStitches", t, new Color(0.90f, 0.87f, 0.80f));
+
+            // 3) Kahramanın kübik bölmesi: ön ve sol panolarda özenli krem kenar dikişi (ofiste tek "elle yapılmış" köşe)
+            FinalOfficeFelt.StitchBuilder cubicle = new FinalOfficeFelt.StitchBuilder();
+            cubicle.Rect(new Vector3(-0.10f, 0.68f, 1.79f), Vector3.right, Vector3.up, Vector3.back, 2.18f, 1.36f, 0.045f);
+            cubicle.Rect(new Vector3(-1.11f, 0.68f, 1.02f), Vector3.forward, Vector3.up, Vector3.right, 1.66f, 1.36f, 0.045f);
+            cubicle.Build("CubicleStitches", t, new Color(0.93f, 0.89f, 0.79f));
+
+            // 4) Sandalyenin altında iki katlı keçe kilim: hardal taban + kiremit üst kat, krem dikişlerle
+            Material rugBase = FinalOfficeFelt.CreateMaterial(new Color(0.80f, 0.60f, 0.24f), 0.05f);
+            Material rugTop = FinalOfficeFelt.CreateMaterial(new Color(0.70f, 0.37f, 0.25f), 0.05f);
+            Vector3 rugC = new Vector3(0.05f, 0f, 0.55f);
+            TrainingVisualUtils.CreatePart("FeltRug_Base", PrimitiveType.Cube, t,
+                rugC + new Vector3(0f, 0.006f, 0f), Vector3.zero, new Vector3(1.70f, 0.012f, 1.40f), rugBase);
+            TrainingVisualUtils.CreatePart("FeltRug_Top", PrimitiveType.Cube, t,
+                rugC + new Vector3(0f, 0.016f, 0f), new Vector3(0f, 2f, 0f), new Vector3(1.34f, 0.008f, 1.04f), rugTop);
+            FinalOfficeFelt.StitchBuilder rug = new FinalOfficeFelt.StitchBuilder(0.03f, 0.02f, 0.007f);
+            rug.Rect(rugC + new Vector3(0f, 0.012f, 0f), Vector3.right, Vector3.forward, Vector3.up, 1.70f, 1.40f, 0.05f);
+            Quaternion q = Quaternion.Euler(0f, 2f, 0f);
+            rug.Rect(rugC + new Vector3(0f, 0.020f, 0f), q * Vector3.right, q * Vector3.forward, Vector3.up, 1.34f, 1.04f, 0.04f);
+            rug.Build("FeltRugStitches", t, new Color(0.95f, 0.90f, 0.78f));
+        }
+
+        // ------------------------------------------------------------------
         // Aydınlatma & Karartma (Blackout)
         // ------------------------------------------------------------------
 
         private void BuildLights(Transform root)
         {
-            // Panellerin altında, eşit ve gölgesiz denebilecek soğuk floresan (hafif yeşilimsi). Tek tek zayıf,
-            // toplamda düz: plaza ışığı. Masa lambası bunun içinde tek sıcak nokta olarak kalır.
-            Color fluorescent = new Color(0.86f, 0.95f, 0.97f, 1f);
-            Color coolFill = new Color(0.80f, 0.89f, 0.95f, 1f);
+            // Panellerin altında eşit, soğuk floresan. Keçe sahnede yeşilimsi ton keçe renklerini çamurlaştırdığı için
+            // ışık soğuk-beyaz tutuldu; keçe hiç parlamadığı ve ışığı emdiği için şiddetler biraz yükseltildi.
+            // Masanın üstündeki iki panel yumuşak gölge düşürür: üst üste konmuş keçe parçalarının altındaki o yumuşak
+            // diorama gölgesi. Masa lambası bu soğuk denizin içinde tek sıcak nokta olarak kalır.
+            Color fluorescent = new Color(0.90f, 0.95f, 1.00f, 1f);
+            Color coolFill = new Color(0.84f, 0.90f, 0.98f, 1f);
 
-            AddOfficeLight(root, "Light_DeskL", new Vector3(-0.9f, 2.95f, 1.9f), fluorescent, 2.3f, 6.5f, false);
-            AddOfficeLight(root, "Light_DeskR", new Vector3(1.5f, 2.95f, 1.9f), fluorescent, 2.5f, 6.5f, true);
-            AddOfficeLight(root, "Light_AisleL", new Vector3(-0.9f, 2.95f, -0.5f), fluorescent, 2.1f, 6.5f, false);
-            AddOfficeLight(root, "Light_AisleR", new Vector3(1.5f, 2.95f, -0.5f), fluorescent, 2.2f, 6.5f, false);
-            AddOfficeLight(root, "Light_West", new Vector3(-3.3f, 2.95f, 1.9f), coolFill, 2.0f, 6.5f, false);
-            AddOfficeLight(root, "Light_SouthWest", new Vector3(-3.3f, 2.95f, -2.9f), coolFill, 1.8f, 6f, false);
-            AddOfficeLight(root, "Light_North", new Vector3(1.5f, 2.95f, 4.3f), coolFill, 1.8f, 6f, false);
-            _flickerLight = AddOfficeLight(root, "Light_CorridorFlicker", new Vector3(3.9f, 2.95f, -2.9f), coolFill, 1.9f, 6f, false);
-            _flickerBaseIntensity = 1.9f;
+            AddOfficeLight(root, "Light_DeskL", new Vector3(-0.9f, 2.95f, 1.9f), fluorescent, 2.5f, 6.5f, true);
+            AddOfficeLight(root, "Light_DeskR", new Vector3(1.5f, 2.95f, 1.9f), fluorescent, 2.7f, 6.5f, true);
+            AddOfficeLight(root, "Light_AisleL", new Vector3(-0.9f, 2.95f, -0.5f), fluorescent, 2.3f, 6.5f, false);
+            AddOfficeLight(root, "Light_AisleR", new Vector3(1.5f, 2.95f, -0.5f), fluorescent, 2.4f, 6.5f, false);
+            AddOfficeLight(root, "Light_West", new Vector3(-3.3f, 2.95f, 1.9f), coolFill, 2.2f, 6.5f, false);
+            AddOfficeLight(root, "Light_SouthWest", new Vector3(-3.3f, 2.95f, -2.9f), coolFill, 2.0f, 6f, false);
+            AddOfficeLight(root, "Light_North", new Vector3(1.5f, 2.95f, 4.3f), coolFill, 2.0f, 6f, false);
+            _flickerLight = AddOfficeLight(root, "Light_CorridorFlicker", new Vector3(3.9f, 2.95f, -2.9f), coolFill, 2.1f, 6f, false);
+            _flickerBaseIntensity = 2.1f;
 
-            // Cam cepheden giren bulutlu akşamüstü: soluk şeftali-gri, alçak açılı; doğramaların ve jaluzilerin
-            // gölgesini yere düşürür.
+            // Cam cepheden giren bulutlu akşamüstü: soluk şeftali, alçak açılı; doğramaların ve jaluzilerin gölgesini
+            // yere düşürür. Keçe üzerinde sert gölge yapay durur: gölge yumuşak ve yarı saydam.
             GameObject dusk = new GameObject("Light_DuskWindow");
             dusk.transform.SetParent(root, false);
             dusk.transform.localEulerAngles = new Vector3(14f, -100f, 0f);
             _duskLight = dusk.AddComponent<Light>();
             _duskLight.type = LightType.Directional;
-            _duskLight.color = new Color(0.88f, 0.74f, 0.64f, 1f);
-            _duskLight.intensity = 0.5f;
+            _duskLight.color = new Color(0.92f, 0.76f, 0.64f, 1f);
+            _duskLight.intensity = 0.6f;
             _duskLight.shadows = LightShadows.Soft;
-            _duskLight.shadowStrength = 0.6f;
+            _duskLight.shadowStrength = 0.5f;
             _duskBaseIntensity = _duskLight.intensity;
         }
 
@@ -1101,6 +1189,7 @@ namespace MiniGames.FinalScenes
             l.intensity = intensity;
             l.range = range;
             l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
+            l.shadowStrength = 0.55f;
 
             _officeLights.Add(l);
             _officeLightIntensities.Add(intensity);
@@ -1199,55 +1288,28 @@ namespace MiniGames.FinalScenes
             }
             LocationAtmosphere.SetAmbient(
                 Color.Lerp(BlackoutAmbientColor, OfficeAmbientColor, _lightLevel),
-                1.4f,
-                0.42f);
+                AmbientSkyBoost,
+                AmbientGroundScale);
         }
 
         // ------------------------------------------------------------------
         // Prosedürel Dokular (Halı, Monitör, Çiftlik Fotoğrafı, Şiir Defteri, Kardeş Çizimi)
         // ------------------------------------------------------------------
 
+        /// <summary>
+        /// Zemin: arduvaz mavisi tek parça keçe. Halı karolarının ek yerleri ayrıca dikiş izi olarak işlenir
+        /// (bkz. BuildFeltCraftDetails).
+        /// </summary>
         private static Material CreateCarpetMaterial()
         {
-            const int size = 128;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
-            tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Bilinear;
-
-            Color baseA = new Color(0.24f, 0.26f, 0.30f, 1f);
-            Color baseB = new Color(0.21f, 0.23f, 0.27f, 1f);
-            Color seam = new Color(0.16f, 0.18f, 0.21f, 1f);
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    bool tileAlt = ((x / 64) + (y / 64)) % 2 == 0;
-                    Color c = tileAlt ? baseA : baseB;
-                    if (x % 64 == 0 || y % 64 == 0)
-                    {
-                        c = seam;
-                    }
-                    else
-                    {
-                        float grain = (((x * 37 + y * 17) & 7) - 3.5f) * 0.004f;
-                        c = new Color(c.r + grain, c.g + grain, c.b + grain, 1f);
-                    }
-                    tex.SetPixel(x, y, c);
-                }
-            }
-            tex.Apply();
-
-            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.05f);
-            AssignTexture(mat, tex, new Vector2(9f, 9f));
-            return mat;
+            return FinalOfficeFelt.CreateMaterial(new Color(0.29f, 0.33f, 0.40f), 0.05f);
         }
 
         private static Material CreateMonitorScreenMaterial()
         {
-            Texture2D tex = GetMonitorScreenTexture();
-            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.22f, 0f, new Color(0.86f, 0.91f, 0.98f) * 1.15f);
-            AssignTexture(mat, tex, Vector2.one);
+            Material mat = FinalOfficeFelt.CreateMaterial(Color.white, 0.22f, 0f, new Color(0.86f, 0.91f, 0.98f) * 1.15f);
+            // Ekran da keçe aplike: arayüz okunur kalsın diye lif izi daha hafif
+            Texture2D tex = AssignTexture(mat, GetMonitorScreenTexture(), Vector2.one, 0.45f);
             if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", tex);
             return mat;
         }
@@ -1405,33 +1467,64 @@ namespace MiniGames.FinalScenes
             return tex;
         }
 
-        /// <summary>Bulutlu akşamüstü göğü: üstte koyu gri-mavi, ufukta soluk turuncu bir şerit, aşağıda şehir pusu.</summary>
+        /// <summary>
+        /// Bulutlu akşamüstü göğü, kesilip üst üste dikilmiş keçe şeritlerden: altta şehir pusu, ufukta soluk şeftali bir
+        /// şerit, üstte tırtıllı kenarlı gri-leylak bulut katmanları ve koyu arduvaz mavisi tepe. Her üst katman alttakinin
+        /// üzerine biner ve kenarının altına ince bir kalınlık gölgesi düşürür (keçe kalınlığı).
+        /// </summary>
         private static Texture2D CreateDuskSkyTexture()
         {
-            const int w = 8;
+            const int w = 512;
             const int h = 256;
-            Color top = new Color(0.17f, 0.19f, 0.25f);
-            Color upper = new Color(0.33f, 0.34f, 0.40f);
-            Color horizon = new Color(0.62f, 0.50f, 0.43f);
-            Color haze = new Color(0.30f, 0.28f, 0.31f);
-            Color[] px = new Color[w * h];
-            for (int y = 0; y < h; y++)
+            Color[] layerCol =
             {
-                float v = (float)y / (h - 1);
-                Color c;
-                if (v < 0.36f) c = Color.Lerp(haze * 0.8f, haze, v / 0.36f);
-                else if (v < 0.42f) c = Color.Lerp(haze, horizon, (v - 0.36f) / 0.06f);
-                else if (v < 0.56f) c = Color.Lerp(horizon, upper, (v - 0.42f) / 0.14f);
-                else c = Color.Lerp(upper, top, (v - 0.56f) / 0.44f);
-                if (v > 0.44f)
+                new Color(0.24f, 0.23f, 0.27f),   // şehir pusu (alt)
+                new Color(0.31f, 0.29f, 0.32f),   // pus üstü
+                new Color(0.66f, 0.52f, 0.44f),   // ufuk: soluk şeftali
+                new Color(0.47f, 0.42f, 0.45f),   // alçak bulut: gül-gri
+                new Color(0.35f, 0.36f, 0.43f),   // bulut gövdesi: gri-leylak
+                new Color(0.25f, 0.27f, 0.34f),   // üst bulut
+                new Color(0.17f, 0.19f, 0.25f)    // tepe: arduvaz mavisi
+            };
+            float[] baseV = { 0f, 0.30f, 0.37f, 0.44f, 0.52f, 0.64f, 0.79f };
+            float[] bumpAmp = { 0f, 0.012f, 0.006f, 0.030f, 0.040f, 0.036f, 0.030f };
+            float[] bumpFreq = { 0f, 9f, 5f, 7f, 5f, 4f, 3f };
+            float[] bumpPhase = { 0f, 0.4f, 1.1f, 2.3f, 0.7f, 1.9f, 3.1f };
+
+            Color[] px = new Color[w * h];
+            float[] edge = new float[layerCol.Length];
+            float shadowV = 3f / h;
+            for (int x = 0; x < w; x++)
+            {
+                float u = (float)x / w;
+                for (int i = 0; i < layerCol.Length; i++)
                 {
-                    // ağır bulut katmanları
-                    float band = Mathf.Sin(v * 47f) * 0.018f + Mathf.Sin(v * 13f + 1.2f) * 0.025f;
-                    c = new Color(c.r + band, c.g + band, c.b + band * 1.2f);
+                    // Makasla kesilmiş bulut kenarı: yan yana yarım daireler (|sin|) + hafif el titremesi
+                    float scallop = Mathf.Abs(Mathf.Sin(u * Mathf.PI * bumpFreq[i] * 2f + bumpPhase[i]));
+                    float wobble = Mathf.Sin(u * 61f + i * 3.7f) * 0.004f;
+                    edge[i] = baseV[i] + scallop * bumpAmp[i] + (i > 0 ? wobble : 0f);
                 }
-                for (int x = 0; x < w; x++) px[y * w + x] = c;
+                for (int y = 0; y < h; y++)
+                {
+                    float v = (float)y / (h - 1);
+                    int layer = 0;
+                    for (int i = layerCol.Length - 1; i >= 0; i--)
+                    {
+                        if (v >= edge[i]) { layer = i; break; }
+                    }
+                    Color c = layerCol[layer];
+                    // Üstteki keçe katmanının kenarı hemen altına kalınlık gölgesi düşürür
+                    if (layer + 1 < layerCol.Length)
+                    {
+                        float d = edge[layer + 1] - v;
+                        if (d >= 0f && d < shadowV) c *= Mathf.Lerp(0.78f, 0.95f, d / shadowV);
+                    }
+                    c.a = 1f;
+                    px[y * w + x] = c;
+                }
             }
             Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.name = "FeltDuskSky";
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.SetPixels(px);
@@ -1499,7 +1592,7 @@ namespace MiniGames.FinalScenes
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.SetPixels(px);
             tex.Apply();
-            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.45f);
+            Material mat = FinalOfficeFelt.CreateMaterial(Color.white, 0.45f);
             AssignTexture(mat, tex, Vector2.one);
             return mat;
         }
@@ -1605,7 +1698,7 @@ namespace MiniGames.FinalScenes
             }
             tex.Apply();
 
-            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.3f);
+            Material mat = FinalOfficeFelt.CreateMaterial(Color.white, 0.3f);
             AssignTexture(mat, tex, Vector2.one);
             return mat;
         }
@@ -1643,7 +1736,7 @@ namespace MiniGames.FinalScenes
             }
             tex.Apply();
 
-            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.08f);
+            Material mat = FinalOfficeFelt.CreateMaterial(Color.white, 0.08f);
             AssignTexture(mat, tex, Vector2.one);
             return mat;
         }
@@ -1689,13 +1782,19 @@ namespace MiniGames.FinalScenes
             }
             tex.Apply();
 
-            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.08f);
+            Material mat = FinalOfficeFelt.CreateMaterial(Color.white, 0.08f);
             AssignTexture(mat, tex, Vector2.one);
             return mat;
         }
 
-        private static void AssignTexture(Material mat, Texture2D tex, Vector2 scale)
+        /// <summary>
+        /// Resmi keçe aplikeye çevirip (net kenarlı büyütme + lif izi) malzemeye verir; dönen doku ışıma haritası için de
+        /// kullanılmalıdır. Malzeme dünya ölçekli lif UV'sinden çıkarılır (resim kendi UV'siyle kalır).
+        /// </summary>
+        private static Texture2D AssignTexture(Material mat, Texture2D source, Vector2 scale, float feltStrength = 1f)
         {
+            Texture2D tex = FinalOfficeFelt.Feltify(source, feltStrength);
+            FinalOfficeFelt.MarkAsPicture(mat);
             if (mat.HasProperty("_BaseMap"))
             {
                 mat.SetTexture("_BaseMap", tex);
@@ -1706,6 +1805,7 @@ namespace MiniGames.FinalScenes
                 mat.SetTexture("_MainTex", tex);
                 mat.SetTextureScale("_MainTex", scale);
             }
+            return tex;
         }
     }
 }

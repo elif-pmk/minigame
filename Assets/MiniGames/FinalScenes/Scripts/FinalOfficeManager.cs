@@ -120,16 +120,18 @@ namespace MiniGames.FinalScenes
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.fieldOfView = 66f;
 
-            // Floresan plaza: doygunluğu düşük, hafif yeşilimsi-soğuk; masa lambası ve ekranlar hafifçe parlar
+            // Keçe plaza: soğukluğu ışık ve palet taşır, post-process değil. Keçe renkleri boyalı yündür; doygunluğu
+            // fazla kırınca keçe gri karton gibi görünür, kontrast yükselince lif dokusu sertleşir. Bu yüzden doygunluk
+            // hafif, kontrast düşük; biraz daha belirgin vinyet sahneye "kutudaki diorama" hissi verir.
             LocationAtmosphere.PostFx coldPlaza = new LocationAtmosphere.PostFx
             {
-                Bloom = 0.3f,
+                Bloom = 0.25f,
                 BloomThreshold = 1.0f,
-                Vignette = 0.2f,
-                Exposure = 0.05f,
-                Contrast = 8f,
-                Saturation = -18f,
-                Tint = new Color(0.94f, 0.99f, 0.98f, 1f)
+                Vignette = 0.26f,
+                Exposure = 0.08f,
+                Contrast = 3f,
+                Saturation = -6f,
+                Tint = new Color(0.96f, 0.985f, 1f, 1f)
             };
             LocationAtmosphere.ApplyPostFx(mainCamera, coldPlaza);
         }

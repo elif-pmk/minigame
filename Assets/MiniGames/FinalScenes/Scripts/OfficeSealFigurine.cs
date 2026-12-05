@@ -32,17 +32,17 @@ namespace MiniGames.FinalScenes
         private void BuildVisual()
         {
             // Kaide ve minyatür zemin materyalleri (referanstaki çimen + toprak zeminle uyumlu)
-            Material walnutWood = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.15f, 0.09f), 0.55f, 0.05f);
-            Material brassRim = TrainingVisualUtils.CreateMaterial(new Color(0.76f, 0.62f, 0.30f), 0.72f, 0.82f);
-            Material earthMat = TrainingVisualUtils.CreateMaterial(new Color(0.56f, 0.33f, 0.16f), 0.12f);
-            Material grassMat = TrainingVisualUtils.CreateMaterial(new Color(0.45f, 0.64f, 0.27f), 0.18f);
+            Material walnutWood = FinalOfficeFelt.CreateMaterial(new Color(0.24f, 0.15f, 0.09f), 0.55f, 0.05f);
+            Material brassRim = FinalOfficeFelt.CreateMaterial(new Color(0.76f, 0.62f, 0.30f), 0.72f, 0.82f);
+            Material earthMat = FinalOfficeFelt.CreateMaterial(new Color(0.56f, 0.33f, 0.16f), 0.12f);
+            Material grassMat = FinalOfficeFelt.CreateMaterial(new Color(0.45f, 0.64f, 0.27f), 0.18f);
 
             // Seramik fok materyalleri
-            Material sealWhite = TrainingVisualUtils.CreateMaterial(new Color(0.96f, 0.95f, 0.90f), 0.68f, 0.02f);
-            Material sealShadow = TrainingVisualUtils.CreateMaterial(new Color(0.86f, 0.86f, 0.82f), 0.62f, 0.02f);
-            Material outlineDark = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.10f, 0.10f), 0.85f, 0.05f);
-            Material eyeShine = TrainingVisualUtils.CreateMaterial(Color.white, 0.95f, 0f, Color.white * 0.7f);
-            Material blushMat = TrainingVisualUtils.CreateMaterial(new Color(0.72f, 0.71f, 0.74f), 0.5f);
+            Material sealWhite = FinalOfficeFelt.CreateMaterial(new Color(0.96f, 0.95f, 0.90f), 0.68f, 0.02f);
+            Material sealShadow = FinalOfficeFelt.CreateMaterial(new Color(0.86f, 0.86f, 0.82f), 0.62f, 0.02f);
+            Material outlineDark = FinalOfficeFelt.CreateMaterial(new Color(0.11f, 0.10f, 0.10f), 0.85f, 0.05f);
+            Material eyeShine = FinalOfficeFelt.CreateMaterial(Color.white, 0.95f, 0f, Color.white * 0.7f);
+            Material blushMat = FinalOfficeFelt.CreateMaterial(new Color(0.72f, 0.71f, 0.74f), 0.5f);
 
             // 1) Yuvarlak ahşap biblo kaidesi + ince pirinç şerit
             TrainingVisualUtils.CreatePart("WoodBase", PrimitiveType.Cylinder, transform,

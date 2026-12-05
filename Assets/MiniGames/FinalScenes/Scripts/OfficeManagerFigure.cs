@@ -50,20 +50,20 @@ namespace MiniGames.FinalScenes
         private void BuildVisual()
         {
             // Düz, hafif soluk (floresan altında) renkler; parlaklık düşük: oyunun düz renk dili
-            Material suit = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.23f, 0.30f), 0.12f);
-            Material trousers = TrainingVisualUtils.CreateMaterial(new Color(0.17f, 0.19f, 0.25f), 0.10f);
-            Material shirt = TrainingVisualUtils.CreateMaterial(new Color(0.80f, 0.85f, 0.90f), 0.10f);
-            Material tie = TrainingVisualUtils.CreateMaterial(new Color(0.50f, 0.22f, 0.25f), 0.15f);
-            Material skin = TrainingVisualUtils.CreateMaterial(new Color(0.84f, 0.67f, 0.54f), 0.18f);
-            Material hair = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.20f, 0.19f), 0.12f);
-            Material shoe = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.10f, 0.10f), 0.30f);
-            Material frame = TrainingVisualUtils.CreateMaterial(new Color(0.10f, 0.10f, 0.12f), 0.25f);
-            Material lanyard = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.44f, 0.52f), 0.12f);
-            Material badge = TrainingVisualUtils.CreateMaterial(new Color(0.93f, 0.93f, 0.90f), 0.15f);
-            Material mug = TrainingVisualUtils.CreateMaterial(new Color(0.90f, 0.90f, 0.88f), 0.30f);
-            Material mugBand = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.44f, 0.52f), 0.20f);
-            Material tabletBody = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.17f, 0.19f), 0.30f);
-            Material tabletScreen = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.72f, 0.84f), 0.4f, 0f,
+            Material suit = FinalOfficeFelt.CreateMaterial(new Color(0.20f, 0.23f, 0.30f), 0.12f);
+            Material trousers = FinalOfficeFelt.CreateMaterial(new Color(0.17f, 0.19f, 0.25f), 0.10f);
+            Material shirt = FinalOfficeFelt.CreateMaterial(new Color(0.80f, 0.85f, 0.90f), 0.10f);
+            Material tie = FinalOfficeFelt.CreateMaterial(new Color(0.50f, 0.22f, 0.25f), 0.15f);
+            Material skin = FinalOfficeFelt.CreateMaterial(new Color(0.84f, 0.67f, 0.54f), 0.18f);
+            Material hair = FinalOfficeFelt.CreateMaterial(new Color(0.22f, 0.20f, 0.19f), 0.12f);
+            Material shoe = FinalOfficeFelt.CreateMaterial(new Color(0.11f, 0.10f, 0.10f), 0.30f);
+            Material frame = FinalOfficeFelt.CreateMaterial(new Color(0.10f, 0.10f, 0.12f), 0.25f);
+            Material lanyard = FinalOfficeFelt.CreateMaterial(new Color(0.24f, 0.44f, 0.52f), 0.12f);
+            Material badge = FinalOfficeFelt.CreateMaterial(new Color(0.93f, 0.93f, 0.90f), 0.15f);
+            Material mug = FinalOfficeFelt.CreateMaterial(new Color(0.90f, 0.90f, 0.88f), 0.30f);
+            Material mugBand = FinalOfficeFelt.CreateMaterial(new Color(0.24f, 0.44f, 0.52f), 0.20f);
+            Material tabletBody = FinalOfficeFelt.CreateMaterial(new Color(0.16f, 0.17f, 0.19f), 0.30f);
+            Material tabletScreen = FinalOfficeFelt.CreateMaterial(new Color(0.62f, 0.72f, 0.84f), 0.4f, 0f,
                 new Color(0.38f, 0.48f, 0.60f));
 
             GameObject visualGo = new GameObject("Visual");
@@ -179,7 +179,7 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Sleeve", PrimitiveType.Capsule, pivot.transform,
                 new Vector3(0f, -0.30f, 0f), Vector3.zero, new Vector3(0.12f, 0.31f, 0.12f), suit);
             TrainingVisualUtils.CreatePart("Cuff", PrimitiveType.Cylinder, pivot.transform,
-                new Vector3(0f, -0.575f, 0f), Vector3.zero, new Vector3(0.095f, 0.015f, 0.095f), TrainingVisualUtils.CreateMaterial(new Color(0.80f, 0.85f, 0.90f), 0.1f));
+                new Vector3(0f, -0.575f, 0f), Vector3.zero, new Vector3(0.095f, 0.015f, 0.095f), FinalOfficeFelt.CreateMaterial(new Color(0.80f, 0.85f, 0.90f), 0.1f));
             TrainingVisualUtils.CreatePart("Hand", PrimitiveType.Sphere, pivot.transform,
                 new Vector3(0f, -0.63f, 0f), Vector3.zero, Vector3.one * 0.095f, skin);
             return pivot.transform;

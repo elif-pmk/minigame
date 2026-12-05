@@ -47,11 +47,11 @@ namespace MiniGames.FinalScenes
 
         private void Build(Color shirtColor, Color hairColor, Color skinColor)
         {
-            Material shirt = TrainingVisualUtils.CreateMaterial(shirtColor, 0.1f);
-            Material trousers = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.21f, 0.24f), 0.1f);
-            Material skin = TrainingVisualUtils.CreateMaterial(skinColor, 0.18f);
-            Material hair = TrainingVisualUtils.CreateMaterial(hairColor, 0.12f);
-            Material phone = TrainingVisualUtils.CreateMaterial(new Color(0.12f, 0.12f, 0.14f), 0.3f);
+            Material shirt = FinalOfficeFelt.CreateMaterial(shirtColor, 0.1f);
+            Material trousers = FinalOfficeFelt.CreateMaterial(new Color(0.20f, 0.21f, 0.24f), 0.1f);
+            Material skin = FinalOfficeFelt.CreateMaterial(skinColor, 0.18f);
+            Material hair = FinalOfficeFelt.CreateMaterial(hairColor, 0.12f);
+            Material phone = FinalOfficeFelt.CreateMaterial(new Color(0.12f, 0.12f, 0.14f), 0.3f);
 
             GameObject v = new GameObject("Visual");
             v.transform.SetParent(transform, false);
