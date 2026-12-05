@@ -92,6 +92,7 @@ namespace MiniGames.DivanCall
             _stage = Stage.WalkIn;
             _stageTimer = 0f;
             ObjectiveHUD.Set("Halıda yürü, basamakların önüne git", "İmparator babanın yanında, baldakenli koltukta oturuyor.");
+            _env.ShowObjective(_env.Kneel);
             StartCoroutine(OverheardRoutineCh1());
         }
 
@@ -348,6 +349,7 @@ namespace MiniGames.DivanCall
             _stageTimer = 0f;
             _bestProgress = -Progress();
             ObjectiveHUD.Set("Odana dön", "Akşam oldu. Divanın kapısından çık; Lala kapıda bekliyor.");
+            _env.ShowObjective(B(0f, 1.0f));
         }
 
         /// <summary>Saç karıştırma: kamera hafifçe sallanır ve başı bir iki kez aşağı iner.</summary>

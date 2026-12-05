@@ -19,6 +19,7 @@ namespace MiniGames.HideAndSeek
         private Image _heatFillImage;
         private GameObject _heatRoot;
         private TextMeshProUGUI _promptText;
+        private TextMeshProUGUI _vaultText;
         private Image _fadeImage;
         private TextMeshProUGUI _countBig;
         private TextMeshProUGUI _countSmall;
@@ -81,6 +82,14 @@ namespace MiniGames.HideAndSeek
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, -110f), new Vector2(500f, 60f));
             _promptText.gameObject.SetActive(false);
+
+            // Pencereden atlama ipucu (etkileşim ipucunun altında)
+            _vaultText = TrainingHUDBuilder.CreateText(
+                "VaultPrompt", root, "[Space] Pencereden atla", 32f, FontStyles.Bold, new Color(1f, 0.95f, 0.7f, 1f),
+                TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -170f), new Vector2(600f, 50f));
+            _vaultText.gameObject.SetActive(false);
 
             // Kontrol ipucu
             TrainingHUDBuilder.CreateText(
@@ -215,6 +224,13 @@ namespace MiniGames.HideAndSeek
             _heatFillImage.color = color;
             if (_heatLabel.text != label) _heatLabel.text = label;
             _heatLabel.color = color;
+        }
+
+        public void SetVaultPrompt(string text, bool visible)
+        {
+            if (_vaultText == null) return;
+            if (visible && _vaultText.text != text) _vaultText.text = text;
+            if (_vaultText.gameObject.activeSelf != visible) _vaultText.gameObject.SetActive(visible);
         }
 
         public void SetPromptText(string text)

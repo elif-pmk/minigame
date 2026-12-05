@@ -290,11 +290,201 @@ namespace MiniGames.Karakterler
             _lastHostPos = host.position;
             if (Animator != null) Animator.Play(FeltAnimMode.Idle);
             if (_hideHost) HideHostRenderers();
+            BuildMouth();
             FaceCamera();
         }
 
-        /// <summary>Konuşurken el/kol jestleri ve baş sallama (yürümüyorsa).</summary>
-        public void SetTalking(bool talking) { _talking = talking; }
+        /// <summary>Konuşurken el/kol jestleri ve baş sallama (yürümüyorsa); yüzde ağız açılıp kapanır.</summary>
+        public void SetTalking(bool talking)
+        {
+            _talking = talking;
+            _talkUntil = -1f;
+        }
+
+        /// <summary>Belirli bir süre konuş (ağız + jest), sonra kendiliğinden sus. SetTalking çağrısı bunu iptal eder.</summary>
+        public void TalkFor(float seconds)
+        {
+            if (seconds <= 0f) { SetTalking(false); return; }
+            _talking = true;
+            _talkUntil = Time.time + seconds;
+        }
+
+        /// <summary>Şu an konuşuyor mu (SetTalking / TalkFor).</summary>
+        public bool IsTalking => _talking;
+
+        // ------------------------------------------------------------------ ağız
+        // Keçe yüzlerde ağız çizili değil: konuşurken başın (Anne/Cariye'de gövde çiziminin) yüzüne yumuşak, koyu bordo
+        // bir keçe oval takılır; hece ritminde (7-10 Hz, rastgele kısa duraklarla) açılıp kapanır, susunca kapanıp gizlenir.
+
+        private struct MouthSpot
+        {
+            public float u, v, w;   // sprite dikdörtgeninde ağız merkezi (0..1, sol-alt kökenli) ve genişliği (sprite eninin oranı)
+            public bool onBody;     // baş parçası yok, yüz gövde çiziminde
+            public MouthSpot(float u, float v, float w, bool onBody = false) { this.u = u; this.v = v; this.w = w; this.onBody = onBody; }
+        }
+
+        // Parcalar/<ad>/Head.png (Anne, Cariye: Body.png) piksellerinden ölçüldü: yüzün (bej keçe) çenesinden yüz eninin
+        // ~%30'u yukarıda, yüz ortasında; genişlik yüz eninin ~%26'sı.
+        private static MouthSpot GetMouthSpot(FeltCharacterId id)
+        {
+            switch (id)
+            {
+                case FeltCharacterId.Abi1: return new MouthSpot(0.531f, 0.240f, 0.231f);
+                case FeltCharacterId.Abi1Zirh: return new MouthSpot(0.534f, 0.240f, 0.231f);
+                case FeltCharacterId.Abi2: return new MouthSpot(0.511f, 0.226f, 0.218f);
+                case FeltCharacterId.Abi2Zirh: return new MouthSpot(0.500f, 0.231f, 0.219f);
+                case FeltCharacterId.Baba: return new MouthSpot(0.533f, 0.227f, 0.197f);
+                case FeltCharacterId.Base: return new MouthSpot(0.515f, 0.276f, 0.243f);
+                case FeltCharacterId.Buyuk: return new MouthSpot(0.483f, 0.182f, 0.215f);
+                case FeltCharacterId.Cocuk: return new MouthSpot(0.510f, 0.279f, 0.245f);
+                case FeltCharacterId.Genc: return new MouthSpot(0.510f, 0.279f, 0.245f);
+                case FeltCharacterId.LalaAyakta: return new MouthSpot(0.514f, 0.185f, 0.206f);
+                case FeltCharacterId.Lala: return new MouthSpot(0.513f, 0.182f, 0.208f);
+                case FeltCharacterId.Ofis: return new MouthSpot(0.502f, 0.272f, 0.234f);
+                case FeltCharacterId.Anne: return new MouthSpot(0.471f, 0.697f, 0.126f, true);
+                case FeltCharacterId.Cariye: return new MouthSpot(0.448f, 0.751f, 0.120f, true);
+                default: return new MouthSpot(0.510f, 0.260f, 0.230f);
+            }
+        }
+
+        private static readonly Color MouthBaseColor = new Color(0.40f, 0.12f, 0.11f, 1f);
+        private static Sprite _mouthSprite;
+
+        private SpriteRenderer _mouth;
+        private float _mouthWidth;        // parent (baş kemiği) yerel biriminde
+        private float _mouthOpen;         // 0 kapalı .. 1 tam açık
+        private float _syllableT, _syllableDur, _syllablePeak;
+        private float _phraseLeft;        // sonraki kelime arası boşluğa kalan süre
+        private float _talkUntil = -1f;
+        private bool _visible = true;
+
+        private static Sprite MouthSprite()
+        {
+            if (_mouthSprite != null) return _mouthSprite;
+            const int W = 64, H = 32;
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.name = "KeceAgiz";
+            var px = new Color[W * H];
+            var rng = new System.Random(7);
+            for (int y = 0; y < H; y++)
+            {
+                for (int x = 0; x < W; x++)
+                {
+                    float nx = (x + 0.5f) / W * 2f - 1f;
+                    float ny = (y + 0.5f) / H * 2f - 1f;
+                    float d = Mathf.Sqrt(nx * nx + ny * ny);            // elips (sprite en/boy oranıyla)
+                    float a = 1f - Mathf.SmoothStep(0.80f, 1f, d);        // yumuşak kenar
+                    float felt = (float)rng.NextDouble() * 0.10f - 0.05f; // keçe lifi dokusu
+                    float shade = Mathf.Lerp(0.62f, 1f, Mathf.SmoothStep(0.15f, 0.95f, d)) + felt; // içi daha koyu (gırtlak)
+                    shade = Mathf.Clamp01(shade);
+                    px[y * W + x] = new Color(shade, shade, shade, a);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            _mouthSprite = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), W); // 1 birim genişlik, 0.5 yükseklik
+            _mouthSprite.name = "KeceAgiz";
+            return _mouthSprite;
+        }
+
+        private void BuildMouth()
+        {
+            if (Quadruped != null || FeltCharacters.IsQuadruped(Character)) return;
+            FeltCharacterRig rig = GetComponent<FeltCharacterRig>();
+            MouthSpot spot = GetMouthSpot(Character);
+            Transform bone = null;
+            if (rig != null) bone = spot.onBody ? rig.body : rig.head;
+            SpriteRenderer face = bone != null ? bone.GetComponent<SpriteRenderer>() : null;
+            if (face == null || face.sprite == null)
+            {
+                // yedek: baş yoksa gövdeye, ikisi de yoksa ağız yok
+                if (rig != null && rig.body != null) { bone = rig.body; face = bone.GetComponent<SpriteRenderer>(); }
+                if (face == null || face.sprite == null) return;
+            }
+
+            Sprite s = face.sprite;
+            Rect r = s.rect;
+            float ppu = Mathf.Max(1f, s.pixelsPerUnit);
+            Vector2 piv = s.pivot; // piksel, rect'in sol-altına göre
+            Vector3 local = new Vector3((spot.u * r.width - piv.x) / ppu, (spot.v * r.height - piv.y) / ppu, -0.0005f);
+            _mouthWidth = spot.w * r.width / ppu;
+
+            var go = new GameObject("Agiz");
+            go.transform.SetParent(bone, false);
+            go.transform.localPosition = local;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = new Vector3(_mouthWidth, 0.0001f, 1f);
+            _mouth = go.AddComponent<SpriteRenderer>();
+            _mouth.sprite = MouthSprite();
+            _mouth.sharedMaterial = face.sharedMaterial;
+            _mouth.sortingLayerID = face.sortingLayerID;
+            _mouth.sortingOrder = face.sortingOrder + 1;
+            _mouth.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _mouth.receiveShadows = false;
+            _mouth.enabled = false;
+            ApplyMouthColor();
+        }
+
+        private void ApplyMouthColor()
+        {
+            if (_mouth == null) return;
+            _mouth.color = new Color(MouthBaseColor.r * _tint.r * _brightness, MouthBaseColor.g * _tint.g * _brightness,
+                MouthBaseColor.b * _tint.b * _brightness, _alpha);
+        }
+
+        private void NextSyllable()
+        {
+            _syllableT = 0f;
+            _syllableDur = 1f / Random.Range(7f, 10f);
+            _phraseLeft -= _syllableDur;
+            if (_phraseLeft <= 0f)
+            {
+                // kelime / nefes arası: kısa sessizlik
+                _phraseLeft = Random.Range(0.9f, 2.4f);
+                _syllablePeak = 0f;
+                _syllableDur = Random.Range(0.14f, 0.32f);
+            }
+            else if (Random.value < 0.12f)
+            {
+                _syllablePeak = 0f;                         // yutulan hece
+            }
+            else
+            {
+                _syllablePeak = Random.Range(0.40f, 1f);
+            }
+        }
+
+        private void UpdateMouth(float dt)
+        {
+            if (_mouth == null) return;
+            float target;
+            if (_talking)
+            {
+                _syllableT += dt;
+                if (_syllableDur <= 0f || _syllableT >= _syllableDur) NextSyllable();
+                float ph = Mathf.Clamp01(_syllableT / _syllableDur);
+                target = _syllablePeak * Mathf.Pow(Mathf.Sin(ph * Mathf.PI), 0.7f);
+                _mouthOpen = Mathf.Lerp(_mouthOpen, target, 1f - Mathf.Exp(-dt * 40f));
+            }
+            else
+            {
+                _syllableDur = 0f;
+                _phraseLeft = Random.Range(0.6f, 2f);
+                _mouthOpen = Mathf.Lerp(_mouthOpen, 0f, 1f - Mathf.Exp(-dt * 12f)); // yumuşakça kapan
+            }
+
+            bool show = _visible && (_talking || _mouthOpen > 0.02f);
+            if (_mouth.enabled != show) _mouth.enabled = show;
+            if (!show) { _mouthOpen = _talking ? _mouthOpen : 0f; return; }
+
+            // kapalıyken ince bir çizgi, açıldıkça yuvarlaklaşan oval (açılınca biraz daralır)
+            float o = _mouthOpen;
+            float wx = _mouthWidth * Mathf.Lerp(0.85f, 0.72f, o);
+            float hy = _mouthWidth * Mathf.Lerp(0.10f, 0.95f, o); // sprite yüksekliği 0.5 birim → görünen boy = hy * 0.5
+            _mouth.transform.localScale = new Vector3(wx, Mathf.Max(0.0001f, hy), 1f);
+        }
 
         /// <summary>Belirli bir hareketi zorla (süre &lt;= 0 ise ClearForced çağrılana kadar).</summary>
         public void Play(FeltAnimMode mode, float duration = 0f)
@@ -366,6 +556,8 @@ namespace MiniGames.Karakterler
 
         public void SetVisible(bool visible)
         {
+            _visible = visible;
+            if (_mouth != null && !visible) _mouth.enabled = false;
             if (_sprites == null) return;
             foreach (SpriteRenderer sr in _sprites) if (sr != null) sr.enabled = visible;
         }
@@ -401,6 +593,7 @@ namespace MiniGames.Karakterler
             if (_sprites == null) return;
             Color c = new Color(_tint.r * _brightness, _tint.g * _brightness, _tint.b * _brightness, _alpha);
             foreach (SpriteRenderer sr in _sprites) if (sr != null) sr.color = c;
+            ApplyMouthColor();
         }
 
         private void Update()
@@ -415,6 +608,8 @@ namespace MiniGames.Karakterler
             _speed = Mathf.Lerp(_speed, inst, 1f - Mathf.Exp(-dt * 10f));
 
             if (_forced && _forcedUntil > 0f && Time.time >= _forcedUntil) _forced = false;
+            if (_talkUntil > 0f && Time.time >= _talkUntil) { _talking = false; _talkUntil = -1f; }
+            UpdateMouth(Time.deltaTime);
 
             if (Quadruped != null)
             {

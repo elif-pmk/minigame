@@ -174,7 +174,7 @@ namespace MiniGames.WarCouncil
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             _player.headBobAmount = 0.03f;
             _player.headSwayAmount = 0.03f;
             _player.Initialize(mainCamera, _env.CampSpawn, _env.CampSpawnYaw);
@@ -329,6 +329,7 @@ namespace MiniGames.WarCouncil
             UpdateFather();
             UpdateGaze();
             UpdatePulse();
+            UpdateObjectiveMarker();
 
             if (_reading >= 0)
             {
@@ -955,6 +956,51 @@ namespace MiniGames.WarCouncil
             }
         }
 
+        // Ortak görev işaretçisi: zarflar tek tek gösterilmez (bulmaca); masa / mühür / kapı / at gösterilir.
+        private bool _markerOn;
+        private Vector3 _markerPos;
+
+        private void UpdateObjectiveMarker()
+        {
+            Vector3? target = null;
+            bool quiet = !_locked && _reading < 0 && !_campBeat && !_asideRunning && !_leaving && !MissionBriefing.IsOpen;
+            if (quiet && _player != null)
+            {
+                Vector3 p = _player.transform.position;
+                switch (_phase)
+                {
+                    case Phase.Camp:
+                        if (_entering) target = _env.DoorInside + Vector3.up * 1.7f;
+                        else if (_enterOpen) target = _env.DoorOutside + Vector3.up * 2.0f;
+                        else if (_beatADone || !_beatA) target = _env.DoorOutside + Vector3.up * 2.4f;
+                        break;
+                    case Phase.Council:
+                        if (!_placementOpen || !SealReady()) target = _env.MapCenter + Vector3.up * 0.45f;
+                        else if (_env.Seal != null) target = _env.Seal.position + Vector3.up * 0.4f;
+                        break;
+                    case Phase.Leave:
+                        target = _env.DoorInside + Vector3.up * 1.7f;
+                        break;
+                    case Phase.Dawn:
+                        if (_horseReady) target = _env.KirPos + Vector3.up * 2.4f;
+                        else if (!_dawnWhisperStarted) target = _env.DoorInside + Vector3.up * 1.7f;
+                        break;
+                }
+            }
+            if (!target.HasValue)
+            {
+                if (_markerOn) { ObjectiveMarker.Hide(); _markerOn = false; }
+                return;
+            }
+            if (!_markerOn || (target.Value - _markerPos).sqrMagnitude > 0.0004f)
+            {
+                ObjectiveMarker.Show(target.Value);
+                _markerPos = target.Value;
+                _markerOn = true;
+            }
+            ObjectiveMarker.Urgency = Mathf.Clamp01((Time.time - _lastProgress) / hintDelay);
+        }
+
         private void SetPulse(Transform t)
         {
             ClearPulse();
@@ -999,7 +1045,8 @@ namespace MiniGames.WarCouncil
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                // Zıplarken engelin üstünden geçilmesin: prob yüksekliği zemine göre sabit (zıplama y'sini hesaba katma).
+                Vector3 origin = new Vector3(pos.x, PlayerProbeHeight, pos.z);
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
                 {

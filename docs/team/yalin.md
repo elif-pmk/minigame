@@ -420,3 +420,25 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   Aşık Kemiği ortadaki iç ses yazısı. Ayrıca serbest yazılar: Harem/Mabeyn ortam satırları, Meydan yer/vakit yazısı
   ("Sınır ırmağı — şafak", "Kuşluk vakti"), Otağ'da beklenmeyen satırlar (yan olaylar) + istihbarat notu sol tıkla kapanır.
   Başkalarının sahnelerindeki kartlar (Final "600 yıl sonra…", Yankesici "Bir süre sonra…") değiştirilmedi.
+
+## Geri bildirim düzeltmeleri (2026-12-06, dal `feat/yalin-geri-bildirim-duzeltmeleri`)
+
+- **Ortak (Core):** `Game.Core.ObjectiveMarker` (`Show/Follow/Hide/Urgency`), Adaçayı'ndaki altın işaretçinin ortak hâli;
+  `Assets/Core/Resources/ObjectiveMarkerOverlay.shader` (ZTest Always) sayesinde duvar arkasında kaybolmaz, uzakta büyür.
+  Hikâye sahnelerinin hepsi fiziksel hedefli görev adımlarında bunu kullanır (arama/bulmaca adımlarında gizli).
+  `FirstPersonController.StoryJumpVelocity` (5.0, ~0.55 m): bütün hikâye sahnelerinde Space ile zıplama açık; çarpışma
+  yoklamaları zemin hizasından atılır (zıplayarak alçak eşya/duvar aşılmaz). FPC'ye `IsGrounded`, `ResetVerticalVelocity()` eklendi.
+- **Konuşma ağzı:** `FeltCharacterView.SetTalking(true)` olan keçe karakterin yüzünde ağız açılıp kapanır (karakter başına
+  ölçülmüş ağız konumu, `GetMouthSpot`; Anne/Cariye'de Body'ye takılı; hayvanlarda yok). Yeni: `TalkFor(sn)`, `IsTalking`.
+- **Pencereden atlama:** `Game.Locations.WindowVault` — HaremCorridor'un avluya bakan 6 parmaklıksız revak penceresi
+  (Saklambaç ve Harem yürüyüşünde), Space ile her iki yönde. NightmareStable'da insan geçebilecek pencere yok (2 m yüksek,
+  1x0.8 m, dikmeli) → orada etkisiz.
+- **Sızıntılar:** Adaçayı kapısı (açıkken çıkılabiliyordu) kalıcı engel + oda sınırı; Şehzadenin Odası kapı boşluğu engeli;
+  Mabeyn kapı arkası engelleri + avlu sınırı; bahçe (güney kemer) sınırı; Divan, Kâbus 3, Ahır ve Lala'nın odasında emniyet sınırları.
+- **Kapı arkası:** `HaremWalkDoor` arkasındaki düz renkli yüzey yerine karanlığa sönen sıcak tonlu geçit dokusu; Mabeyn kapılarına koyu derinlik perdesi.
+- **Sahneye özel:** Kâbus 1'de karabasan kirişteyken de yabayla dürtülüp kovulabilir. Kâbus 2'de takılma düzeltildi
+  (çember kenarında bekleyince geri çekilir, uzak devriyeye geçer), yakalanınca kolaylaşma tümüyle kaldırıldı,
+  ışık ~%60 arttı. Ch2 şafağında pencereden baba (kır at) ve ağabey (zırhlı, yağız at) + sancaktar ve askerler görünür.
+  Otağda masa notları tepe/çadır/ev altından açık yerlere taşındı, büyütüldü. Meydan'da uzaktan izleme ~100-175 sn → ~33-45 sn.
+  Final "— SON —" altına kapanış cümlesi eklendi (Eylül'ün `FinalOfficeHud.cs`'inde tek ekleme, kullanıcı isteği).
+- Unity'de oynanıp test edilmedi; `dotnet build` 0 hata.

@@ -175,6 +175,8 @@ namespace MiniGames.NightmareStable
         private bool _camLookActive;
         private bool _horsesSilenced;
         private bool _leaving;
+        private WindowVault _vault;
+        private bool _beamPoked;
 
         // Kolaylaşan zorluk: her yığılan at (başarısızlık) sonraki kovmayı kolaylaştırır;
         // ~3 başarısızlıktan sonra karabasan neredeyse zararsızdır (kalan atlar yığılmaz).
@@ -337,7 +339,7 @@ namespace MiniGames.NightmareStable
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
 
             // Koridora (atlara) doğru bak.
             Vector3 look = Vector3.zero;
@@ -355,6 +357,8 @@ namespace MiniGames.NightmareStable
 
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
+            _vault = WindowVault.Setup(_loc, _player, LocationName);
+            if (_vault != null) _vault.canVault = () => CanVaultAllowed();
             // Açılış kilidi yalnızca kararmadan açılış / yerleşme içindir: YUMUŞAK (sol tık kontrolü geri verir).
             _player.SetInputLocked(true, true);
             Cursor.lockState = CursorLockMode.Locked;
@@ -745,7 +749,12 @@ namespace MiniGames.NightmareStable
                 UpdateObjective();
                 // Başarısızlıklar arttıkça kirişte daha uzun dinlenir (temizlik için daha çok nefes payı).
                 float beamExtra = Mathf.Min(_failures, FailuresForMercy) * 1.5f;
-                yield return new WaitForSeconds(Random.Range(beamWaitMin, beamWaitMax) + beamExtra);
+                // Kirişteyken de dürtülüp kovulabilir: dürtülürse beklemeyi erken bitirip bir ata iner.
+                _beamPoked = false;
+                float beamWait = Random.Range(beamWaitMin, beamWaitMax) + beamExtra;
+                for (float bt = 0f; bt < beamWait && !_beamPoked; bt += Time.deltaTime) yield return null;
+                if (_beamPoked) yield return new WaitForSeconds(0.35f);
+                _beamPoked = false;
 
                 _creatureState = CreatureState.Moving;
                 horse = PickNextHorse(horse);
@@ -992,6 +1001,7 @@ namespace MiniGames.NightmareStable
                 }
             }
 
+            UpdateObjectiveMarker();
             UpdateHorses(dt);
             UpdateHeldItems(dt);
             UpdateLanternFlicker();
@@ -1076,6 +1086,7 @@ namespace MiniGames.NightmareStable
 
             bool canHit = _hasPitchfork && CanHitCreature();
             if (prompt == null && canHit) prompt = "[Sol Tık / RT] Dürt";
+            if (prompt == null && _vault != null && _vault.CanVaultNow) prompt = "[Space] Pencereden atla";
             _hud.SetPrompt(prompt);
 
             if (GameInput.AttackPressed && _hasPitchfork && _pokeCooldownT <= 0f)
@@ -1283,7 +1294,14 @@ namespace MiniGames.NightmareStable
             _pokeCooldownT = pokeCooldown;
             _pokeAnim = 0f;
 
-            if (hit)
+            if (hit && _creatureState == CreatureState.OnBeam)
+            {
+                _creature.Flinch();
+                PlaySfx("sword_hit", 0.8f, 0.75f);
+                _creature.VoiceSource.PlayOneShot(_hissClip, 0.9f);
+                _beamPoked = true;
+            }
+            else if (hit)
             {
                 _hitsThisPerch++;
                 _missStreak = 0;
@@ -1306,7 +1324,9 @@ namespace MiniGames.NightmareStable
         private bool CanHitCreature()
         {
             if (_creature == null || mainCamera == null) return false;
-            if (_creatureState != CreatureState.Perched || !_creature.IsVisible || _creature.IsMoving) return false;
+            if (!_creature.IsVisible || _creature.IsMoving) return false;
+            bool onBeam = _creatureState == CreatureState.OnBeam;
+            if (_creatureState != CreatureState.Perched && !onBeam) return false;
 
             Vector3 camPos = mainCamera.transform.position;
             Vector3 to = _creature.BodyCenter - camPos;
@@ -1315,6 +1335,14 @@ namespace MiniGames.NightmareStable
             // Başarısızlık ve ıskalama sayısı arttıkça menzil ve isabet konisi büyür.
             int ease = Mathf.Min(_failures, FailuresForMercy);
             float range = pokeRange + 0.35f + 0.3f * ease + 0.15f * _missStreak;
+            if (onBeam)
+            {
+                // Yüksekte (kiriş): yabanın ucu yukarı uzanır; menzil ve koni geniş, yatay mesafe sınırlı.
+                if (FlatDistance(PlayerPos(), _creature.transform.position) > pokeRange + 2.2f + 0.3f * ease) return false;
+                range = pokeRange + 3.2f + 0.3f * ease;
+                if (d > range) return false;
+                return Vector3.Dot(mainCamera.transform.forward, to / d) >= Mathf.Cos(Mathf.Deg2Rad * (38f + 4f * ease));
+            }
             if (d > range) return false;
 
             float halfAngle = Mathf.Clamp(Mathf.Atan2(0.75f, d) * Mathf.Rad2Deg + 6f, 14f, 40f)
@@ -1443,6 +1471,42 @@ namespace MiniGames.NightmareStable
 
             _lastDetail = BuildObjectiveDetail();
             ObjectiveHUD.Set(s, _lastDetail);
+        }
+
+        private void UpdateObjectiveMarker()
+        {
+            if (_state != GameState.Playing || _motherBusy || MissionBriefing.BlocksInput || _leaving)
+            {
+                ObjectiveMarker.Hide();
+                return;
+            }
+            Vector3 up = Vector3.up * 0.55f;
+            if (!_hasLantern && _lantern != null) { ObjectiveMarker.Show(_lanternLookPos + up); return; }
+            if (!_hasPitchfork && _pitchfork != null) { ObjectiveMarker.Show(_pitchforkLookPos + up); return; }
+
+            bool cleanDone = _cleaned >= _filth.Count;
+            bool kickDone = _kicks >= kicksRequired;
+            bool creatureVisible = _creatureRevealed && _creature != null && _creature.IsVisible
+                                   && _creatureState != CreatureState.Gone && _creatureState != CreatureState.Hidden;
+            if (creatureVisible && (!kickDone || cleanDone) && (cleanDone || _creatureState == CreatureState.Perched))
+            {
+                ObjectiveMarker.Follow(_creature.transform, Vector3.up * 1.4f);
+                return;
+            }
+            if (!cleanDone)
+            {
+                int best = -1;
+                float bestD = float.MaxValue;
+                Vector3 pp = PlayerPos();
+                for (int i = 0; i < _filth.Count; i++)
+                {
+                    if (_filth[i].Cleaned || _filth[i].T == null) continue;
+                    float d = FlatDistance(pp, _filth[i].T.position);
+                    if (d < bestD) { bestD = d; best = i; }
+                }
+                if (best >= 0) { ObjectiveMarker.Show(_filth[best].T.position + Vector3.up * 1.2f); return; }
+            }
+            ObjectiveMarker.Hide();
         }
 
         /// <summary>Yalnız alt satırı (ilerleme + yön ipucu) tazeler; değişmediyse dokunmaz.</summary>
@@ -1575,9 +1639,20 @@ namespace MiniGames.NightmareStable
         // Oyuncu çarpışması (FirstPersonController duvarlarla çarpışmaz)
         // ------------------------------------------------------------------
 
+        private bool CanVaultAllowed()
+        {
+            return _state == GameState.Playing && !_motherBusy && !_leaving && !MissionBriefing.BlocksInput;
+        }
+
         private void ResolvePlayerCollision()
         {
             if (_player == null) return;
+
+            if (WindowVault.IsVaulting)
+            {
+                _lastPlayerPos = _player.transform.position;
+                return;
+            }
 
             Vector3 cur = _player.transform.position;
             Vector3 move = cur - _lastPlayerPos;
@@ -1595,7 +1670,7 @@ namespace MiniGames.NightmareStable
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                Vector3 origin = new Vector3(pos.x, _floorY + PlayerProbeHeight, pos.z);
 
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))

@@ -199,6 +199,7 @@ namespace MiniGames.HaremWalk
             BuildLamps();
             BuildDoors();
             SetupPlayer();
+            SetupVault();
             SetupAudio();
             BuildGuide();
             if (Evening) BuildEveningScene();
@@ -602,7 +603,7 @@ namespace MiniGames.HaremWalk
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
 
             Vector3 spawn;
             Vector3 facing;
@@ -643,6 +644,14 @@ namespace MiniGames.HaremWalk
             _lastPlayerPos = _player.transform.position;
             // Açılış kararması/yerleşme kilidi: sinematik değil, yumuşak (sol tık erken açar; IntroRoutine yine açar).
             LockPlayer(true, true);
+        }
+
+        private WindowVault _vault;
+
+        private void SetupVault()
+        {
+            _vault = WindowVault.Setup(_loc, _player, LocationName);
+            if (_vault != null) _vault.canVault = () => _started && !_finishing && !_leaving;
         }
 
         private void SetupAudio()
@@ -715,27 +724,16 @@ namespace MiniGames.HaremWalk
 
         private void UpdateGuide()
         {
-            if (_guide == null) return;
+            if (_finishing || _leaving || _legs.Count == 0)
+            {
+                ObjectiveMarker.Hide();
+                return;
+            }
             bool finalLeg = _leg >= _legs.Count - 1;
-            bool stalled = _legTime > stallHintSeconds;
-            Vector3 target;
-            bool show;
-            if (finalLeg)
-            {
-                target = _goalDoor.transform.position + Vector3.up * 3.05f + _goalDoor.transform.forward * 0.15f;
-                show = FlatDistance(_player.transform.position, _goalStand) < 16f || stalled;
-            }
-            else
-            {
-                target = W(_legs[_leg].Target, 2.1f);
-                show = stalled;
-            }
-            show &= !_finishing;
-            if (_guide.gameObject.activeSelf != show) _guide.gameObject.SetActive(show);
-            if (!show) return;
-            float bob = Mathf.Sin(Time.time * 2.6f) * 0.06f;
-            _guide.position = target + Vector3.up * bob;
-            _guide.rotation = Quaternion.Euler(45f, Time.time * 70f, 45f);
+            Vector3 target = finalLeg
+                ? _goalDoor.transform.position + Vector3.up * 3.05f + _goalDoor.transform.forward * 0.15f
+                : W(_legs[_leg].Target, 2.1f);
+            ObjectiveMarker.Show(target);
         }
 
         // ------------------------------------------------------------------
@@ -916,7 +914,7 @@ namespace MiniGames.HaremWalk
             _finishing = true;
             _hud.SetPrompt(null);
             _hud.SetCrosshairVisible(false);
-            if (_guide != null) _guide.gameObject.SetActive(false);
+            ObjectiveMarker.Hide();
             LockPlayer(true);
             _hud.HideSubtitle();
             _hud.FadeTo(1f, 0.8f);
@@ -1445,7 +1443,9 @@ namespace MiniGames.HaremWalk
             }
             // Her kapı tek yere açılır; istem nereye gittiğini söyler.
             string label = ToEntrance ? "Harem kapısı" : (Evening ? "Odana gir" : "Bahçe kapısı");
-            _hud.SetPrompt(near ? GameInput.Hint("[E] " + label, "[X] " + label) : null);
+            string prompt = near ? GameInput.Hint("[E] " + label, "[X] " + label) : null;
+            if (prompt == null && _vault != null && _vault.CanVaultNow) prompt = "[Space] Pencereden atla";
+            _hud.SetPrompt(prompt);
             if (near && GameInput.InteractPressed && !MissionBriefing.BlocksInput)
             {
                 StartCoroutine(FinishRoutine());
@@ -1478,7 +1478,7 @@ namespace MiniGames.HaremWalk
             _finishing = true;
             _hud.SetPrompt(null);
             _hud.SetCrosshairVisible(false);
-            if (_guide != null) _guide.gameObject.SetActive(false);
+            ObjectiveMarker.Hide();
             LockPlayer(true);
             ObjectiveHUD.Set(ToEntrance ? "Harem kapısından çıkıyorsun" : (Evening ? "Odana giriyorsun" : "Bahçeye çıkıyorsun"), "");
 
@@ -1726,6 +1726,11 @@ namespace MiniGames.HaremWalk
         private void ResolvePlayerCollision()
         {
             if (_player == null) return;
+            if (WindowVault.IsVaulting)
+            {
+                _lastPlayerPos = _player.transform.position;
+                return;
+            }
 
             Vector3 cur = _player.transform.position;
             Vector3 move = cur - _lastPlayerPos;
@@ -1743,7 +1748,7 @@ namespace MiniGames.HaremWalk
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                Vector3 origin = new Vector3(pos.x, Mathf.Min(cur.y, _groundY + 0.15f) + PlayerProbeHeight, pos.z);   // zıplarken alçak engelin üstünden geçmesin
 
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))

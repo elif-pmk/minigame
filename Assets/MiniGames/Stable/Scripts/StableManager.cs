@@ -102,6 +102,8 @@ namespace MiniGames.Stable
         // Oyuncu
         private FirstPersonController _player;
         private Vector3 _lastPlayerPos;
+        private float _groundY;
+        private float _playRadius = 60f;
         private const float PlayerRadius = 0.3f;
         private const float PlayerProbeHeight = 0.9f;
 
@@ -229,6 +231,12 @@ namespace MiniGames.Stable
             _elderSpot = Flat(_loc.MarkerPosition("NPC_BrotherElder", _fatherSpot - _front * 1f + Side() * 1.6f));
             _middleSpot = Flat(_loc.MarkerPosition("NPC_BrotherMiddle", _fatherSpot - _front * 1f - Side() * 1.6f));
             _exitPalace = Flat(_loc.MarkerPosition("Exit_Palace", _fatherSpot + _front * 13f));
+
+            // Oynanabilir alan sınırı: anahtar noktaların en uzağı + pay (görünmez çit; haritadan çıkmayı önler).
+            float far = 0f;
+            Vector3[] keyPts = { _farmerYard, _fatherSpot, _elderSpot, _middleSpot, _exitPalace, _feedSackPoint };
+            for (int i = 0; i < keyPts.Length; i++) far = Mathf.Max(far, FlatDistance(keyPts[i], _spawn));
+            _playRadius = Mathf.Max(30f, far + 6f);
         }
 
         private static bool IsLocationUsable(LoadedLocation loc)
@@ -313,11 +321,12 @@ namespace MiniGames.Stable
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
 
             float yaw = Mathf.Atan2(_front.x, _front.z) * Mathf.Rad2Deg;
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
+            _groundY = _player.transform.position.y;
             // Açılış kararması: yalnızca "yerleşme" kilidi; sol tıkla geri alınabilir (yumuşak).
             LockPlayer(true, true, true);
         }
@@ -656,6 +665,7 @@ namespace MiniGames.Stable
             float repath = 0f;
             _farmer.Point(1.2f);
             _hud.ShowSubtitle(SpeakerFarmer + "Ah… sen de gördün demek.", 2.6f);
+            StartCoroutine(MouthFor(_farmer, 2.6f));
             while (Time.time - approachStart < 14f)
             {
                 float dist = FlatDistance(PlayerPos(), _farmer.transform.position);
@@ -796,6 +806,16 @@ namespace MiniGames.Stable
             if (felt != null) felt.SetTalking(false);
             // Satır geçildiyse altyazı asılı kalmasın (sıradaki satır aynı karede yenisini gösterir).
             if (_hud != null) _hud.HideSubtitle();
+        }
+
+        /// <summary>Say dışındaki kısa replikler için konuşan keçe karakterin ağzını süre boyunca oynatır.</summary>
+        private IEnumerator MouthFor(StableFigure who, float seconds)
+        {
+            FeltCharacterView felt = FeltOf(who);
+            if (felt == null) yield break;
+            felt.SetTalking(true);
+            yield return new WaitForSeconds(seconds);
+            if (!_sayActive) felt.SetTalking(false);
         }
 
         /// <summary>
@@ -1119,6 +1139,7 @@ namespace MiniGames.Stable
             }
             if (line == null) return;
             _hud.ShowSubtitle(SpeakerFarmer + line, 3.6f);
+            StartCoroutine(MouthFor(_farmer, 3.6f));
             _farmer.Nod(0.9f);
             _reactionUntil = Time.time + 3.6f;
         }
@@ -1222,6 +1243,8 @@ namespace MiniGames.Stable
                     break;
             }
 
+            UpdateMarker();
+
             if (title != _lastObjective)
             {
                 _lastObjective = title;
@@ -1233,6 +1256,58 @@ namespace MiniGames.Stable
                 _lastDetail = detail;
                 ObjectiveHUD.SetDetail(detail);
             }
+        }
+
+        /// <summary>Fiziksel hedefi olan adımlarda hedefin üstünde ortak görev işaretçisini gösterir.</summary>
+        private void UpdateMarker()
+        {
+            if (_talking || _stage == Stage.Intro || _stage == Stage.Leaving || _stage == Stage.FatherTalk
+                || _stage == Stage.CallToDying || _stage == Stage.DyingScene || _leaving)
+            {
+                ObjectiveMarker.Hide();
+                return;
+            }
+
+            if (_stage == Stage.FamilyArriving || _stage == Stage.GoToFather)
+            {
+                if (_father != null && _father.gameObject.activeInHierarchy) ObjectiveMarker.Follow(_father.transform, Vector3.up * 2.3f);
+                else ObjectiveMarker.Hide();
+                return;
+            }
+
+            if (_dyingNudge && _dying != null)
+            {
+                ObjectiveMarker.Show(_dying.BodyCenter + Vector3.up * 1.2f);
+                return;
+            }
+
+            if (AnimalsDone)
+            {
+                ObjectiveMarker.Hide();
+                return;
+            }
+
+            if (_fedCount < feedGoal && !_hasBucket)
+            {
+                ObjectiveMarker.Show(_feedSackLook + Vector3.up * 0.9f);
+                return;
+            }
+
+            bool needFeed = _fedCount < feedGoal && _hasBucket;
+            bool needPet = _petCount < petGoal;
+            StableAnimal best = null;
+            float bestD = float.MaxValue;
+            Vector3 pp = PlayerPos();
+            for (int i = 0; i < _animals.Count; i++)
+            {
+                StableAnimal a = _animals[i];
+                bool ok = (needFeed && a.CanBeFed && !a.Fed) || (!needFeed && needPet && !a.Petted);
+                if (!ok) continue;
+                float d = FlatDistance(pp, a.FocusPoint);
+                if (d < bestD) { bestD = d; best = a; }
+            }
+            if (best != null) ObjectiveMarker.Show(best.FocusPoint + Vector3.up * 1.0f);
+            else ObjectiveMarker.Hide();
         }
 
         /// <summary>Hedefin mesafesi ve oyuncuya göre yönü ("12 m, sağında").</summary>
@@ -1288,7 +1363,7 @@ namespace MiniGames.Stable
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                Vector3 origin = new Vector3(pos.x, _groundY + PlayerProbeHeight, pos.z);
 
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
@@ -1313,6 +1388,9 @@ namespace MiniGames.Stable
             }
 
             Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+            Vector3 fromSpawn = resolved - _spawn;
+            fromSpawn.y = 0f;
+            if (fromSpawn.magnitude > _playRadius) resolved = new Vector3(_spawn.x, 0f, _spawn.z) + fromSpawn.normalized * _playRadius + Vector3.up * cur.y;
             Vector3 delta = resolved - cur;
             if (delta.sqrMagnitude > 0.0000001f)
             {
