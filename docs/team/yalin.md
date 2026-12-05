@@ -334,6 +334,7 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   başlar, eski `presentation_mode` PlayerPrefs anahtarı açılışta silinir). Açmak: **F8** ya da ana menüdeki buton. Açıkken sol üst
   köşede kutusuz küçük `dd:ss` sayacı (her sahnede 0'dan), Tab / View → sonraki adım. Sahnelerin Tab → `ReturnToHub` çağrıları da
   sunum modunda sonraki adıma yönlenir (hikâye sahnelerinde; hub'a dönülmez). Son adımda (Final) Tab hiçbir şey yapmaz.
+- **Toplam süre sayacı (2026-12-05):** sunum modunda sol üstteki sahne sayacının sağında yeşil ikinci sayaç; mod açılınca 0'dan başlar, sahne geçişlerinde sıfırlanmaz, yalnızca hikâye sahnelerinde ilerler (`PresentationMode.TotalElapsed`).
 - **Sunum modunda geçiş sahneleri yok (2026-12-05):** Mabeyn avlusu, Harem yürüyüşleri ve Ch2 bahçe geçişi (`ch2_pass`) oynanmaz.
   `StorySteps.IsTransition(i)` bu adımları işaretler (1, 3, 6, 8, 9, 11, 12, 17, 21, 23, 24; listede kalırlar, kayıt numaraları
   değişmedi); `TryLaunch` sunum modunda onları atlayıp sıradaki gerçek adımı açar (gerçek adımın `Set`'i atlanan geçişin
