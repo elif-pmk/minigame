@@ -20,7 +20,7 @@
 | Otağ — Savaş Masası (Chapter III; önce ordugâh girişi, sonra harita masasında çıkarım; masanın başında baba, Alp Ağa, Turgut, Lala, keşif eri) | `Assets/MiniGames/WarCouncil/` | `WarCouncil_Scene` | `MainWorld` | `(-46, 0, 40)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. Zincirde Chapter II şafağından ("Dört yıl sonra") açılır, anahtar beklemez. Akşamüstü ordugâhta yürüyerek başlar (askerlerden ağabeyin ölümü), otağa yürüyerek girilir; mühürde `ch3_war_*` yazar; şafakta yürüyerek çıkılır, [E] Atına bin → Battlefield |
 | Meydan — Karaca Bey'e Karşı (Chapter III; komuta + babanın ardından hücum; baba düşer, naaş başında ilk "Beyim.") | `Assets/MiniGames/Battlefield/` | `Battlefield_Scene` | `MainWorld` | `(46, 0, 46)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. `ch3_war_*` okur; sonda `ch3_battle_done`, `ch3_battle_outcome` (iyi/pahali/agir) yazar → hub'a dönmez: kararma → `NightmareFather` |
 
-| Kabus — Layık (Chapter III sonu; baba o gün meydanda düştü, o gece ruhu divanda bizi arar: saklambaç + kovalamaca) | `Assets/MiniGames/NightmareFather/` | `NightmareFather_Scene` | `DreamWorld` | `(16, 0, 28)` | Derleniyor (proje kopyasıyla `dotnet build`, NightmareFather'da 0 hata / 0 uyarı); Unity'de açılıp oynanmadı. **2026-12-05 yeniden yazıldı (kullanıcı kararı):** tek mekân `DivanRoom` (gece, kâbus hali; okunaklı mor-lacivert ışık, ay huzmeleri, kubbe ışığı, alçak kandiller; ruhun elinde soğuk kandil). Kayan odalar, kapı/mühür sistemi, nefes, kırmızı mühür ipleri ve [E] itirafı kaldırıldı. [E] Saklan / Çık: kapı kanatları, sütunlar, minderler, perdeler, taht. Ruh arar, görürse kovalar; her tur ~40-70 sn sonra yerini bilir (`findAfterSeconds` 46/40/34). Tam 3 yakalanma: "Bana layık olamadın." → "Elimden geleni yapıyorum, baba." / "Tahta layık olamadın." → "Böyle olsun istememiştim." / "Uğruna öldüğüm beyliğe layık olmadın." → "Ben hiç bey olmak istemiyorum." → sessizlik, ruh tahtın gölgesine çöker. ~3-4 dk. Giriş: `EnterMiniGame("NightmareFather_Scene", "nightmare_father", …)`, anahtar beklemez. Sonda `ch3_nightmare_done`=1, `nightmare3_caught_count` (=3) yazar → doğrudan `FinalOffice` (Eylül; `MiniGames/FinalOffice_Def`), hub'a dönmez. Tasarım: `docs/senaryo-yetiskinlik.md` §5.3 karar notu. Elif'in `FatherShadowParkour`'undan ayrı bir oyun |
+| Kabus — Layık (Chapter III sonu; baba o gün meydanda düştü, o gece ruhu divanda bizi kovalar; saklanma yok) | `Assets/MiniGames/NightmareFather/` | `NightmareFather_Scene` | `DreamWorld` | `(16, 0, 28)` | Derleniyor (proje kopyasıyla `dotnet build`, 0 hata); Unity'de açılıp oynanmadı. **2026-12-05 yeniden tasarlandı (kullanıcı kararı):** tek mekân `DivanRoom` (gece, mor-lacivert ışık, ay huzmeleri; ruhun elinde soğuk kandil). **Saklanma kaldırıldı** ([E] Saklan / Çık, istemler, saklı durum yok; kapı kanatları / sütunlar / perdeler yalnızca ruhun baktığı yerler): ruh arar, görürse kovalar, yalnızca koşarak kaçılır. Tur başından `minCatchSeconds` (12 sn) geçmeden yakalamaz; `findAfterSeconds` (26 / 20 sn) dolunca yerini hep bilir ve hızlanarak yetişir. **Tam 2 yakalanma:** "Bana layık olamadın." → "Elimden geleni yapıyorum, baba." / "Uğruna öldüğüm beyliğe layık olmadın." → bey **bağırır**: "Hiçbir zaman bey ya da kral olmak istemedim ki!" (büyük kalın altyazı, kısa kamera sarsıntısı, ekran parlaması, ses vurgusu). Sonra baba gider (duvardaki gölgesine çöker), sessizlik; babanın gittiği karanlıktan **atımız Kır** gelir (2D keçe at `FeltCharacterId.At3`, `AttachAnimal`; soluk, yarı saydam belirir, toynak sesi), önümüzde durur: "Beni neden ihmal ettin?" → kararma → doğrudan `FinalOffice`. Kır seçimi: `docs/senaryo-yetiskinlik.md` "kahramanın kendi atı Kır" (Ch1 ahırındaki kır tay; Akça ölen kısrak). ~2 dk. Bütün sözler sol tıkla geçer (`DialogueInput`). Giriş: `EnterMiniGame("NightmareFather_Scene", "nightmare_father", …)`, anahtar beklemez. Sonda `ch3_nightmare_done`=1, `nightmare3_caught_count`=**2** yazar → `FinalOffice` (Eylül; `MiniGames/FinalOffice_Def`), hub'a dönmez. **Geçiş düzeltmesi (2026-12-05):** eski son ~30-40 sn kilitli, sessiz, geçilemez bekleme idi (ruh 0.75 m/s tahta yürür, 16 sn'ye kadar) — "geçiş olmuyor" gibi görünüyordu; kaldırıldı. `GoToFinal` artık sahne Build Settings'te yoksa editörde sahneyi yolundan açar (`EditorSceneManager.LoadSceneInPlayMode`), build'de hata yazıp kararmayı geri açar (eskiden `EnterMiniGame` yalnızca uyarı yazıp kararmış ekranda bırakırdı). Elif'in `FatherShadowParkour`'undan ayrı bir oyun |
 
 ## Kısa Hatırlatma (Conflict Önleme)
 - Kendi mini-game'lerini mutlaka `Assets/MiniGames/<MiniGameAdi>/` klasörü altında geliştir.
@@ -245,6 +245,15 @@ Alp Ağa'nın ilk "Beyim."iyle bey olur → o gece Kâbus 3 (NightmareFather).
   "Atına bin" → seyisin tuttuğu Kır → [E] Atına bin → kararma → Battlefield. 32 sn takılınca Lala / seyis ipucu (kapı ya da eğer
   nabız atar). Yeni söylenti satırları `PoisonRumors` dizilerinin sonuna eklendi; yeni kimlikler `asci`, `saka`, `seyis`
   (`docs/senaryo-zehir.md` §7). Otağ duvarının kapı kesiti artık açılıp kapanan `DoorBlocker`.
+- **Diyalog kısaltma (2026-12-05, kullanıcı: "3. kısımdaki diyalogları azalt"):** Otağ ve Meydan'da tekrar, dolgu ve görüleni
+  anlatan satırlar çıkarıldı, ardışık satırlar birleştirildi (zorunlu yolda ~%40-45 daha az satır). Ordugâh: ateş başı fısıltısı
+  4 → 2 satır (dosyada düz metin; `PoisonRumors` asker W 2-5 artık burada kullanılmıyor), kapıda Lala tek satır, kaçamak
+  (Deflect) cevaplar ve iç ses ekleri çıkarıldı, şafak fısıltısı 2 satır, baba "Uyuyabildin mi? Ben ilk seferimden önce hiç
+  uyumadım." / "Bin atına." Meclis: Turgut–Alp dedikodu yan sahnesi (`GossipRoutine`) kaldırıldı (ordugâhtaki "kimi Gülbahar,
+  kimi Nigâr" ile aynıydı), sohbet 9 → 3 söz, sipahi/okçu/azap taşlarına yorum yok, taş yorum aralığı 7 → 12 sn. Çıkarım ipuçları
+  (raporlar, erlerin güvenilirliği, "ateş saymak kolaydır", "Karaca yaşlı kurttur") korundu. Meydan: Alp'in selamı + diziliş tek
+  satır, gözcü ve Lala satırları çıktı; rapor her sonuçta (iyi/pahalı/ağır) tek satır; elçi tek satır; hatıra "Ağır mı?" →
+  "Ağırmış."; naaş başında "Beyim." ve "Ben istemedim ki." aynen. Seçim anahtarları ve oyun mantığı değişmedi. `dotnet build` 0 hata.
 
 - **Zehir muamması:** `docs/senaryo-zehir.md`. Hiç çözülmez; görev değil, sürekli konu (fısıltı, ani sessizlik, kadehe bakış;
   konuşma başına en fazla 1-2 soru, kaçamak cevap). Şüpheliler: Gülbahar Hatun, Nigâr Hatun, kahramanın kendisi, (yem) şerbetçi
@@ -336,11 +345,18 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   `_presWhisper`): oyuncu kol A'da üvey kardeşlerin hemen kuzeyinde başlar (kapı, görev satırı, hedef işareti, kapı istemi yok),
   fısıltı ve arkadan "Abin seni öldürecek, biliyor musun?" normal akışıyla → söz bitince ~2.6 sn → kısa kararma → doğrudan Okçuluk
   (`story_chain`="ch2"). Şadırvandaki öz kardeş ve bahçe atlanır. Tab: Oda (sabah) → bu sahne → Okçuluk.
+- **Saklambaçta geri sayım yok (2026-12-05, `HideAndSeekManager`):** sunum modunda tur başındaki 10'dan geri sayım ve "Geliyorum!"
+  gösterilmez (kararma → 0.3 sn → kardeş saklanır → arama başlar; kilit/akış aynı). Sağ üstteki "Süre m:ss" sayacı da gizli; süre
+  sınırı görünmeden işler (dolarsa kardeş yine çıkar). Kurallar ve görev satırında "10'a kadar say" yazmaz. Kapalıyken değişiklik yok.
 - Sunum sırası: Ahır → Tambur → Saklambaç → Adaçayı → Aşık Kemiği → Divan (`divan_mode`=ch1) → Oda → Kâbus 1 → Oda sabah
   (`ch2_morning`) → fısıltı → Okçuluk (`story_chain`=ch2) → Kılıç → Av → Divan (Ch2) → Oda gece (`ch2_night`) → Kâbus 2 → Oda
   şafak (`ch2_dawn`) → Otağ → Meydan → Kâbus: Baba → Final.
 - **Core'a küçük ek (Elif'in bilgisine):** `MiniGameSession.MiniGameEntering` olayı (yalnızca bildirim) ve
   `MiniGameSession.ReturnToHubOverride` (atanmamışsa / false dönerse eski davranış). Sunum modu kapalıyken hiçbir şey değişmez.
+- **Oyun sonu → ana menü (2026-12-05, `StoryEnding.cs`):** son adımın sahnesinde (`FinalOffice_Scene`) `ReturnToHub` çağrılınca
+  (Eylül'ün sonuç ekranında tık / Enter ya da Tab) hub yerine ~1.1 sn siyaha kararma + ses kısma → `MainMenu_Scene`. Sunum modu
+  açık/kapalı aynı (`PresentationMode.OnReturnToHub` önce `StoryEnding.TryReturnToMenu()`'yu sorar). Diğer sahnelerde Tab → hub
+  aynen. Otomatik kayıt değişmez (Final adımı): "Devam Et" finali yeniden oynatır. FinalScenes'e dokunulmadı.
 
 ## Ana Menü ve Kayıt
 
@@ -350,6 +366,17 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   onay; adım 0), **Kayıtlı Oyunlar** (otomatik + 3 elle kayıt: bölüm, adım, tarih; Yükle / Sil), **Sunum Modu: Açık/Kapalı**
   (`PresentationMode.Enabled`), **Çıkış**. Hub butonu yok. Başlık şimdilik yer tutucu: "Şehzade" (alt satır "istenmeyen bir miras";
   `MainMenuManager.gameTitle/gameSubtitle`). Klavye/fare ve oyun kolu (yön/sol çubuk, A onay, B/Esc geri).
+- **Ana menü arka planı: Ahır + sevilebilen at ve tay** (2026-12-05; derleniyor, Unity'de açılıp bakılmadı):
+  `MenuBarnBackdrop.cs` menü açılınca `Locations/Stable` mekânını yükler (yoksa `StableFallback`). Kamera koridorun
+  içinden ön kapıya (avluya) bakar, fareyle hafifçe kayar. Altın saat ışığı (`StoryTimeOfDay.GoldenHour`), koridor
+  fenerleri ve ahır ambiyansı var. Menü yazıları solda; arkalarında soldan sağa saydamlaşan koyu bir geçiş var. Sağda,
+  koridorda keçe **Doru** (`At2`) ve tayı **Pamuk** (`Tay3`) durur (`MenuPetAnimal.cs`). Fare üstündeyken parlarlar,
+  başlarını kaldırırlar ve adları görünür. Tıklayınca kalpler uçar ve şu tepkilerden biri gelir: zıplama (tay iki kez),
+  dil çıkarıp sallama ("pırrr"), şahlanma (at), baş sallayıp kişneme. Coşkulu tay havada dönerek hoplar. Biri sevilince
+  öbürü de tepki verir. Oyun kolunda X atı, Y tayı sever. Bölmelerdeki öbür atlar ve avludaki keçi/köpekler keçe dekor;
+  can çekişen at menüde gizli. Kalp, dil ve sesler kodla üretilir (`MenuPetFx.cs`). Kamera ve hayvan yerleşimi
+  `MenuBarnBackdrop`'un public alanlarında (`cameraAlong/Lateral/YawRight`, `horseAhead/Lateral`, `foalAhead/Lateral`).
+  Arka plan kurulamazsa menü eski düz lacivert zemine ve ortalı düzene döner.
 - **Kayıt** (`StorySave.cs`): her hikâye adımı başlayınca (`StorySteps.StepStarted`) otomatik kayıt yazılır. Dosyalar
   `Application.persistentDataPath/Saves/autosave.json`, `slot1..3.json` (JSON `version: 2`: `stepIndex`, `chapter`, `stepTitle`,
   `sceneName`, `savedAtTicks`, `choices: [{key, type, value}]`). **Seçimler kayıtta:** `StorySave.ChoiceKeys` listesindeki hikâye
@@ -385,3 +412,10 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   collider'a gömülü takılırsa (0.8 sn ilerleyemezse) içinden çıkana dek çarpışma kapanır (uyarı log'u). Walker açıkça kilitsiz başlar.
 - Not: Editörde Input System varsayılanı klavyeyi yalnızca Game view odaktayken iletir; "açılışta yürüyemiyorum, tıklayınca düzeliyor"
   durumlarının bir kısmı budur (Game view'a tık odaklar).
+- **2026-12-05 — ara yazılar da sol tıkla geçer (her zaman, sunum modunda da):** yeni `Game.Story.TitleCardSkip`
+  (`Assets/Story/Scripts/TitleCardSkip.cs`): kart başına `new TitleCardSkip()`; `Wait(s)` tıkla erken biter ve kartı "geçildi"
+  sayar (tık tüketilir, sonraki satıra sızmaz), `Fade(s)` geçildiyse 0.15 sn döndürür, `Poll()` elle yapılan belirme döngüleri için.
+  Uygulandı: Oda "Altı yıl sonra" / "Dört yıl sonra" (artık belirme + bekleme + sönme tek tıkla biter), Kâbus Saray kapanış yazısı,
+  Aşık Kemiği ortadaki iç ses yazısı. Ayrıca serbest yazılar: Harem/Mabeyn ortam satırları, Meydan yer/vakit yazısı
+  ("Sınır ırmağı — şafak", "Kuşluk vakti"), Otağ'da beklenmeyen satırlar (yan olaylar) + istihbarat notu sol tıkla kapanır.
+  Başkalarının sahnelerindeki kartlar (Final "600 yıl sonra…", Yankesici "Bir süre sonra…") değiştirilmedi.

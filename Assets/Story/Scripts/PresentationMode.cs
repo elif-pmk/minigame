@@ -64,7 +64,8 @@ namespace Game.Story
             if (cur < 0) cur = StorySteps.CurrentIndex;
             if (cur < 0) return false;
 
-            // Son adımda (Final) Tab hiçbir şey yapmaz: sonraki adım yok, hub'a da dönülmez.
+            // Son adımda (Final) sonraki adım yok: Tab burada bir şey yapmaz; sahnenin kendi Tab / bitiş çağrısı
+            // (ReturnToHub) StoryEnding ile ana menüye döner.
             if (cur >= StorySteps.Count - 1) return true;
 
             _lastAdvance = Time.unscaledTime;
@@ -100,6 +101,8 @@ namespace Game.Story
 
         private static bool OnReturnToHub()
         {
+            // Hikâyenin son sahnesi (Final): sunum modu açık da kapalı da hub yerine ana menüye dönülür.
+            if (StoryEnding.TryReturnToMenu()) return true;
             if (!Enabled || !InStoryScene()) return false;
             return NextStep();
         }

@@ -171,9 +171,8 @@ namespace MiniGames.Battlefield
             _sword.Show(true);
             _sword.Hold(true);
             yield return new WaitForSeconds(2.6f);
-            yield return SayWait(BattlefieldHud.SpeakerFatherMemory, "“Ağır mı?”", 2.8f, null, 0.5f);
-            yield return SayWait(BattlefieldHud.SpeakerChildMemory, "“Değil, baba.”", 2.6f, null, 0.5f);
-            yield return SayWait(BattlefieldHud.SpeakerFatherMemory, "“Olur. Alışırsın. Ben de alıştım.”", 3.8f, null, 2.2f);
+            // (2026-12-05 kısaltma: hatıra iki söze indi — "Ağır mı?" … "Ağırmış.")
+            yield return SayWait(BattlefieldHud.SpeakerFatherMemory, "“Ağır mı?”", 2.8f, null, 2.2f);
             yield return SayWait(BattlefieldHud.SpeakerThought, "“Ağırmış.”", 3.6f, null, 1.2f);
             _sword.Hold(false);
             _sword.Show(false);
@@ -219,34 +218,16 @@ namespace MiniGames.Battlefield
 
         private IEnumerator ReportLines()
         {
-            string a1, a2;
-            if (_outcome == "iyi")
-            {
-                a1 = "“Hat tuttu, beyim. Kaybımız az… az ama var.”";
-                a2 = "“Bir avuç yiğit. Adlarını yazdırırım; köylerine haber gider.”";
-            }
-            else if (_outcome == "pahali")
-            {
-                a1 = "“Meydan bizde kaldı, beyim. Ama azabın yarısı yok.”";
-                a2 = "“Turgut'un akıncılarından da çoğu. Bugün çok ocak söndü.”";
-            }
-            else
-            {
-                a1 = "“Ağır oldu, beyim. Azap bölüğü dağıldı, sipahiden de çok yiğit düştü.”";
-                a2 = "“Karaca ırmağın ötesine döndü… Buna zafer demek bana düşmez.”";
-            }
-            yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, a1, 3.8f, _alpFoot);
-            yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, a2, 4.2f, _alpFoot);
+            // (2026-12-05 kısaltma: her sonuçta rapor tek satır; Turgut'un cevabı çıkarıldı)
+            string a1;
+            if (_outcome == "iyi") a1 = "“Hat tuttu, beyim. Kaybımız az… az ama var. Adlarını yazdırırım; köylerine haber gider.”";
+            else if (_outcome == "pahali") a1 = "“Meydan bizde kaldı, beyim. Ama azabın yarısı yok, akıncıların da çoğu. Bugün çok ocak söndü.”";
+            else a1 = "“Ağır oldu, beyim. Azap dağıldı, sipahiden çok yiğit düştü. Buna zafer demek bana düşmez.”";
+            yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, a1, 5.0f, _alpFoot);
             if (_stayed)
-            {
                 yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Turgut'u ben çıkardım. Babanıza… yetişemedim.”", 3.8f, _alpFoot);
-                yield return SayWaitFigure(BattlefieldHud.SpeakerTurgut, "“Alp Ağa yetişti, beyim. Sağ olsun.”", 3f, _turgutFoot);
-            }
             else
-            {
                 yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Babanızın ardından indiniz. Kimse yetişemezdi; siz de.”", 3.8f, _alpFoot);
-                yield return SayWaitFigure(BattlefieldHud.SpeakerTurgut, "“Borcum var, beyim.”", 2.6f, _turgutFoot);
-            }
         }
 
         private IEnumerator EnvoyComes()
@@ -254,7 +235,6 @@ namespace MiniGames.Battlefield
             BattlefieldRider envoy = BattlefieldRider.Create("Elci", RiderStyle.Envoy, new Vector3(34f, 0f, 44.5f), -90f, _afterRoot);
             AttachFeltRider(envoy, FeltCharacterId.Genc, FeltCharacterId.At4);   // elçi genç, koyu at; ak bayrak görünür kalır
             envoy.RideTo(new Vector3(7.5f, 0f, 45.5f), 3f);
-            yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Ak bayrak. Karaca'nın elçisi.”", 2.8f, _alpFoot);
             float w = 0f;
             while (envoy.IsMoving && w < 10f)
             {
@@ -263,8 +243,7 @@ namespace MiniGames.Battlefield
             }
             envoy.FacePoint(_walker.transform.position);
             yield return LookAtSmooth(envoy.HeadPosition, 1f);
-            yield return SayWait(BattlefieldHud.SpeakerEnvoy, "“Karaca Bey selam eder. Irmağın berisi sizindir, der.”", 3.6f, envoy, 0.4f);
-            yield return SayWait(BattlefieldHud.SpeakerEnvoy, "“Şartlarınızı sorar.”", 2.4f, envoy, 0f);
+            yield return SayWait(BattlefieldHud.SpeakerEnvoy, "“Karaca Bey selam eder. Irmağın berisi sizindir; şartlarınızı sorar.”", 4.0f, envoy, 0f);
             yield return new WaitForSeconds(2.2f); // bey bir şey söylemez
             yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“…Beyim?”", 2f, _alpFoot, 0.8f);
             yield return SayWaitFigure(BattlefieldHud.SpeakerLala, "“Yarın. Bugün ölüler gömülür.”", 3.2f, _lalaFoot);
@@ -290,7 +269,6 @@ namespace MiniGames.Battlefield
             _enemy.Teleport(new Vector3(-6f, 0f, 78f), 0f);
             _enemy.SetTarget(BattlefieldWorld.CampCenter, 1.4f);
             yield return LookAtSmooth(new Vector3(-6f, 2f, 78f), 1.4f);
-            yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Çekiliyorlar. Elçi bile yollamadılar.”", 3.2f, _alpFoot);
             yield return SayWaitFigure(BattlefieldHud.SpeakerLala, "“Bir daha gelirler. Sen de bir daha durursun karşılarında.”", 4f, _lalaFoot);
             yield return LookAtSmooth(_alpFoot.HeadPosition, 1.2f);
         }
@@ -404,10 +382,9 @@ namespace MiniGames.Battlefield
             AddAside(new Vector3(-4.6f, 0f, 14.6f), new Vector3(-3.3f, 0f, 13.3f), true, true,
                 new[] { "“Ağabeyi ölmeseydi bugün o mu önde giderdi?”", "“Sus. Ölünün yanında bu konuşulmaz.”" }, new[] { false, true }, false);
             AddAside(new Vector3(4.4f, 0f, 22.2f), new Vector3(5.5f, 0f, 21.4f), false, false,
-                new[] { "“Şerbeti kim verdi, bilen yok.”", "“Bilen susar, bilmeyen konuşur. Sen hangisisin?”" }, new[] { false, true }, false);
+                new[] { "“Şerbeti kim verdi, bilen yok. Bilen susar.”" }, new[] { false }, false);
             AddAside(new Vector3(-4.9f, 0f, 30.1f), new Vector3(-6.0f, 0f, 29.0f), false, true,
-                new[] { "“Gülbahar Hatun'un adamları kampta yoktu, dikkat ettin mi?”",
-                        "“Nigâr Hatun'un da karnı burnunda… Doğan oğlan olursa, her şey yeniden değişir.”" }, new[] { false, true }, false);
+                new[] { "“Nigâr Hatun'un karnı burnunda… Doğan oğlan olursa, her şey yeniden değişir.”" }, new[] { true }, false);
             if (_charged)
             {
                 AddAside(new Vector3(4.6f, 0f, 35.4f), new Vector3(5.7f, 0f, 36.3f), false, false,

@@ -1,6 +1,7 @@
 using System.Collections;
 using Game.Core;
 using Game.Locations;
+using Game.Story;
 using MiniGames.HaremWalk;
 using MiniGames.Karakterler;
 using UnityEngine;
@@ -578,10 +579,12 @@ namespace MiniGames.PrinceRoom
 
             // Gerçek bir zaman atlaması: karanlıkta tek, sade bir başlık.
             yield return new WaitForSeconds(0.8f);
+            TitleCardSkip card = new TitleCardSkip(); // sol tık kartın tamamını geçer (hızlı söner)
             _hud.ShowCard("Altı yıl sonra", "", 1.4f);
-            yield return DialogueInput.Wait(3.2f); // ara yazı satırı: tıkla geçilir
-            _hud.HideCard(1.2f);
-            yield return new WaitForSeconds(1.4f);
+            yield return card.Wait(3.2f);
+            _hud.HideCard(card.Fade(1.2f));
+            yield return card.Wait(1.4f);
+            if (card.Skipped) _hud.HideCard(TitleCardSkip.QuickFade);
 
             // Ağabey kapıdan seslenir; gözler aralanır, kapanır, açılır.
             BrotherTalk(true);
@@ -721,10 +724,12 @@ namespace MiniGames.PrinceRoom
             // Chapter I → II geçişindeki gibi: bölüm sonu kartı yok; karanlıkta tek, sade bir zaman atlaması başlığı,
             // ardından Chapter III'ün ilk sahnesi (Otağ — Savaş Masası). Hub'a dönülmez.
             yield return new WaitForSeconds(0.8f);
+            TitleCardSkip card = new TitleCardSkip(); // sol tık kartın tamamını geçer (hızlı söner)
             _hud.ShowCard("Dört yıl sonra", "", 1.4f);
-            yield return DialogueInput.Wait(3.2f); // ara yazı satırı: tıkla geçilir
-            _hud.HideCard(1.2f);
-            yield return new WaitForSeconds(1.4f);
+            yield return card.Wait(3.2f);
+            _hud.HideCard(card.Fade(1.2f));
+            yield return card.Wait(1.4f);
+            if (card.Skipped) _hud.HideCard(TitleCardSkip.QuickFade);
 
             _leaving = true;
             Cursor.lockState = CursorLockMode.None;

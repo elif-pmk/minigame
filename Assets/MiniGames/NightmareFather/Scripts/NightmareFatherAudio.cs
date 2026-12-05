@@ -112,6 +112,14 @@ namespace MiniGames.NightmareFather
             if (_ui != null) _ui.PlayOneShot(_stingClip, 0.5f);
         }
 
+        /// <summary>Beyin bağırışı: sızı tam sesle + yakalanma vurgusu birlikte (kısa, sert).</summary>
+        public void PlayShout()
+        {
+            if (_ui == null) return;
+            _ui.PlayOneShot(_stingClip, 1f);
+            _ui.PlayOneShot(_caughtClip, 0.6f);
+        }
+
         public void PlayPass()
         {
             if (_ui != null) _ui.PlayOneShot(_passClip, 0.7f);

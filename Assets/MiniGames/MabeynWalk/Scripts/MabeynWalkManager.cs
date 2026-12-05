@@ -1071,6 +1071,8 @@ namespace MiniGames.MabeynWalk
         private void Update()
         {
             float dt = Time.deltaTime;
+            // Ortam satırı (konuşma kuyruğu boşken): sol tık söndürür.
+            if (_hud != null && !_lineRunning && _hud.AmbientVisible && DialogueInput.TryConsumeAdvance()) _hud.HideAmbient();
             if (_hud != null) _hud.Tick(dt);
             UpdateDoors(dt);
             if (_leaving) return;

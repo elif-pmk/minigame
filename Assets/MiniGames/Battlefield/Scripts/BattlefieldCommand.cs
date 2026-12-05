@@ -387,7 +387,6 @@ namespace MiniGames.Battlefield
                 string line = "“Şehzadem… " + BattlefieldPlan.From(_plan.Crossing) + " geliyorlar! Biz "
                               + (_plan.Guess == BattlefieldPlan.Kamp ? "kampta beklerler sanıyorduk." : BattlefieldPlan.From(_plan.Guess) + " bekliyorduk.") + "”";
                 Callout(BattlefieldHud.SpeakerAlp, line, 3.8f, _alp, true);
-                if (Once("lalaGuess")) Callout(BattlefieldHud.SpeakerLala, "“Tahmin tutmadı. Olur. Şimdi ne yapacağına bak.”", 3.4f, _lala);
             }
             else
             {
@@ -711,7 +710,6 @@ namespace MiniGames.Battlefield
                 _cool[3] = 6f;
                 if (_revealed) MarchToStation(_akinci, 1.4f);
                 else _akinci.SetTarget(UnitSpot(_plan.Akinci, new Vector3(12f, 0f, -14f)), 6f);
-                Callout(BattlefieldHud.SpeakerTurgut, "“Geri çekiliyoruz!”", 2f, _turgut);
                 return;
             }
             if (_breakDone) return;
@@ -867,9 +865,9 @@ namespace MiniGames.Battlefield
             float mul = 1f;
             string line = null;
             if (_es == EnemyState.Crossing) { mul = 2.2f; line = "“Suya düşüyorlar! Bir daha, şehzadem!”"; }
-            else if (_es == EnemyState.Landing && _esTime < 8f) { mul = 1.5f; line = "“Kıyıda yakaladık!”"; }
+            else if (_es == EnemyState.Landing && _esTime < 8f) { mul = 1.5f; }
             else if (_es == EnemyState.Engaged) { mul = 0.6f; line = "“Dikkat, şehzadem — kendi azabımız da orada.”"; }
-            else if (_es == EnemyState.Approach) { mul = 0.7f; line = "“Uzaktan ancak sıyırdık.”"; }
+            else if (_es == EnemyState.Approach) { mul = 0.7f; }
             _em = Mathf.Max(0.05f, _em - 0.06f * mul);
             t.Kill(Mathf.RoundToInt(3f * mul), null);
             if (_es == EnemyState.Engaged && _engagedWith != null) AccLoss(_engagedWith, 0.6f);
@@ -950,8 +948,7 @@ namespace MiniGames.Battlefield
             _audio.SetDin(0.7f);
             _audio.MoveDin(_bp);
             _audio.PlayAt("horn", _bp + Vector3.up * 2f, 1f);
-            Callout(BattlefieldHud.SpeakerAlp, "“Azap dağıldı! Hat yarıldı!”", 2.6f, _alp, true);
-            Callout(BattlefieldHud.SpeakerAlp, "“Turgut… Turgut'u kuşattılar!”", 2.8f, _alp);
+            Callout(BattlefieldHud.SpeakerAlp, "“Hat yarıldı! Turgut… Turgut'u kuşattılar!”", 3.2f, _alp, true);
             ObjectiveHUD.Set("Hat yarıldı", "Turgut'un akıncıları kuşatıldı.");
             yield return new WaitForSeconds(4.6f);
 

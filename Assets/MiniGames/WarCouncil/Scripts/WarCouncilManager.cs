@@ -272,8 +272,7 @@ namespace MiniGames.WarCouncil
             if (_placementOpen) return;
             _placementOpen = true;
             _placementOpenedAt = Time.time;
-            Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Üç keşif eri hazır bekliyor, şehzadem. Haritada bir yere bakıp gönderin; dönmeleri biraz sürer.");
-            Enqueue(WarCouncilHud.SpeakerTurgut, _turgut, "Erleri bekleyip vakit yitirmeyelim derim. Taşları dizelim!");
+            Enqueue(WarCouncilHud.SpeakerAlp, _alp, "Üç keşif eri hazır, şehzadem. Haritada bir yere bakıp gönderin; dönmeleri biraz sürer.");
             UpdateObjective();
         }
 
@@ -334,7 +333,8 @@ namespace MiniGames.WarCouncil
             if (_reading >= 0)
             {
                 _hud.SetPrompt(null);
-                if ((GameInput.InteractPressed || GameInput.ConfirmPressed) && !MissionBriefing.BlocksInput) CloseNote();
+                if ((GameInput.InteractPressed || GameInput.ConfirmPressed || DialogueInput.TryConsumeAdvance())
+                    && !MissionBriefing.BlocksInput) CloseNote(); // sol tık da notu kapatır
                 return;
             }
 
@@ -634,7 +634,6 @@ namespace MiniGames.WarCouncil
         private IEnumerator DispatchRoutine(string name, string region)
         {
             _messengerBusy = true;
-            Enqueue(WarCouncilHud.SpeakerScout, _scout, "Baş üstüne, şehzadem.");
             _scout.Bow(1.0f);
             yield return new WaitForSeconds(0.9f);
             _scout.WalkPath(new[] { _env.DoorInside }, 1.6f);
@@ -786,14 +785,12 @@ namespace MiniGames.WarCouncil
 
             yield return FatherSealRoutine();
             _alp.Nod(1.0f);
-            yield return SayWait(WarCouncilHud.SpeakerAlp, _alp, "Emriniz olur, şehzadem.");
             WarPiece akinci = PieceByKey("akinci");
             WarPiece hucum = PieceByKey("hucum");
             string turgutLine = akinci.Region == hucum.Region ? "Akıncı önde! İşte bu, şehzadem!"
                 : akinci.Region == WarRegions.Yedek ? "Akıncı yedekte… Peki, şehzadem. Emir sizin."
                 : "Baş üstüne, şehzadem. Atlar eğerli.";
             yield return SayWait(WarCouncilHud.SpeakerTurgut, _turgut, turgutLine);
-            yield return SayWait(WarCouncilHud.SpeakerLala, _lala, "Bir saat de olsa uyumaya çalış, şehzadem.");
             yield return SayWait(WarCouncilHud.SpeakerHero, null, "Gün ağarmadan atlanın.");
             yield return FatherRidesTooRoutine();
 

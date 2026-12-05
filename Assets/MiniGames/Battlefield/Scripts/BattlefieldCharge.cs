@@ -77,7 +77,6 @@ namespace MiniGames.Battlefield
             yield return new WaitForSeconds(1.0f);
             _turgut.FacePoint(_rider.transform.position);
             _callouts.Clear();
-            yield return SayWait(BattlefieldHud.SpeakerTurgut, "“Şehzadem! …Siz de mi geldiniz?”", 2.8f, _turgut, 0.5f);
 
             // baba düşmüştür (Rescue → FatherFalls); at onun yanına yürür, kılıç iner
             _rider.minimumGait = 0;
