@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text;
 using Game.Core;
 using TMPro;
@@ -19,6 +20,11 @@ namespace MiniGames.DivanCouncil
 
     public class DivanCouncilManager : MonoBehaviour
     {
+        private const string SpeakerThought = "<color=#B9C8FF><i>İçinden</i></color>\n";
+        private const string SpeakerElder = "<color=#F2D27A><b>Yaşlı Adam</b></color>\n";
+        private const string SpeakerThief = "<color=#E89A8A><b>Yankesici</b></color>\n";
+        private const string SpeakerMerchant = "<color=#A8D8B0><b>Çarşı</b></color>\n";
+
         [Header("Oyun Ayarları")]
         public int startingStatValue = 50;
         public int requiredConversationsBeforeIncident = 2;
@@ -33,34 +39,33 @@ namespace MiniGames.DivanCouncil
         private AudioSource _audioSource;
         private TrainingHUDRefs _hud;
 
-        // 1. Perde Divan Belge Paneli
+        // Ortak sinematik öğeler (Yalın'ın HUD diliyle birebir uyumlu)
+        private Image _crosshairDot;
+        private TextMeshProUGUI _centerPromptText;
+        private GameObject _subtitlePanel;
+        private TextMeshProUGUI _subtitleText;
+        private float _subtitleTimer;
+        private Image _fadeImage;
+        private float _fadeAlpha;
+        private Image _damageFlashOverlay;
+
+        // 1. Perde: Divan Belge Kartı (altın üst şeritli, ferah ve okunaklı)
         private GameObject _divanCardRoot;
         private TextMeshProUGUI _decreeCounterText;
-        private TextMeshProUGUI _decreeTitleText;
         private TextMeshProUGUI _decreePetitionerText;
+        private TextMeshProUGUI _decreeTitleText;
         private TextMeshProUGUI _decreeBodyText;
-        private Button _optionAButton;
-        private Button _optionBButton;
         private TextMeshProUGUI _optionALabel;
         private TextMeshProUGUI _optionBLabel;
 
-        // Geçiş Paneli (Saray -> Çarşı)
+        // Geçiş Kartı (Saray -> Çarşı)
         private GameObject _transitionPanel;
-        private TextMeshProUGUI _transitionBodyText;
 
-        // 2. Perde Çarşı Etkileşim & Diyalog Paneli
-        private GameObject _bazaarPromptPanel;
-        private TextMeshProUGUI _bazaarPromptText;
-        private GameObject _dialogueBoxPanel;
-        private TextMeshProUGUI _dialogueSpeakerText;
-        private TextMeshProUGUI _dialogueBodyText;
-
-        // 3. Perde Yankesici Savunma Paneli
+        // 3. Perde: Yankesici Savunma Paneli
         private GameObject _defensePanel;
         private TextMeshProUGUI _defensePromptText;
         private Image _defenseProgressFill;
         private TextMeshProUGUI _purseText;
-        private Image _damageFlashOverlay;
 
         // Oyun Durumu
         private DivanGameAct _act = DivanGameAct.Act1_DivanDecrees;
@@ -79,18 +84,17 @@ namespace MiniGames.DivanCouncil
         private bool _incidentUnlocked;
         private int _nearestConvIndex = -1;
         private bool _nearIncident;
-        private float _dialogueHideTimer;
+        private bool _isTransitioning;
 
         // 3. Perde Yankesici Değişkenleri
         private int _playerPurseCoins = 100;
         private int _lungesResolved;
         private int _lungesParried;
-        private int _activeThiefIndex = -1; // 0 = Sol, 1 = Ön, 2 = Sağ
+        private int _activeThiefIndex = -1;
         private float _lungeTimer;
         private float _betweenLungesTimer;
         private float _cameraShake;
         private float _damageFlashAlpha;
-        private float _feedbackTimer;
 
         private void Start()
         {
@@ -99,6 +103,19 @@ namespace MiniGames.DivanCouncil
             SetupCameraAndPlayer();
             SetupAudio();
             BuildHUD();
+
+            // Ortak "Nasıl oynanır [H]" kartı
+            MissionBriefing.Show(
+                "DİVAN KARARLARI VE ÇARŞI",
+                "Divan'da devlet meselelerine mühür bas, ardından kimliğini gizleyip çarşıya in.",
+                new[]
+                {
+                    "Divan masasına gelen 5 belgeyi oku; [1] veya [2] ile kararını mühürle.",
+                    "Tebdil-i kıyafet çarşıya inince esnafın yanına gidip [E] ile konuşmaları dinle.",
+                    "Yaşlı adamın kesesini çalan yankesiciye [E] ile müdahale et; etrafını saran çeteyi [A]/[W]/[D] veya [Space] ile savuştur."
+                },
+                "Divan: [1] / [2]  •  Çarşı: WASD + Fare, [E] Etkileşim  •  Savunma: A / W / D veya Space  •  [H] Kart  •  [Tab] Çıkış");
+
             StartNewGame();
         }
 
@@ -113,10 +130,7 @@ namespace MiniGames.DivanCouncil
 
         public void BuildEnvironmentIfNeeded()
         {
-            if (environment == null)
-            {
-                environment = FindFirstObjectByType<DivanBazaarEnvironment>();
-            }
+            if (environment == null) environment = FindFirstObjectByType<DivanBazaarEnvironment>();
             if (environment == null)
             {
                 GameObject envGo = new GameObject("DivanBazaarEnvironment");
@@ -142,7 +156,7 @@ namespace MiniGames.DivanCouncil
             _fpsPlayer = playerGo.AddComponent<FirstPersonController>();
             _fpsPlayer.walkSpeed = 5.8f;
             _fpsPlayer.sprintSpeed = 8.6f;
-            _fpsPlayer.worldBoundaryRadius = 500f; // Çarşı sınırını kendimiz kontrol edeceğiz
+            _fpsPlayer.worldBoundaryRadius = 500f;
             _fpsPlayer.SetInputLocked(true);
         }
 
@@ -157,195 +171,203 @@ namespace MiniGames.DivanCouncil
         private void BuildHUD()
         {
             _hud = TrainingHUDBuilder.BuildHUD(
-                "DİVAN KARARLARI & ÇARŞI TEBDİL-İ KIYAFET",
-                "Divan: [1]/[2] veya Tıkla  •  Çarşı: WASD + Fare, [E] Dinle / Müdahale Et  •  R: Yeniden  •  Tab: Ana Dünya",
-                "Ana Dünyaya Dön [Tab]",
+                "Divan Kararları ve Çarşı",
+                "WASD: Yürü  •  Fare: Bak  •  E: Etkileşim  •  1 / 2: Karar  •  H: Nasıl Oynanır  •  R: Yeniden  •  Tab: Ana Dünya",
+                "Ana Dünya [Tab]",
                 StartNewGame,
                 () => MiniGameSession.ReturnToHub());
 
-            // Kırmızı hasar / çalınma flaşı
+            // Ortak ObjectiveHUD sol üstte üst çubuğun hemen altında durur
+            ObjectiveHUD.TopOffset = 96f;
+
+            // Kırmızı hasar flaşı
             RectTransform flashRt = TrainingHUDBuilder.CreatePanel(
-                "DamageFlash",
-                _hud.RootRect,
-                Vector2.zero,
-                Vector2.one,
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                Vector2.zero,
-                new Color(0.82f, 0.08f, 0.08f, 0f));
+                "DamageFlash", _hud.RootRect, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0.76f, 0.08f, 0.08f, 0f));
             _damageFlashOverlay = flashRt.GetComponent<Image>();
             _damageFlashOverlay.raycastTarget = false;
             flashRt.SetAsFirstSibling();
 
-            // 1. Perde: Divan Belge Kartı
+            // Nişan noktası (Yalın'ın HUD'u ile aynı)
+            RectTransform dot = TrainingHUDBuilder.CreatePanel(
+                "CrosshairDot", _hud.RootRect,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(6f, 6f), new Color(1f, 1f, 1f, 0.55f));
+            _crosshairDot = dot.GetComponent<Image>();
+            _crosshairDot.raycastTarget = false;
+
+            // Orta-alt etkileşim yazısı (36pt sıcak krem — DivanCallHud ile birebir)
+            _centerPromptText = TrainingHUDBuilder.CreateText(
+                "InteractPrompt", _hud.RootRect, "", 36f, FontStyles.Bold,
+                new Color(1f, 0.93f, 0.72f, 1f), TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -110f), new Vector2(900f, 64f));
+            _centerPromptText.gameObject.SetActive(false);
+
+            // Sinematik Altyazı Bandı (1300x160, 32pt, konuşan adı renkli — DivanCallHud ile birebir)
+            RectTransform subPanel = TrainingHUDBuilder.CreatePanel(
+                "SubtitlePanel", _hud.RootRect,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 92f), new Vector2(1300f, 168f), new Color(0.03f, 0.03f, 0.04f, 0.76f));
+            subPanel.GetComponent<Image>().raycastTarget = false;
+            _subtitlePanel = subPanel.gameObject;
+
+            _subtitleText = TrainingHUDBuilder.CreateText(
+                "SubtitleText", subPanel, "", 30f, FontStyles.Normal, Color.white,
+                TextAlignmentOptions.Center, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            _subtitleText.margin = new Vector4(32f, 14f, 32f, 14f);
+            _subtitleText.lineSpacing = 8f;
+            _subtitlePanel.SetActive(false);
+
+            // 1. Perde: Divan Belge Kartı (MissionBriefing stilinde altın şeritli, geniş, rahat okunur)
             RectTransform card = TrainingHUDBuilder.CreatePanel(
-                "DivanDecreeCard",
-                _hud.RootRect,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 84f),
-                new Vector2(880f, 340f),
-                new Color(0.14f, 0.11f, 0.08f, 0.94f));
+                "DivanDecreeCard", _hud.RootRect,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 84f), new Vector2(1060f, 400f),
+                new Color(0.09f, 0.08f, 0.07f, 0.94f));
             _divanCardRoot = card.gameObject;
 
+            // Üst altın şerit
+            TrainingHUDBuilder.CreatePanel(
+                "GoldTopLine", card,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(0f, 5f), new Color(0.96f, 0.78f, 0.36f, 1f));
+
             _decreeCounterText = TrainingHUDBuilder.CreateText(
-                "DecreeCounter", card, "FERMAN 1 / 5", 18f, FontStyles.Bold,
-                new Color(0.95f, 0.78f, 0.35f), TextAlignmentOptions.Left,
+                "DecreeCounter", card, "BELGE 1 / 5", 19f, FontStyles.Bold,
+                new Color(0.96f, 0.78f, 0.36f), TextAlignmentOptions.Left,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(28f, -18f), new Vector2(260f, 28f));
+                new Vector2(40f, -22f), new Vector2(300f, 30f));
+            _decreeCounterText.characterSpacing = 5f;
 
             _decreePetitionerText = TrainingHUDBuilder.CreateText(
-                "DecreePetitioner", card, "Arz Eden: ...", 17f, FontStyles.Italic,
-                new Color(0.84f, 0.79f, 0.68f), TextAlignmentOptions.Right,
+                "DecreePetitioner", card, "", 19f, FontStyles.Italic,
+                new Color(0.84f, 0.80f, 0.72f), TextAlignmentOptions.Right,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-28f, -18f), new Vector2(520f, 28f));
+                new Vector2(-40f, -22f), new Vector2(560f, 30f));
 
             _decreeTitleText = TrainingHUDBuilder.CreateText(
-                "DecreeTitle", card, "BAŞLIK", 28f, FontStyles.Bold,
-                new Color(1f, 0.92f, 0.70f), TextAlignmentOptions.Center,
+                "DecreeTitle", card, "", 32f, FontStyles.Bold,
+                new Color(0.98f, 0.90f, 0.68f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -52f), new Vector2(820f, 40f));
+                new Vector2(0f, -64f), new Vector2(960f, 44f));
 
             _decreeBodyText = TrainingHUDBuilder.CreateText(
-                "DecreeBody", card, "", 21f, FontStyles.Normal,
-                new Color(0.94f, 0.91f, 0.85f), TextAlignmentOptions.Center,
+                "DecreeBody", card, "", 24f, FontStyles.Normal,
+                new Color(0.94f, 0.93f, 0.90f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 14f), new Vector2(810f, 110f));
+                new Vector2(0f, 14f), new Vector2(960f, 125f));
+            _decreeBodyText.lineSpacing = 10f;
 
-            _optionAButton = TrainingHUDBuilder.CreateButton(
-                "OptionABtn", card, "[1] Seçenek A",
+            Button optA = TrainingHUDBuilder.CreateButton(
+                "OptionABtn", card, "",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(-212f, 22f), new Vector2(396f, 88f),
-                new Color(0.18f, 0.42f, 0.28f, 0.98f),
+                new Vector2(-248f, 26f), new Vector2(472f, 102f),
+                new Color(0.15f, 0.34f, 0.24f, 0.98f),
                 () => ChooseDecreeOption(true));
-            _optionALabel = _optionAButton.GetComponentInChildren<TextMeshProUGUI>();
-            _optionALabel.fontSize = 18f;
+            _optionALabel = optA.GetComponentInChildren<TextMeshProUGUI>();
+            _optionALabel.fontSize = 21f;
+            _optionALabel.lineSpacing = 6f;
 
-            _optionBButton = TrainingHUDBuilder.CreateButton(
-                "OptionBBtn", card, "[2] Seçenek B",
+            Button optB = TrainingHUDBuilder.CreateButton(
+                "OptionBBtn", card, "",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(212f, 22f), new Vector2(396f, 88f),
-                new Color(0.46f, 0.24f, 0.18f, 0.98f),
+                new Vector2(248f, 26f), new Vector2(472f, 102f),
+                new Color(0.38f, 0.20f, 0.16f, 0.98f),
                 () => ChooseDecreeOption(false));
-            _optionBLabel = _optionBButton.GetComponentInChildren<TextMeshProUGUI>();
-            _optionBLabel.fontSize = 18f;
+            _optionBLabel = optB.GetComponentInChildren<TextMeshProUGUI>();
+            _optionBLabel.fontSize = 21f;
+            _optionBLabel.lineSpacing = 6f;
 
-            // Geçiş Paneli (Saraydan Çarşıya İniş)
+            // Geçiş Kartı (Saray -> Çarşı)
             RectTransform transCard = TrainingHUDBuilder.CreatePanel(
-                "TransitionToBazaarCard",
-                _hud.RootRect,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(760f, 340f),
-                new Color(0.10f, 0.11f, 0.15f, 0.95f));
+                "TransitionToBazaarCard", _hud.RootRect,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(920f, 380f),
+                new Color(0.09f, 0.08f, 0.08f, 0.96f));
             _transitionPanel = transCard.gameObject;
 
-            TrainingHUDBuilder.CreateText(
-                "TransTitle", transCard, "TEBDİL-İ KIYAFET VAKTİ", 32f, FontStyles.Bold,
-                new Color(1f, 0.84f, 0.42f), TextAlignmentOptions.Center,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -28f), new Vector2(700f, 44f));
+            TrainingHUDBuilder.CreatePanel(
+                "TransGoldLine", transCard,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(0f, 5f), new Color(0.96f, 0.78f, 0.36f, 1f));
 
-            _transitionBodyText = TrainingHUDBuilder.CreateText(
+            TrainingHUDBuilder.CreateText(
+                "TransTitle", transCard, "Tebdil-i Kıyafet", 38f, FontStyles.Bold,
+                new Color(0.97f, 0.83f, 0.45f), TextAlignmentOptions.Center,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -34f), new Vector2(820f, 48f));
+
+            TextMeshProUGUI transBody = TrainingHUDBuilder.CreateText(
                 "TransBody", transCard,
-                "Divan kararlarını mühürledin. Fakat vezirlerin anlattıkları gerçeği yansıtıyor mu?\n\nSaray hayatından uzaklaşıp kimliğini gizleyerek çarşıya iniyorsun. Esnafın ve halkın kendi aralarındaki konuşmalarını dinle!",
-                21f, FontStyles.Normal, new Color(0.90f, 0.91f, 0.94f), TextAlignmentOptions.Center,
+                "Divan dağıldı. Vezirlerin sözleri bir yana, sokaktaki halk bizi gerçekten nasıl görüyor?\n\nSaraydan uzaklaşıp sade bir kaftanla çarşıya iniyorsun. Esnafın ve halkın kendi aralarındaki konuşmalarına kulak ver.",
+                24f, FontStyles.Normal, new Color(0.90f, 0.90f, 0.88f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 4f), new Vector2(680f, 145f));
+                new Vector2(0f, 4f), new Vector2(820f, 155f));
+            transBody.lineSpacing = 10f;
 
             TrainingHUDBuilder.CreateButton(
-                "GoBazaarBtn", transCard, "Çarşıya İn (Tebdil-i Kıyafet) [E / Space]",
+                "GoBazaarBtn", transCard, "Çarşıya İn  [E / Space]",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 28f), new Vector2(440f, 56f),
-                new Color(0.22f, 0.48f, 0.32f, 1f),
-                EnterAct2Bazaar);
+                new Vector2(0f, 30f), new Vector2(360f, 60f),
+                new Color(0.18f, 0.42f, 0.28f, 1f),
+                () => StartCoroutine(TransitionToAct2Routine()));
             _transitionPanel.SetActive(false);
-
-            // 2. Perde: Çarşı Etkileşim & Diyalog Kutusu
-            RectTransform promptRt = TrainingHUDBuilder.CreatePanel(
-                "BazaarPrompt",
-                _hud.RootRect,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 92f),
-                new Vector2(540f, 58f),
-                new Color(0.08f, 0.10f, 0.14f, 0.88f));
-            _bazaarPromptPanel = promptRt.gameObject;
-            _bazaarPromptText = TrainingHUDBuilder.CreateText(
-                "BazaarPromptText", promptRt, "[E] Kulak Misafiri Ol", 23f, FontStyles.Bold,
-                new Color(1f, 0.85f, 0.34f), TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            _bazaarPromptPanel.SetActive(false);
-
-            RectTransform dlgRt = TrainingHUDBuilder.CreatePanel(
-                "BazaarDialogueBox",
-                _hud.RootRect,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 162f),
-                new Vector2(820f, 144f),
-                new Color(0.09f, 0.08f, 0.07f, 0.92f));
-            _dialogueBoxPanel = dlgRt.gameObject;
-
-            _dialogueSpeakerText = TrainingHUDBuilder.CreateText(
-                "DlgSpeaker", dlgRt, "Esnaf", 21f, FontStyles.Bold,
-                new Color(0.98f, 0.80f, 0.36f), TextAlignmentOptions.Left,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(24f, -14f), new Vector2(760f, 30f));
-
-            _dialogueBodyText = TrainingHUDBuilder.CreateText(
-                "DlgBody", dlgRt, "", 19f, FontStyles.Normal,
-                new Color(0.94f, 0.93f, 0.89f), TextAlignmentOptions.TopLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -18f), new Vector2(-48f, -54f));
-            _dialogueBoxPanel.SetActive(false);
 
             // 3. Perde: Yankesici Savunma Paneli
             RectTransform defRt = TrainingHUDBuilder.CreatePanel(
-                "PickpocketDefensePanel",
-                _hud.RootRect,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 82f),
-                new Vector2(720f, 128f),
-                new Color(0.14f, 0.06f, 0.06f, 0.92f));
+                "PickpocketDefensePanel", _hud.RootRect,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 84f), new Vector2(840f, 148f),
+                new Color(0.10f, 0.06f, 0.06f, 0.92f));
             _defensePanel = defRt.gameObject;
 
+            TrainingHUDBuilder.CreatePanel(
+                "DefTopLine", defRt,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(0f, 4f), new Color(0.94f, 0.40f, 0.30f, 1f));
+
             _purseText = TrainingHUDBuilder.CreateText(
-                "PurseText", defRt, "Kesen: 100 Akçe   •   Savuşturulan: 0 / 6", 19f, FontStyles.Bold,
-                new Color(1f, 0.86f, 0.38f), TextAlignmentOptions.Center,
+                "PurseText", defRt, "", 21f, FontStyles.Bold,
+                new Color(0.96f, 0.82f, 0.40f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -10f), new Vector2(680f, 28f));
+                new Vector2(0f, -14f), new Vector2(780f, 30f));
 
             _defensePromptText = TrainingHUDBuilder.CreateText(
-                "DefensePrompt", defRt, "YANKESİCİLERE DİKKAT ET!", 26f, FontStyles.Bold,
+                "DefensePrompt", defRt, "", 29f, FontStyles.Bold,
                 Color.white, TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 4f), new Vector2(690f, 38f));
+                new Vector2(0f, 6f), new Vector2(800f, 42f));
 
             RectTransform barBg = TrainingHUDBuilder.CreatePanel(
                 "DefenseBarBg", defRt,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 14f), new Vector2(620f, 22f),
-                new Color(0.20f, 0.12f, 0.12f, 1f));
+                new Vector2(0f, 18f), new Vector2(720f, 20f),
+                new Color(0.18f, 0.12f, 0.12f, 1f));
 
             RectTransform barFill = TrainingHUDBuilder.CreatePanel(
                 "DefenseBarFill", barBg,
                 new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
                 new Vector2(3f, 0f), new Vector2(0f, -6f),
-                new Color(0.95f, 0.32f, 0.24f, 1f));
+                new Color(0.95f, 0.34f, 0.24f, 1f));
             _defenseProgressFill = barFill.GetComponent<Image>();
             _defensePanel.SetActive(false);
+
+            // Sinematik Ekran Kararması (en üstte)
+            RectTransform fadeRt = TrainingHUDBuilder.CreatePanel(
+                "ScreenFade", _hud.RootRect, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            _fadeImage = fadeRt.GetComponent<Image>();
+            _fadeImage.raycastTarget = false;
         }
 
         public void StartNewGame()
         {
+            StopAllCoroutines();
+            _isTransitioning = false;
+            SetFadeAlpha(0f);
+
             _decrees = DivanCouncilData.CreateDecrees();
             _currentDecreeIndex = 0;
 
@@ -360,7 +382,7 @@ namespace MiniGames.DivanCouncil
             _incidentUnlocked = false;
             _nearestConvIndex = -1;
             _nearIncident = false;
-            _dialogueHideTimer = 0f;
+            _subtitleTimer = 0f;
 
             _playerPurseCoins = 100;
             _lungesResolved = 0;
@@ -382,9 +404,10 @@ namespace MiniGames.DivanCouncil
 
             _divanCardRoot.SetActive(true);
             _transitionPanel.SetActive(false);
-            _bazaarPromptPanel.SetActive(false);
-            _dialogueBoxPanel.SetActive(false);
             _defensePanel.SetActive(false);
+            _subtitlePanel.SetActive(false);
+            _centerPromptText.gameObject.SetActive(false);
+            _crosshairDot.enabled = false;
             _hud.SummaryPanel.SetActive(false);
 
             if (environment.IncidentMarker != null) environment.IncidentMarker.gameObject.SetActive(false);
@@ -394,6 +417,7 @@ namespace MiniGames.DivanCouncil
                 environment.PickpocketTransforms[1].gameObject.SetActive(true);
             }
 
+            ObjectiveHUD.Set("Divan belgelerini inceleyip karar ver", "Belge 1 / " + _decrees.Length);
             DisplayCurrentDecree();
             UpdateStateMetersHUD();
         }
@@ -402,19 +426,20 @@ namespace MiniGames.DivanCouncil
         {
             DivanDecree d = _decrees[_currentDecreeIndex];
             _decreeCounterText.text = "BELGE " + (_currentDecreeIndex + 1) + " / " + _decrees.Length;
-            _decreePetitionerText.text = "Arz Eden: " + d.Petitioner;
+            _decreePetitionerText.text = d.Petitioner;
             _decreeTitleText.text = d.Title;
             _decreeBodyText.text = d.DocumentBody;
 
-            _optionALabel.text = "[1] " + d.OptionA.Label + "\n<size=15><color=#F6DE8A>" + d.OptionA.HintTag + "</color></size>";
-            _optionBLabel.text = "[2] " + d.OptionB.Label + "\n<size=15><color=#F6DE8A>" + d.OptionB.HintTag + "</color></size>";
+            _optionALabel.text = "<b>[1]</b>  " + d.OptionA.Label + "\n<size=16><color=#F5C75C>" + d.OptionA.HintTag + "</color></size>";
+            _optionBLabel.text = "<b>[2]</b>  " + d.OptionB.Label + "\n<size=16><color=#F5C75C>" + d.OptionB.HintTag + "</color></size>";
 
-            PlaySfx("parchment", 0.70f);
+            ObjectiveHUD.SetDetail("Belge " + (_currentDecreeIndex + 1) + " / " + _decrees.Length);
+            PlaySfx("parchment", 0.65f);
         }
 
         public void ChooseDecreeOption(bool choseA)
         {
-            if (_act != DivanGameAct.Act1_DivanDecrees) return;
+            if (_act != DivanGameAct.Act1_DivanDecrees || MissionBriefing.BlocksInput) return;
 
             DivanDecree d = _decrees[_currentDecreeIndex];
             DecreeOption opt = choseA ? d.OptionA : d.OptionB;
@@ -429,8 +454,7 @@ namespace MiniGames.DivanCouncil
 
             environment.PlaySealStampReaction();
             PlaySfx("seal_stamp", 0.85f);
-            ShowFeedback("FERMAN MÜHÜRLENDİ", opt.OutcomeNote, new Color(1f, 0.85f, 0.36f), 2.4f);
-
+            ShowSubtitle(SpeakerThought + opt.OutcomeNote, 3.0f);
             UpdateStateMetersHUD();
 
             _currentDecreeIndex++;
@@ -440,26 +464,40 @@ namespace MiniGames.DivanCouncil
             }
             else
             {
-                // 1. Perde tamamlandı -> Tebdil-i Kıyafet Çarşı Geçişi
                 _act = DivanGameAct.TransitionToBazaar;
                 _divanCardRoot.SetActive(false);
                 _transitionPanel.SetActive(true);
+                ObjectiveHUD.Set("Tebdil-i kıyafet çarşıya in", "Halkın bizi gerçekte nasıl gördüğünü öğren");
             }
         }
 
-        private void EnterAct2Bazaar()
+        private IEnumerator TransitionToAct2Routine()
+        {
+            if (_isTransitioning) yield break;
+            _isTransitioning = true;
+            _transitionPanel.SetActive(false);
+
+            yield return FadeRoutine(1f, 0.40f);
+            EnterAct2BazaarImmediate();
+            yield return FadeRoutine(0f, 0.55f);
+
+            _isTransitioning = false;
+        }
+
+        private void EnterAct2BazaarImmediate()
         {
             _act = DivanGameAct.Act2_BazaarEavesdrop;
-            _transitionPanel.SetActive(false);
 
             _conversations = DivanCouncilData.BuildBazaarConversations(
                 _peopleTrust, _armyMorale, _treasury,
                 _choseBreadHelp, _choseGuildHelp, _choseAqueductHelp);
 
+            _crosshairDot.enabled = true;
             _fpsPlayer.SetInputLocked(false);
             _fpsPlayer.Initialize(mainCamera, DivanBazaarEnvironment.BazaarPlayerSpawn, 0f);
 
-            ShowFeedback("ÇARŞIYA İNDİN (TEBDİL-İ KIYAFET)", "Kimliğin gizli! Esnafın yanına yaklaşıp [E] ile konuşmaları dinle.", new Color(0.62f, 0.92f, 1f), 3.4f);
+            ObjectiveHUD.Set("Çarşıda esnafı ve halkı dinle", "Dinlenen konuşma: 0 / " + requiredConversationsBeforeIncident);
+            ShowSubtitle(SpeakerThought + "Kimse beni tanımıyor. Tezgâhların yanına yaklaşıp konuşulanlara kulak vereyim.", 4.2f);
             UpdateStateMetersHUD();
         }
 
@@ -467,8 +505,8 @@ namespace MiniGames.DivanCouncil
         {
             _act = DivanGameAct.Act3_PickpocketDefense;
             _fpsPlayer.SetInputLocked(true);
-            _bazaarPromptPanel.SetActive(false);
-            _dialogueBoxPanel.SetActive(false);
+            _centerPromptText.gameObject.SetActive(false);
+            _crosshairDot.enabled = false;
             _defensePanel.SetActive(true);
 
             if (environment.IncidentMarker != null) environment.IncidentMarker.gameObject.SetActive(false);
@@ -480,18 +518,22 @@ namespace MiniGames.DivanCouncil
             _lungesResolved = 0;
             _lungesParried = 0;
             _activeThiefIndex = -1;
-            _betweenLungesTimer = 1.15f;
+            _betweenLungesTimer = 1.25f;
 
-            PlaySfx("shout_alert", 0.92f);
-            ShowFeedback("YANKESİCİ ÇETESİ ETRAFINI SARDI!", "\"Kahramanlık taslama yabancı, senin keseni de alalım!\" — [A] Sol / [W] Ön / [D] Sağ veya [Space] ile savuştur!", new Color(1f, 0.34f, 0.26f), 3.4f);
+            ObjectiveHUD.Set("Yankesicilerden keseni koru", "Savuşturulan: 0 / " + pickpocketLungeCount + "  •  Kese: 100 Akçe");
+            PlaySfx("shout_alert", 0.90f);
+            ShowSubtitle(SpeakerThief + "\"Kahramanlık taslayan bir yabancı... O zaman senin keseni de alalım!\"", 3.4f);
             UpdateDefenseUI();
         }
 
         private void Update()
         {
+            if (MissionBriefing.BlocksInput) return;
+
             HandleGlobalShortcuts();
-            UpdateFeedbackFade();
-            UpdateDamageFlash();
+            UpdateSubtitleAndFlash();
+
+            if (_isTransitioning) return;
 
             switch (_act)
             {
@@ -515,14 +557,8 @@ namespace MiniGames.DivanCouncil
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
 
-            if (kb.rKey.wasPressedThisFrame)
-            {
-                StartNewGame();
-            }
-            else if (kb.tabKey.wasPressedThisFrame)
-            {
-                MiniGameSession.ReturnToHub();
-            }
+            if (kb.rKey.wasPressedThisFrame) StartNewGame();
+            else if (kb.tabKey.wasPressedThisFrame) MiniGameSession.ReturnToHub();
         }
 
         private void UpdateAct1Input()
@@ -541,25 +577,17 @@ namespace MiniGames.DivanCouncil
 
             if (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)
             {
-                EnterAct2Bazaar();
+                StartCoroutine(TransitionToAct2Routine());
             }
         }
 
         private void UpdateAct2Bazaar()
         {
-            // Oyuncuyu çarşı duvarları içinde tut
             Vector3 p = _fpsPlayer.transform.position;
             p.x = Mathf.Clamp(p.x, -15.2f, 15.2f);
             p.z = Mathf.Clamp(p.z, DivanBazaarEnvironment.BazaarCenter.z - 15.2f, DivanBazaarEnvironment.BazaarCenter.z + 15.2f);
             _fpsPlayer.transform.position = p;
 
-            if (_dialogueHideTimer > 0f)
-            {
-                _dialogueHideTimer -= Time.deltaTime;
-                if (_dialogueHideTimer <= 0f) _dialogueBoxPanel.SetActive(false);
-            }
-
-            // En yakın konuşma grubu veya yankesici olayını bul
             _nearestConvIndex = -1;
             float bestDist = 4.0f;
             for (int i = 0; i < environment.ConversationPositions.Length; i++)
@@ -580,41 +608,27 @@ namespace MiniGames.DivanCouncil
                 float incDist = Vector2.Distance(
                     new Vector2(p.x, p.z),
                     new Vector2(DivanBazaarEnvironment.IncidentAnchor.x, DivanBazaarEnvironment.IncidentAnchor.z + 2.0f));
-                if (incDist < 4.5f)
-                {
-                    _nearIncident = true;
-                }
+                if (incDist < 4.5f) _nearIncident = true;
             }
 
             if (_nearIncident)
             {
-                _bazaarPromptPanel.SetActive(true);
-                _bazaarPromptText.text = "[E] YANKESİCİYE MÜDAHALE ET!";
-                _bazaarPromptText.color = new Color(1f, 0.34f, 0.28f);
+                SetCenterPrompt("[E]  Yankesiciye müdahale et");
             }
             else if (_nearestConvIndex >= 0)
             {
-                _bazaarPromptPanel.SetActive(true);
-                string tag = _conversations[_nearestConvIndex].Listened ? "(Tekrar Dinle)" : "(Kulak Misafiri Ol)";
-                _bazaarPromptText.text = "[E] " + _conversations[_nearestConvIndex].SpeakerGroupTitle + " " + tag;
-                _bazaarPromptText.color = new Color(1f, 0.86f, 0.36f);
+                SetCenterPrompt("[E]  " + _conversations[_nearestConvIndex].SpeakerGroupTitle + " — Kulak ver");
             }
             else
             {
-                _bazaarPromptPanel.SetActive(false);
+                SetCenterPrompt(null);
             }
 
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.eKey.wasPressedThisFrame)
             {
-                if (_nearIncident)
-                {
-                    EnterAct3PickpocketDefense();
-                }
-                else if (_nearestConvIndex >= 0)
-                {
-                    ListenToConversation(_nearestConvIndex);
-                }
+                if (_nearIncident) EnterAct3PickpocketDefense();
+                else if (_nearestConvIndex >= 0) ListenToConversation(_nearestConvIndex);
             }
 
             UpdateStateMetersHUD();
@@ -631,18 +645,20 @@ namespace MiniGames.DivanCouncil
                 environment.MarkConversationListened(idx);
             }
 
-            _dialogueSpeakerText.text = c.SpeakerGroupTitle;
-            _dialogueBodyText.text = c.Line1 + "\n\n" + c.Line2;
-            _dialogueBoxPanel.SetActive(true);
-            _dialogueHideTimer = 7.5f;
+            ShowSubtitle(SpeakerMerchant + c.Line1 + "\n" + c.Line2, 6.8f);
             PlaySfx("eavesdrop", 0.72f);
 
             if (!_incidentUnlocked && _listenedCount >= requiredConversationsBeforeIncident)
             {
                 _incidentUnlocked = true;
                 if (environment.IncidentMarker != null) environment.IncidentMarker.gameObject.SetActive(true);
-                PlaySfx("shout_alert", 0.90f);
-                ShowFeedback("İMDAT! YANKESİCİ VAR!", "Kuzey tarafta bir yankesici yaşlı adamın kesesini çalıyor — koş ve [E] ile müdahale et!", new Color(1f, 0.36f, 0.28f), 4.5f);
+                PlaySfx("shout_alert", 0.88f);
+                ObjectiveHUD.Set("Yaşlı adama yardım et", "Kuzey taraftaki yankesiciye [E] ile müdahale et");
+                ShowSubtitle(SpeakerElder + "\"İmdat! Kesemi çaldı! Durdurun şu yankesiciyi!\"", 4.8f);
+            }
+            else if (!_incidentUnlocked)
+            {
+                ObjectiveHUD.SetDetail("Dinlenen konuşma: " + _listenedCount + " / " + requiredConversationsBeforeIncident);
             }
         }
 
@@ -650,7 +666,6 @@ namespace MiniGames.DivanCouncil
         {
             float dt = Time.deltaTime;
 
-            // Hafif kamera sarsıntısı
             Vector3 baseCamPos = DivanBazaarEnvironment.IncidentAnchor + new Vector3(0f, 1.66f, -0.45f);
             if (_cameraShake > 0f)
             {
@@ -673,9 +688,9 @@ namespace MiniGames.DivanCouncil
 
                     _activeThiefIndex = Random.Range(0, 3);
                     _lungeTimer = 0f;
-                    string dirName = _activeThiefIndex == 0 ? "SOLDAN [A]" : (_activeThiefIndex == 1 ? "ÖNDEN [W]" : "SAĞDAN [D]");
-                    _defensePromptText.text = dirName + " KESENE UZANIYOR!  (A / W / D veya Space / Sol Tık)";
-                    _defensePromptText.color = new Color(1f, 0.42f, 0.30f);
+                    string dirName = _activeThiefIndex == 0 ? "Soldan [A]" : (_activeThiefIndex == 1 ? "Önden [W]" : "Sağdan [D]");
+                    _defensePromptText.text = dirName + " kesene uzanıyor  —  Savuştur (A / W / D veya Space)";
+                    _defensePromptText.color = new Color(1f, 0.88f, 0.64f);
                 }
                 UpdateDefenseUI();
                 return;
@@ -687,10 +702,9 @@ namespace MiniGames.DivanCouncil
 
             if (_defenseProgressFill != null)
             {
-                _defenseProgressFill.rectTransform.sizeDelta = new Vector2(614f * progress, -6f);
+                _defenseProgressFill.rectTransform.sizeDelta = new Vector2(714f * progress, -6f);
             }
 
-            // Oyuncu savuşturma girdisi
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
             bool pointerOverUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
@@ -713,29 +727,26 @@ namespace MiniGames.DivanCouncil
             if (pressedDir >= 0 || genericParry)
             {
                 bool correctDir = genericParry || pressedDir == _activeThiefIndex;
-                if (correctDir && progress >= 0.22f)
+                if (correctDir && progress >= 0.20f)
                 {
-                    // Başarıyla itip savuşturdu!
                     _lungesParried++;
                     _lungesResolved++;
-                    _cameraShake = 0.22f;
+                    _cameraShake = 0.20f;
                     PlaySfx("shove_parry", 0.85f);
-                    ShowFeedback("SAVUŞTURDUN!", "Yankesiciyi geriye itip keseni korudun!", new Color(0.45f, 0.96f, 0.56f), 1.3f);
+                    ShowSubtitle(SpeakerThought + "Hamleyi zamanında savuşturdun.", 1.4f);
                     ResetActiveLunge();
                     return;
                 }
                 else
                 {
-                    // Yanlış yöne hamle -> Kesenin ucundan çaldılar!
-                    ApplyPickpocketSteal("Yanlış yöne döndün — yankesici kesenden 20 Akçe kaptı!");
+                    ApplyPickpocketSteal("Yanlış yöne döndün — kesenden 20 Akçe kaptılar.");
                     return;
                 }
             }
 
-            // Süre doldu -> Yankesici kesene ulaştı!
             if (progress >= 1f)
             {
-                ApplyPickpocketSteal("Geç kaldın — yankesici kesenden 20 Akçe çaldı!");
+                ApplyPickpocketSteal("Geç kaldın — yankesici kesenden 20 Akçe aldı.");
             }
         }
 
@@ -743,10 +754,10 @@ namespace MiniGames.DivanCouncil
         {
             _playerPurseCoins = Mathf.Max(0, _playerPurseCoins - 20);
             _lungesResolved++;
-            _cameraShake = 0.38f;
-            _damageFlashAlpha = 0.42f;
+            _cameraShake = 0.36f;
+            _damageFlashAlpha = 0.38f;
             PlaySfx("coin_steal", 0.85f);
-            ShowFeedback("KESENDEN ÇALDILAR!", message, new Color(1f, 0.30f, 0.26f), 1.5f);
+            ShowSubtitle(SpeakerThief + message, 1.8f);
             ResetActiveLunge();
         }
 
@@ -756,8 +767,8 @@ namespace MiniGames.DivanCouncil
             _activeThiefIndex = -1;
             _betweenLungesTimer = 0.65f;
             if (_defenseProgressFill != null) _defenseProgressFill.rectTransform.sizeDelta = new Vector2(0f, -6f);
-            _defensePromptText.text = "HAZIRLAN — DİĞER YANKESİCİ GELİYOR...";
-            _defensePromptText.color = new Color(1f, 0.86f, 0.40f);
+            _defensePromptText.text = "Dikkatli ol — sıradaki hamle geliyor...";
+            _defensePromptText.color = new Color(0.92f, 0.88f, 0.78f);
             UpdateDefenseUI();
         }
 
@@ -765,12 +776,14 @@ namespace MiniGames.DivanCouncil
         {
             _act = DivanGameAct.Act4_Summary;
             _defensePanel.SetActive(false);
+            _subtitlePanel.SetActive(false);
             environment.RevealAllPickpockets(false);
+            ObjectiveHUD.Hide();
             PlaySfx("victory", 0.85f);
 
             string reputation = DivanCouncilData.EvaluateRulerReputation(_peopleTrust, _armyMorale, _treasury);
-            _hud.SummaryTitleText.text = "DİVAN & ÇARŞI GÖREVİ TAMAMLANDI";
-            _hud.SummaryTitleText.color = new Color(0.98f, 0.84f, 0.38f);
+            _hud.SummaryTitleText.text = "Divan ve Çarşı Tamamlandı";
+            _hud.SummaryTitleText.color = new Color(0.97f, 0.83f, 0.45f);
             _hud.SummaryScoreText.text = reputation;
             _hud.SummaryScoreText.fontSize = 30f;
 
@@ -778,8 +791,8 @@ namespace MiniGames.DivanCouncil
             sb.Append("Halk Güveni: ").Append(_peopleTrust)
               .Append("   •   Asker Morali: ").Append(_armyMorale)
               .Append("   •   Hazine: ").Append(_treasury).Append("\n")
-              .Append("Yaşlı Adamın Kesesi Kurtarıldı  •  Kendi Kesende Kalan: ").Append(_playerPurseCoins).Append(" / 100 Akçe\n\n")
-              .Append("Yaşlı Adam: \"Sağ olasın yiğit yabancı! Keşke saraydakiler de senin gibi halkın içine inse...\"");
+              .Append("Yaşlı adamın kesesi kurtarıldı   •   Kendi kesende kalan: ").Append(_playerPurseCoins).Append(" / 100 Akçe\n\n")
+              .Append("<i>\"Sağ olasın yiğit yabancı. Keşke saraydakiler de senin gibi halkın içine inse...\"</i>");
 
             _hud.SummaryDetailsText.text = sb.ToString();
             _hud.SummaryPanel.SetActive(true);
@@ -789,26 +802,12 @@ namespace MiniGames.DivanCouncil
         {
             if (_hud == null) return;
             _hud.ScoreText.text = "Halk: " + _peopleTrust + "  •  Asker: " + _armyMorale + "  •  Hazine: " + _treasury;
-
-            if (_act == DivanGameAct.Act1_DivanDecrees)
-            {
-                _hud.AttemptsText.text = "1. Perde: Divan Meclisi (Belge " + Mathf.Min(_currentDecreeIndex + 1, _decrees.Length) + "/" + _decrees.Length + ")";
-                _hud.HistoryText.text = "Belgeleri incele, [1] veya [2] ile mühürle";
-            }
-            else if (_act == DivanGameAct.Act2_BazaarEavesdrop)
-            {
-                _hud.AttemptsText.text = _incidentUnlocked
-                    ? "2. Perde: YANKESİCİYE MÜDAHALE ET! (Kuzey Meydan)"
-                    : "2. Perde: Çarşıda Esnafı Dinle (" + _listenedCount + " / " + _conversations.Length + ")";
-                _hud.HistoryText.text = Cursor.lockState == CursorLockMode.Locked
-                    ? "Tebdil-i Kıyafet • Fare Kilitli (Esc: Çık)"
-                    : "Tebdil-i Kıyafet • Fare için ekrana tıkla";
-            }
-            else if (_act == DivanGameAct.Act3_PickpocketDefense)
-            {
-                _hud.AttemptsText.text = "3. Perde: Yankesicilerden Keseni Koru!";
-                _hud.HistoryText.text = "Kesen: " + _playerPurseCoins + " Akçe";
-            }
+            _hud.AttemptsText.text = _act == DivanGameAct.Act1_DivanDecrees
+                ? "Divan Meclisi"
+                : (_act == DivanGameAct.Act2_BazaarEavesdrop ? "Çarşı (Tebdil-i Kıyafet)" : "Çarşı Meydanı");
+            _hud.HistoryText.text = _act == DivanGameAct.Act2_BazaarEavesdrop
+                ? (Cursor.lockState == CursorLockMode.Locked ? "Fare kilitli (Esc ile aç)" : "Etrafa bakmak için ekrana tıkla")
+                : "";
         }
 
         private void UpdateDefenseUI()
@@ -817,34 +816,58 @@ namespace MiniGames.DivanCouncil
             {
                 _purseText.text = "Kesen: " + _playerPurseCoins + " Akçe   •   Savuşturulan: " + _lungesParried + " / " + pickpocketLungeCount;
             }
+            ObjectiveHUD.SetDetail("Savuşturulan: " + _lungesParried + " / " + pickpocketLungeCount + "  •  Kese: " + _playerPurseCoins + " Akçe");
             UpdateStateMetersHUD();
         }
 
-        private void ShowFeedback(string title, string subtitle, Color color, float duration)
+        private void SetCenterPrompt(string text)
         {
-            if (_hud == null) return;
-            _hud.FeedbackTitleText.text = title;
-            _hud.FeedbackTitleText.color = color;
-            _hud.FeedbackSubtitleText.text = subtitle;
-            _hud.FeedbackGroup.alpha = 1f;
-            _feedbackTimer = duration;
+            if (_centerPromptText == null) return;
+            bool show = !string.IsNullOrEmpty(text);
+            if (show) _centerPromptText.text = text;
+            if (_centerPromptText.gameObject.activeSelf != show) _centerPromptText.gameObject.SetActive(show);
         }
 
-        private void UpdateFeedbackFade()
+        private void ShowSubtitle(string text, float seconds)
         {
-            if (_hud == null || _hud.FeedbackGroup == null) return;
-            if (_feedbackTimer > 0f)
+            if (_subtitleText == null || _subtitlePanel == null) return;
+            _subtitleText.text = text;
+            _subtitlePanel.SetActive(true);
+            _subtitleTimer = seconds;
+        }
+
+        private void UpdateSubtitleAndFlash()
+        {
+            float dt = Time.deltaTime;
+            if (_subtitleTimer > 0f)
             {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer < 0.6f) _hud.FeedbackGroup.alpha = Mathf.Clamp01(_feedbackTimer / 0.6f);
+                _subtitleTimer -= dt;
+                if (_subtitleTimer <= 0f && _subtitlePanel != null) _subtitlePanel.SetActive(false);
+            }
+            if (_damageFlashOverlay != null && _damageFlashAlpha > 0f)
+            {
+                _damageFlashAlpha = Mathf.MoveTowards(_damageFlashAlpha, 0f, dt * 1.3f);
+                _damageFlashOverlay.color = new Color(0.76f, 0.08f, 0.08f, _damageFlashAlpha);
             }
         }
 
-        private void UpdateDamageFlash()
+        private IEnumerator FadeRoutine(float targetAlpha, float duration)
         {
-            if (_damageFlashOverlay == null) return;
-            _damageFlashAlpha = Mathf.MoveTowards(_damageFlashAlpha, 0f, Time.deltaTime * 1.3f);
-            _damageFlashOverlay.color = new Color(0.82f, 0.08f, 0.08f, _damageFlashAlpha);
+            float start = _fadeAlpha;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                SetFadeAlpha(Mathf.Lerp(start, targetAlpha, Mathf.Clamp01(t / duration)));
+                yield return null;
+            }
+            SetFadeAlpha(targetAlpha);
+        }
+
+        private void SetFadeAlpha(float a)
+        {
+            _fadeAlpha = Mathf.Clamp01(a);
+            if (_fadeImage != null) _fadeImage.color = new Color(0f, 0f, 0f, _fadeAlpha);
         }
 
         private void PlaySfx(string key, float volume)

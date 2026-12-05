@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text;
 using Game.Core;
 using TMPro;
@@ -19,6 +20,11 @@ namespace MiniGames.PickpocketAndPlague
 
     public class PickpocketPlagueManager : MonoBehaviour
     {
+        private const string SpeakerThought = "<color=#B9C8FF><i>İçinden</i></color>\n";
+        private const string SpeakerCrowd = "<color=#F2D27A><b>Meydan</b></color>\n";
+        private const string SpeakerDoctor = "<color=#8FD0CF><b>Hekim</b></color>\n";
+        private const string SpeakerRelief = "<color=#A8D8B0><b>Dağıtım</b></color>\n";
+
         [Header("Oyun Ayarları")]
         public float catchDistance = 2.8f;
         public float reliefInteractDistance = 3.8f;
@@ -31,20 +37,21 @@ namespace MiniGames.PickpocketAndPlague
         private AudioSource _audioSource;
         private TrainingHUDRefs _hud;
 
-        // Ortak Etkileşim Çubuğu (1. ve 3B. Perde)
-        private GameObject _actionPromptPanel;
-        private TextMeshProUGUI _actionPromptText;
+        // Ortak sinematik öğeler (Yalın'ın HUD diliyle uyumlu)
+        private Image _crosshairDot;
+        private TextMeshProUGUI _centerPromptText;
+        private GameObject _subtitlePanel;
+        private TextMeshProUGUI _subtitleText;
+        private float _subtitleTimer;
+        private Image _fadeImage;
+        private float _fadeAlpha;
 
-        // 2. Perde: Kimlik Açıklama & Hüküm Paneli
+        // 2. Perde: Hüküm Kartı
         private GameObject _verdictPanel;
-        private TextMeshProUGUI _verdictHeaderText;
-        private TextMeshProUGUI _verdictBodyText;
-        private Button[] _verdictButtons = new Button[3];
         private TextMeshProUGUI[] _verdictButtonLabels = new TextMeshProUGUI[3];
 
-        // 2B. Perde: Halkın Bölünmüş Tepkisi & Veba Geçişi Paneli
+        // 2B. Perde: Halk Tepkisi & Veba Geçiş Kartı
         private GameObject _reactionPanel;
-        private TextMeshProUGUI _reactionTitleText;
         private TextMeshProUGUI _reactionBodyText;
 
         // 3A. Perde: Hekim İstişare Kartı
@@ -65,14 +72,14 @@ namespace MiniGames.PickpocketAndPlague
         private string _chosenVerdictTitle = "";
         private int _publicSupport = 50;
         private int _publicOppose = 50;
-        private int _plagueSeverity = 82; // 0..100 (azaltmaya çalışıyoruz)
+        private int _plagueSeverity = 82;
 
         private bool[] _stationsDispatched = new bool[3];
         private int _dispatchedCount;
         private int _nearestStationIdx = -1;
         private float _chaseElapsed;
         private float _bumpCooldown;
-        private float _feedbackTimer;
+        private bool _isTransitioning;
 
         private void Start()
         {
@@ -80,6 +87,18 @@ namespace MiniGames.PickpocketAndPlague
             SetupCameraAndPlayer();
             SetupAudio();
             BuildHUD();
+
+            MissionBriefing.Show(
+                "YANKESİCİ TAKİBİ VE VEBA SALGINI",
+                "Çarşı kalabalığında yankesiciyi yakala, halk önünde hüküm ver, ardından şehirdeki veba salgınına müdahale et.",
+                new[]
+                {
+                    "Kalabalığın arasından kaçan yankesiciyi [WASD] ve [Shift] ile takip et; yaklaşınca [E] veya [Space] ile yakala.",
+                    "Kimliğini açıkladıktan sonra [1], [2] veya [3] ile hükmünü ver; halkın iki farklı tepkisini gör.",
+                    "Veba salgını başlayınca saray hekimleriyle görüşüp kararları al, ardından avludaki 3 yardım noktasında [E] ile erzak ve ilaç dağıtımını başlat."
+                },
+                "Yürü: WASD  •  Depar: Shift  •  Bak: Fare  •  Etkileşim: E  •  Karar: 1 / 2 / 3  •  [H] Kart  •  [Tab] Çıkış");
+
             StartNewGame();
         }
 
@@ -125,150 +144,202 @@ namespace MiniGames.PickpocketAndPlague
         private void BuildHUD()
         {
             _hud = TrainingHUDBuilder.BuildHUD(
-                "YANKESİCİ TAKİBİ & VEBA SALGINI",
-                "WASD + Fare: Kalabalıkta Koş  •  Shift: Depar  •  [E]: Yakala / Dağıtım Emri  •  [1]/[2]/[3]: Karar Ver  •  R: Yeniden  •  Tab: Ana Dünya",
-                "Ana Dünyaya Dön [Tab]",
+                "Yankesici Takibi ve Veba Salgını",
+                "WASD: Koş  •  Shift: Depar  •  Fare: Bak  •  E: Yakala / Dağıt  •  1 / 2 / 3: Karar  •  H: Nasıl Oynanır  •  Tab: Ana Dünya",
+                "Ana Dünya [Tab]",
                 StartNewGame,
                 () => MiniGameSession.ReturnToHub());
 
-            // Alt Etkileşim Banner'ı
-            RectTransform promptRt = TrainingHUDBuilder.CreatePanel(
-                "ActionPrompt", _hud.RootRect,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 88f), new Vector2(580f, 58f),
-                new Color(0.08f, 0.10f, 0.14f, 0.90f));
-            _actionPromptPanel = promptRt.gameObject;
-            _actionPromptText = TrainingHUDBuilder.CreateText(
-                "ActionPromptText", promptRt, "[E] Yankesiciyi Yakala!", 24f, FontStyles.Bold,
-                new Color(1f, 0.85f, 0.34f), TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            _actionPromptPanel.SetActive(false);
+            ObjectiveHUD.TopOffset = 96f;
 
-            // 2. Perde: Kimlik Açıklama & Hüküm Paneli
+            // Nişan noktası
+            RectTransform dot = TrainingHUDBuilder.CreatePanel(
+                "CrosshairDot", _hud.RootRect,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(6f, 6f), new Color(1f, 1f, 1f, 0.55f));
+            _crosshairDot = dot.GetComponent<Image>();
+            _crosshairDot.raycastTarget = false;
+
+            // Orta-alt etkileşim yazısı (36pt sıcak krem)
+            _centerPromptText = TrainingHUDBuilder.CreateText(
+                "InteractPrompt", _hud.RootRect, "", 36f, FontStyles.Bold,
+                new Color(1f, 0.93f, 0.72f, 1f), TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -110f), new Vector2(960f, 64f));
+            _centerPromptText.gameObject.SetActive(false);
+
+            // Sinematik Altyazı Bandı (1300x160, 30pt, renkli konuşmacı adı)
+            RectTransform subPanel = TrainingHUDBuilder.CreatePanel(
+                "SubtitlePanel", _hud.RootRect,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 92f), new Vector2(1300f, 160f), new Color(0.03f, 0.03f, 0.04f, 0.76f));
+            subPanel.GetComponent<Image>().raycastTarget = false;
+            _subtitlePanel = subPanel.gameObject;
+
+            _subtitleText = TrainingHUDBuilder.CreateText(
+                "SubtitleText", subPanel, "", 30f, FontStyles.Normal, Color.white,
+                TextAlignmentOptions.Center, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            _subtitleText.margin = new Vector4(32f, 14f, 32f, 14f);
+            _subtitleText.lineSpacing = 8f;
+            _subtitlePanel.SetActive(false);
+
+            // 2. Perde: Hüküm Kartı (altın üst şeritli, geniş, rahat okunur)
             RectTransform vCard = TrainingHUDBuilder.CreatePanel(
                 "VerdictCard", _hud.RootRect,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 78f), new Vector2(920f, 380f),
-                new Color(0.11f, 0.10f, 0.13f, 0.95f));
+                new Vector2(0f, 80f), new Vector2(1060f, 430f),
+                new Color(0.09f, 0.08f, 0.09f, 0.95f));
             _verdictPanel = vCard.gameObject;
 
-            _verdictHeaderText = TrainingHUDBuilder.CreateText(
-                "VerdictHeader", vCard, "KİMLİĞİNİ AÇIKLADIN — HALK ÖNÜNDE HÜKÜM VER", 26f, FontStyles.Bold,
-                new Color(1f, 0.84f, 0.36f), TextAlignmentOptions.Center,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -20f), new Vector2(880f, 38f));
+            TrainingHUDBuilder.CreatePanel(
+                "VGoldLine", vCard,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(0f, 5f), new Color(0.96f, 0.78f, 0.36f, 1f));
 
-            _verdictBodyText = TrainingHUDBuilder.CreateText(
-                "VerdictBody", vCard,
-                "Keseyi geri aldın ama yankesici seni tanımadan meydan okudu. Kalabalığın önünde kimliğini açıklamak zorunda kaldın!\nŞimdi tüm çarşı gözlerini sana dikti. Yankesiciler hakkında hükmün nedir?",
-                19f, FontStyles.Normal, new Color(0.92f, 0.91f, 0.88f), TextAlignmentOptions.Center,
+            TrainingHUDBuilder.CreateText(
+                "VerdictHeader", vCard, "Kimliğini Açıkladın — Halk Önünde Hüküm", 32f, FontStyles.Bold,
+                new Color(0.97f, 0.83f, 0.45f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -68f), new Vector2(860f, 74f));
+                new Vector2(0f, -26f), new Vector2(960f, 44f));
+
+            TextMeshProUGUI vBody = TrainingHUDBuilder.CreateText(
+                "VerdictBody", vCard,
+                "Keseyi geri aldın. Kalabalık etrafına toplanınca kimliğini açıklamak zorunda kaldın.\nŞimdi bütün meydan gözlerini sana dikti. Yankesiciler hakkında hükmün nedir?",
+                22f, FontStyles.Normal, new Color(0.92f, 0.91f, 0.88f), TextAlignmentOptions.Center,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -80f), new Vector2(960f, 76f));
+            vBody.lineSpacing = 8f;
 
             Color[] vColors =
             {
-                new Color(0.52f, 0.18f, 0.16f, 0.98f),
-                new Color(0.22f, 0.38f, 0.52f, 0.98f),
-                new Color(0.18f, 0.44f, 0.28f, 0.98f)
+                new Color(0.42f, 0.17f, 0.16f, 0.98f),
+                new Color(0.18f, 0.32f, 0.46f, 0.98f),
+                new Color(0.15f, 0.36f, 0.24f, 0.98f)
             };
             for (int i = 0; i < 3; i++)
             {
                 int captured = i;
-                float y = 148f - i * 64f;
+                float y = 178f - i * 74f;
                 Button btn = TrainingHUDBuilder.CreateButton(
                     "VerdictBtn_" + i, vCard, "",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(0f, y), new Vector2(840f, 54f),
+                    new Vector2(0f, y), new Vector2(960f, 62f),
                     vColors[i],
                     () => ChooseVerdict(captured));
-                _verdictButtons[i] = btn;
                 _verdictButtonLabels[i] = btn.GetComponentInChildren<TextMeshProUGUI>();
-                _verdictButtonLabels[i].fontSize = 18f;
+                _verdictButtonLabels[i].fontSize = 20f;
             }
             _verdictPanel.SetActive(false);
 
-            // 2B. Perde: Halk Tepkisi & Veba Salgını Geçiş Kartı
+            // 2B. Perde: Halk Tepkisi & Veba Geçiş Kartı
             RectTransform rCard = TrainingHUDBuilder.CreatePanel(
                 "CrowdReactionCard", _hud.RootRect,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(820f, 400f),
-                new Color(0.10f, 0.11f, 0.12f, 0.96f));
+                Vector2.zero, new Vector2(980f, 450f),
+                new Color(0.09f, 0.09f, 0.10f, 0.96f));
             _reactionPanel = rCard.gameObject;
 
-            _reactionTitleText = TrainingHUDBuilder.CreateText(
-                "ReactionTitle", rCard, "HALK İKİYE BÖLÜNDÜ...", 30f, FontStyles.Bold,
-                new Color(1f, 0.80f, 0.34f), TextAlignmentOptions.Center,
+            TrainingHUDBuilder.CreatePanel(
+                "RGoldLine", rCard,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(0f, 5f), new Color(0.96f, 0.78f, 0.36f, 1f));
+
+            TrainingHUDBuilder.CreateText(
+                "ReactionTitle", rCard, "Halk İkiye Bölündü", 36f, FontStyles.Bold,
+                new Color(0.97f, 0.83f, 0.45f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -26f), new Vector2(760f, 44f));
+                new Vector2(0f, -32f), new Vector2(880f, 48f));
 
             _reactionBodyText = TrainingHUDBuilder.CreateText(
-                "ReactionBody", rCard, "", 20f, FontStyles.Normal,
+                "ReactionBody", rCard, "", 23f, FontStyles.Normal,
                 new Color(0.92f, 0.92f, 0.90f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 6f), new Vector2(750f, 200f));
+                new Vector2(0f, 8f), new Vector2(880f, 230f));
+            _reactionBodyText.lineSpacing = 10f;
 
             TrainingHUDBuilder.CreateButton(
-                "ContinueToPlagueBtn", rCard, "Saraya Dön — Veba Salgını Baş Gösterdi! [E / Space]",
+                "ContinueToPlagueBtn", rCard, "Saraya Dön — Veba Salgını Başladı  [E / Space]",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 26f), new Vector2(520f, 54f),
-                new Color(0.46f, 0.34f, 0.14f, 1f),
-                EnterAct3ADoctorConsult);
+                new Vector2(0f, 28f), new Vector2(540f, 60f),
+                new Color(0.42f, 0.30f, 0.14f, 1f),
+                () => StartCoroutine(TransitionToPlagueRoutine()));
             _reactionPanel.SetActive(false);
 
-            // 3A. Perde: Hekim İstişare Paneli
+            // 3A. Perde: Hekim İstişare Kartı
             RectTransform dCard = TrainingHUDBuilder.CreatePanel(
                 "DoctorConsultCard", _hud.RootRect,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 82f), new Vector2(880f, 340f),
-                new Color(0.09f, 0.13f, 0.11f, 0.95f));
+                new Vector2(0f, 84f), new Vector2(1060f, 400f),
+                new Color(0.08f, 0.11f, 0.09f, 0.95f));
             _doctorPanel = dCard.gameObject;
 
+            TrainingHUDBuilder.CreatePanel(
+                "DGoldLine", dCard,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(0f, 5f), new Color(0.56f, 0.86f, 0.62f, 1f));
+
             _doctorCounterText = TrainingHUDBuilder.CreateText(
-                "DocCounter", dCard, "HEKİM GÖRÜŞMESİ 1 / 3", 18f, FontStyles.Bold,
-                new Color(0.62f, 0.94f, 0.68f), TextAlignmentOptions.Left,
+                "DocCounter", dCard, "HEKİM GÖRÜŞMESİ 1 / 3", 19f, FontStyles.Bold,
+                new Color(0.58f, 0.88f, 0.64f), TextAlignmentOptions.Left,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(28f, -18f), new Vector2(300f, 28f));
+                new Vector2(40f, -22f), new Vector2(360f, 30f));
+            _doctorCounterText.characterSpacing = 4f;
 
             _doctorNameText = TrainingHUDBuilder.CreateText(
-                "DocName", dCard, "Hekimbaşı", 18f, FontStyles.Italic,
-                new Color(0.92f, 0.86f, 0.64f), TextAlignmentOptions.Right,
+                "DocName", dCard, "", 19f, FontStyles.Italic,
+                new Color(0.88f, 0.84f, 0.70f), TextAlignmentOptions.Right,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-28f, -18f), new Vector2(360f, 28f));
+                new Vector2(-40f, -22f), new Vector2(400f, 30f));
 
             _doctorTitleText = TrainingHUDBuilder.CreateText(
-                "DocTitle", dCard, "KARANTİNA", 28f, FontStyles.Bold,
-                Color.white, TextAlignmentOptions.Center,
+                "DocTitle", dCard, "", 32f, FontStyles.Bold,
+                new Color(0.96f, 0.94f, 0.84f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -52f), new Vector2(820f, 40f));
+                new Vector2(0f, -64f), new Vector2(960f, 44f));
 
             _doctorBodyText = TrainingHUDBuilder.CreateText(
-                "DocBody", dCard, "", 20f, FontStyles.Normal,
-                new Color(0.90f, 0.94f, 0.90f), TextAlignmentOptions.Center,
+                "DocBody", dCard, "", 24f, FontStyles.Normal,
+                new Color(0.92f, 0.94f, 0.92f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 14f), new Vector2(810f, 105f));
+                new Vector2(0f, 14f), new Vector2(960f, 125f));
+            _doctorBodyText.lineSpacing = 10f;
 
             Button docA = TrainingHUDBuilder.CreateButton(
                 "DocOptA", dCard, "",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(-212f, 22f), new Vector2(396f, 88f),
-                new Color(0.16f, 0.44f, 0.30f, 0.98f),
+                new Vector2(-248f, 26f), new Vector2(472f, 102f),
+                new Color(0.15f, 0.36f, 0.25f, 0.98f),
                 () => ChooseDoctorOption(true));
             _docOptALabel = docA.GetComponentInChildren<TextMeshProUGUI>();
-            _docOptALabel.fontSize = 18f;
+            _docOptALabel.fontSize = 21f;
+            _docOptALabel.lineSpacing = 6f;
 
             Button docB = TrainingHUDBuilder.CreateButton(
                 "DocOptB", dCard, "",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(212f, 22f), new Vector2(396f, 88f),
-                new Color(0.42f, 0.32f, 0.16f, 0.98f),
+                new Vector2(248f, 26f), new Vector2(472f, 102f),
+                new Color(0.38f, 0.28f, 0.15f, 0.98f),
                 () => ChooseDoctorOption(false));
             _docOptBLabel = docB.GetComponentInChildren<TextMeshProUGUI>();
-            _docOptBLabel.fontSize = 18f;
+            _docOptBLabel.fontSize = 21f;
+            _docOptBLabel.lineSpacing = 6f;
             _doctorPanel.SetActive(false);
+
+            // Sinematik Ekran Kararması (en üstte)
+            RectTransform fadeRt = TrainingHUDBuilder.CreatePanel(
+                "ScreenFade", _hud.RootRect, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            _fadeImage = fadeRt.GetComponent<Image>();
+            _fadeImage.raycastTarget = false;
         }
 
         public void StartNewGame()
         {
+            StopAllCoroutines();
+            _isTransitioning = false;
+            SetFadeAlpha(0f);
+
             _verdicts = PickpocketPlagueData.CreateVerdicts();
             _consultations = PickpocketPlagueData.CreatePlagueConsultations();
             _consultIndex = 0;
@@ -294,12 +365,16 @@ namespace MiniGames.PickpocketAndPlague
             _verdictPanel.SetActive(false);
             _reactionPanel.SetActive(false);
             _doctorPanel.SetActive(false);
+            _subtitlePanel.SetActive(false);
+            _centerPromptText.gameObject.SetActive(false);
+            _crosshairDot.enabled = true;
             _hud.SummaryPanel.SetActive(false);
 
             _fpsPlayer.SetInputLocked(false);
             _fpsPlayer.Initialize(mainCamera, PickpocketPlagueEnvironment.MarketPlayerSpawn, 0f);
 
-            ShowFeedback("YANKESİCİYİ TAKİP ET!", "Kalabalığın arasından kaçıyor — [Shift] ile depar atıp yaklaşınca [E] ile keseyi geri al!", new Color(1f, 0.82f, 0.30f), 3.6f);
+            ObjectiveHUD.Set("Kalabalıkta yankesiciyi yakala", "Shift ile depar at, yaklaşınca [E] ile keseyi geri al");
+            ShowSubtitle(SpeakerThought + "Kalabalığın arasına karıştı. Altın keseyi bırakmadan onu yakalamalıyım.", 3.8f);
             UpdateHUD();
         }
 
@@ -307,7 +382,8 @@ namespace MiniGames.PickpocketAndPlague
         {
             _act = PickpocketPlagueAct.Act2_IdentityAndVerdict;
             _fpsPlayer.SetInputLocked(true);
-            _actionPromptPanel.SetActive(false);
+            SetCenterPrompt(null);
+            _crosshairDot.enabled = false;
 
             environment.GatherCrowdForVerdict();
             mainCamera.transform.position = PickpocketPlagueEnvironment.VerdictAnchor + new Vector3(0f, 1.66f, -0.5f);
@@ -318,15 +394,18 @@ namespace MiniGames.PickpocketAndPlague
 
             for (int i = 0; i < 3; i++)
             {
-                _verdictButtonLabels[i].text = "[" + (i + 1) + "] " + _verdicts[i].Title + "  —  <size=15><color=#E8DFC5>" + _verdicts[i].Subtitle + "</color></size>";
+                _verdictButtonLabels[i].text = "<b>[" + (i + 1) + "]</b>  " + _verdicts[i].Title
+                    + "   <size=16><color=#E6DCBE>— " + _verdicts[i].Subtitle + "</color></size>";
             }
             _verdictPanel.SetActive(true);
+            ObjectiveHUD.Set("Halkın önünde hüküm ver", "Verdiğin karar halk arasında farklı görüşler doğuracak");
             UpdateHUD();
         }
 
         public void ChooseVerdict(int index)
         {
-            if (_act != PickpocketPlagueAct.Act2_IdentityAndVerdict) return;
+            if (_act != PickpocketPlagueAct.Act2_IdentityAndVerdict || MissionBriefing.BlocksInput) return;
+
             VerdictOption v = _verdicts[index];
             _chosenVerdictTitle = v.Title;
             _publicSupport = v.SupportPercent;
@@ -338,27 +417,40 @@ namespace MiniGames.PickpocketAndPlague
             _act = PickpocketPlagueAct.Act2B_CrowdReaction;
             _verdictPanel.SetActive(false);
 
-            _reactionTitleText.text = "HALK ARASINDA FARKLI DÜŞÜNCELER DOĞDU";
             _reactionBodyText.text =
-                "Verdiğin Hüküm: <b>" + v.Title + "</b>  (Destek: %" + _publicSupport + "  •  Karşı Çıkan: %" + _publicOppose + ")\n\n" +
-                "<color=#8BF59E>" + v.SupporterVoice + "</color>\n" +
-                "<color=#FF9988>" + v.OpposerVoice + "</color>\n\n" +
-                "<i>Bir süre sonra şehirde <b>VEBA SALGINI</b> baş gösterdi! Sarayda büyük endişe var — derhal hekimlerle görüşmelisin.</i>";
+                "Verdiğin Hüküm: <b>" + v.Title + "</b>   (Destek: %" + _publicSupport + "  •  Karşıt: %" + _publicOppose + ")\n\n" +
+                "<color=#A8D8B0>" + v.SupporterVoice + "</color>\n" +
+                "<color=#E89A8A>" + v.OpposerVoice + "</color>\n\n" +
+                "<i>Bir süre sonra şehirde <b>veba salgını</b> baş gösterdi. Sarayda endişe büyüyor — derhal hekimlerle görüşmelisin.</i>";
             _reactionPanel.SetActive(true);
+            ObjectiveHUD.Set("Saraya dön", "Şehirde veba salgını baş gösterdi");
             UpdateHUD();
         }
 
-        private void EnterAct3ADoctorConsult()
+        private IEnumerator TransitionToPlagueRoutine()
+        {
+            if (_isTransitioning) yield break;
+            _isTransitioning = true;
+            _reactionPanel.SetActive(false);
+
+            yield return FadeRoutine(1f, 0.45f);
+            EnterAct3ADoctorConsultImmediate();
+            yield return FadeRoutine(0f, 0.55f);
+
+            _isTransitioning = false;
+        }
+
+        private void EnterAct3ADoctorConsultImmediate()
         {
             _act = PickpocketPlagueAct.Act3A_DoctorConsult;
             SetAtmosphere(isPlague: true);
-            _reactionPanel.SetActive(false);
 
             mainCamera.transform.position = PickpocketPlagueEnvironment.PlagueDoctorCamPos;
             mainCamera.transform.LookAt(PickpocketPlagueEnvironment.PlagueDoctorLookTarget);
 
             _consultIndex = 0;
             _doctorPanel.SetActive(true);
+            ObjectiveHUD.Set("Hekimlerle salgını görüş", "Görüşme 1 / " + _consultations.Length);
             DisplayCurrentDoctorConsult();
             UpdateHUD();
         }
@@ -367,17 +459,19 @@ namespace MiniGames.PickpocketAndPlague
         {
             PlagueConsultIssue c = _consultations[_consultIndex];
             _doctorCounterText.text = "HEKİM GÖRÜŞMESİ " + (_consultIndex + 1) + " / " + _consultations.Length;
-            _doctorNameText.text = "Görüşülen: " + c.DoctorName;
+            _doctorNameText.text = c.DoctorName;
             _doctorTitleText.text = c.Title;
             _doctorBodyText.text = c.Body;
 
-            _docOptALabel.text = "[1] " + c.OptionA.Label + "\n<size=15><color=#B5F2B8>" + c.OptionA.Hint + "</color></size>";
-            _docOptBLabel.text = "[2] " + c.OptionB.Label + "\n<size=15><color=#F6DE8A>" + c.OptionB.Hint + "</color></size>";
+            _docOptALabel.text = "<b>[1]</b>  " + c.OptionA.Label + "\n<size=16><color=#A8D8B0>" + c.OptionA.Hint + "</color></size>";
+            _docOptBLabel.text = "<b>[2]</b>  " + c.OptionB.Label + "\n<size=16><color=#F5C75C>" + c.OptionB.Hint + "</color></size>";
+
+            ObjectiveHUD.SetDetail("Görüşme " + (_consultIndex + 1) + " / " + _consultations.Length);
         }
 
         public void ChooseDoctorOption(bool choseA)
         {
-            if (_act != PickpocketPlagueAct.Act3A_DoctorConsult) return;
+            if (_act != PickpocketPlagueAct.Act3A_DoctorConsult || MissionBriefing.BlocksInput) return;
 
             PlagueConsultIssue c = _consultations[_consultIndex];
             PlagueConsultOption opt = choseA ? c.OptionA : c.OptionB;
@@ -387,7 +481,7 @@ namespace MiniGames.PickpocketAndPlague
             _publicOppose = 100 - _publicSupport;
 
             PlaySfx("verdict_gavel", 0.80f);
-            ShowFeedback("TEDBİR EMREDİLDİ", opt.OutcomeText, new Color(0.68f, 0.96f, 0.72f), 2.5f);
+            ShowSubtitle(SpeakerDoctor + opt.OutcomeText, 3.0f);
 
             _consultIndex++;
             if (_consultIndex < _consultations.Length)
@@ -405,21 +499,27 @@ namespace MiniGames.PickpocketAndPlague
         {
             _act = PickpocketPlagueAct.Act3B_ReliefDispatch;
             _doctorPanel.SetActive(false);
+            _crosshairDot.enabled = true;
 
             _fpsPlayer.SetInputLocked(false);
             _fpsPlayer.Initialize(mainCamera, PickpocketPlagueEnvironment.PlaguePlayerSpawn, 0f);
 
-            ShowFeedback("YİYECEK VE İLAÇ DAĞITIMINI BAŞLAT!", "Avludaki 3 yardım noktasına gidip [E] ile erzak ve ilaç dağıtımını bizzat emret!", new Color(1f, 0.84f, 0.36f), 4.0f);
+            ObjectiveHUD.Set("Yiyecek ve ilaç dağıtımını emret", "Tamamlanan nokta: 0 / 3");
+            ShowSubtitle(SpeakerThought + "Avludaki üç yardım noktasına gidip yiyecek ve ilaç dağıtımını bizzat başlatmalıyım.", 4.2f);
             UpdateHUD();
         }
 
         private void Update()
         {
+            if (MissionBriefing.BlocksInput) return;
+
             HandleGlobalShortcuts();
-            UpdateFeedbackFade();
+            UpdateSubtitleTimer();
 
             float dt = Time.deltaTime;
             environment.UpdateMarketActors(dt, _fpsPlayer != null ? _fpsPlayer.transform.position : Vector3.zero);
+
+            if (_isTransitioning) return;
 
             switch (_act)
             {
@@ -454,7 +554,6 @@ namespace MiniGames.PickpocketAndPlague
             _chaseElapsed += dt;
             if (_bumpCooldown > 0f) _bumpCooldown -= dt;
 
-            // Oyuncuyu çarşı duvarları içinde tut + kalabalığa çarpınca hafif itme
             Vector3 p = _fpsPlayer.transform.position;
             p.x = Mathf.Clamp(p.x, -15.5f, 15.5f);
             p.z = Mathf.Clamp(p.z, -15.5f, 15.5f);
@@ -478,18 +577,13 @@ namespace MiniGames.PickpocketAndPlague
             }
             _fpsPlayer.transform.position = p;
 
-            // Yankesiciye mesafe kontrolü
             float thiefDist = Vector2.Distance(
                 new Vector2(p.x, p.z),
                 new Vector2(environment.ThiefTransform.position.x, environment.ThiefTransform.position.z));
 
-            bool canCatch = thiefDist <= catchDistance;
-            _actionPromptPanel.SetActive(canCatch);
-            if (canCatch)
+            if (thiefDist <= catchDistance)
             {
-                _actionPromptText.text = "[E] veya [Space] — YANKESİCİYİ YAKALA & KESEYİ AL!";
-                _actionPromptText.color = new Color(1f, 0.85f, 0.30f);
-
+                SetCenterPrompt("[E]  Yankesiciyi yakala ve keseyi al");
                 Keyboard kb = Keyboard.current;
                 if (kb != null && (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
                 {
@@ -497,7 +591,12 @@ namespace MiniGames.PickpocketAndPlague
                     return;
                 }
             }
+            else
+            {
+                SetCenterPrompt(null);
+            }
 
+            ObjectiveHUD.SetDetail("Yankesiciye mesafe: " + thiefDist.ToString("0.0") + " m");
             UpdateHUD();
         }
 
@@ -516,7 +615,7 @@ namespace MiniGames.PickpocketAndPlague
             if (kb == null) return;
             if (kb.eKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)
             {
-                EnterAct3ADoctorConsult();
+                StartCoroutine(TransitionToPlagueRoutine());
             }
         }
 
@@ -553,10 +652,7 @@ namespace MiniGames.PickpocketAndPlague
 
             if (_nearestStationIdx >= 0)
             {
-                _actionPromptPanel.SetActive(true);
-                _actionPromptText.text = "[E] Dağıtım Emri Ver: " + environment.ReliefStationNames[_nearestStationIdx];
-                _actionPromptText.color = new Color(0.54f, 0.96f, 0.62f);
-
+                SetCenterPrompt("[E]  " + environment.ReliefStationNames[_nearestStationIdx] + " — Dağıtımı başlat");
                 Keyboard kb = Keyboard.current;
                 if (kb != null && kb.eKey.wasPressedThisFrame)
                 {
@@ -565,7 +661,7 @@ namespace MiniGames.PickpocketAndPlague
             }
             else
             {
-                _actionPromptPanel.SetActive(false);
+                SetCenterPrompt(null);
             }
 
             UpdateHUD();
@@ -581,7 +677,8 @@ namespace MiniGames.PickpocketAndPlague
 
             environment.MarkReliefStationDone(idx);
             PlaySfx("dispatch_crate", 0.85f);
-            ShowFeedback("DAĞITIM BAŞLADI!", environment.ReliefStationNames[idx] + " mahallelere sevk edildi!", new Color(0.48f, 0.96f, 0.58f), 2.4f);
+            ObjectiveHUD.SetDetail("Tamamlanan nokta: " + _dispatchedCount + " / 3  •  Salgın: %" + _plagueSeverity);
+            ShowSubtitle(SpeakerRelief + environment.ReliefStationNames[idx] + " mahallelere sevk edildi.", 2.8f);
 
             if (_dispatchedCount >= _stationsDispatched.Length)
             {
@@ -593,20 +690,23 @@ namespace MiniGames.PickpocketAndPlague
         {
             _act = PickpocketPlagueAct.Act4_Summary;
             _fpsPlayer.SetInputLocked(true);
-            _actionPromptPanel.SetActive(false);
+            SetCenterPrompt(null);
+            _crosshairDot.enabled = false;
+            _subtitlePanel.SetActive(false);
+            ObjectiveHUD.Hide();
             PlaySfx("victory", 0.88f);
 
             bool contained = _plagueSeverity <= 30;
-            _hud.SummaryTitleText.text = contained ? "SALGIN KONTROL ALTINA ALINDI!" : "SALGIN ZORLUKLA DURDURULDU";
-            _hud.SummaryTitleText.color = contained ? new Color(0.48f, 0.96f, 0.58f) : new Color(1f, 0.76f, 0.34f);
-            _hud.SummaryScoreText.text = "Halk Desteği: %" + _publicSupport + "  •  Salgın Riski: %" + _plagueSeverity;
-            _hud.SummaryScoreText.fontSize = 32f;
+            _hud.SummaryTitleText.text = contained ? "Salgın Kontrol Altına Alındı" : "Salgın Zorlukla Durduruldu";
+            _hud.SummaryTitleText.color = contained ? new Color(0.58f, 0.92f, 0.64f) : new Color(0.97f, 0.80f, 0.40f);
+            _hud.SummaryScoreText.text = "Halk Desteği: %" + _publicSupport + "   •   Salgın Riski: %" + _plagueSeverity;
+            _hud.SummaryScoreText.fontSize = 30f;
 
             StringBuilder sb = new StringBuilder();
-            sb.Append("Yankesici Hükmün: ").Append(_chosenVerdictTitle).Append("\n")
+            sb.Append("Yankesici Hükmü: ").Append(_chosenVerdictTitle).Append("\n")
               .Append("Destekleyenler: %").Append(_publicSupport).Append("   •   Karşı Çıkanlar: %").Append(_publicOppose).Append("\n")
-              .Append("Yiyecek, İlaç ve Karantina Emri: 3 / 3 Tamamlandı\n\n")
-              .Append("Kimliğini açıkladığın günden beri halk seni yakından izliyor; salgın krizindeki kararların tahtının kaderini şekillendirdi.");
+              .Append("Yiyecek, İlaç ve Karantina Dağıtımı: 3 / 3 Tamamlandı\n\n")
+              .Append("<i>Kimliğini açıkladığın günden bu yana halk her kararını izliyor; salgın günlerindeki tutumun tahtının kaderini belirledi.</i>");
             _hud.SummaryDetailsText.text = sb.ToString();
             _hud.SummaryPanel.SetActive(true);
         }
@@ -635,48 +735,68 @@ namespace MiniGames.PickpocketAndPlague
 
             if (_act == PickpocketPlagueAct.Act1_CrowdChase)
             {
-                float d = Vector2.Distance(
-                    new Vector2(_fpsPlayer.transform.position.x, _fpsPlayer.transform.position.z),
-                    new Vector2(environment.ThiefTransform.position.x, environment.ThiefTransform.position.z));
-                _hud.ScoreText.text = "Yankesici Mesafesi: " + d.ToString("0.0") + " m";
-                _hud.AttemptsText.text = "1. Perde: Kalabalıkta Yankesiciyi Yakala";
-                _hud.HistoryText.text = "Süre: " + _chaseElapsed.ToString("0.0") + " sn  •  " +
-                    (Cursor.lockState == CursorLockMode.Locked ? "[Fare Kilitli — Esc]" : "[Fare için ekrana tıkla]");
+                _hud.ScoreText.text = "Süre: " + _chaseElapsed.ToString("0.0") + " sn";
+                _hud.AttemptsText.text = "Çarşı Kalabalığı";
+                _hud.HistoryText.text = Cursor.lockState == CursorLockMode.Locked ? "Fare kilitli (Esc ile aç)" : "Etrafa bakmak için ekrana tıkla";
             }
             else if (_act == PickpocketPlagueAct.Act2_IdentityAndVerdict || _act == PickpocketPlagueAct.Act2B_CrowdReaction)
             {
                 _hud.ScoreText.text = "Destek: %" + _publicSupport + "  •  Karşıt: %" + _publicOppose;
-                _hud.AttemptsText.text = "2. Perde: Kimlik Açıklama & Halk Önünde Hüküm";
-                _hud.HistoryText.text = "Kese kurtarıldı — hükmün halkın düşüncesini şekillendirecek";
+                _hud.AttemptsText.text = "Halk Önünde Hüküm";
+                _hud.HistoryText.text = "";
             }
             else
             {
                 _hud.ScoreText.text = "Salgın: %" + _plagueSeverity + "  •  Destek: %" + _publicSupport;
-                _hud.AttemptsText.text = _act == PickpocketPlagueAct.Act3A_DoctorConsult
-                    ? "3. Perde: Saray Hekimleriyle Salgın İstişaresi"
-                    : "3. Perde: Yiyecek & İlaç Dağıtımı (" + _dispatchedCount + " / 3)";
-                _hud.HistoryText.text = "Sarı işaretli yardım noktalarına gidip [E] ile dağıtım emri ver";
+                _hud.AttemptsText.text = _act == PickpocketPlagueAct.Act3A_DoctorConsult ? "Saray Hekim Odası" : "Karantina Avlusu";
+                _hud.HistoryText.text = _act == PickpocketPlagueAct.Act3B_ReliefDispatch
+                    ? (Cursor.lockState == CursorLockMode.Locked ? "Fare kilitli (Esc ile aç)" : "Etrafa bakmak için ekrana tıkla")
+                    : "";
             }
         }
 
-        private void ShowFeedback(string title, string subtitle, Color color, float duration)
+        private void SetCenterPrompt(string text)
         {
-            if (_hud == null) return;
-            _hud.FeedbackTitleText.text = title;
-            _hud.FeedbackTitleText.color = color;
-            _hud.FeedbackSubtitleText.text = subtitle;
-            _hud.FeedbackGroup.alpha = 1f;
-            _feedbackTimer = duration;
+            if (_centerPromptText == null) return;
+            bool show = !string.IsNullOrEmpty(text);
+            if (show) _centerPromptText.text = text;
+            if (_centerPromptText.gameObject.activeSelf != show) _centerPromptText.gameObject.SetActive(show);
         }
 
-        private void UpdateFeedbackFade()
+        private void ShowSubtitle(string text, float seconds)
         {
-            if (_hud == null || _hud.FeedbackGroup == null) return;
-            if (_feedbackTimer > 0f)
+            if (_subtitleText == null || _subtitlePanel == null) return;
+            _subtitleText.text = text;
+            _subtitlePanel.SetActive(true);
+            _subtitleTimer = seconds;
+        }
+
+        private void UpdateSubtitleTimer()
+        {
+            if (_subtitleTimer > 0f)
             {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer < 0.6f) _hud.FeedbackGroup.alpha = Mathf.Clamp01(_feedbackTimer / 0.6f);
+                _subtitleTimer -= Time.deltaTime;
+                if (_subtitleTimer <= 0f && _subtitlePanel != null) _subtitlePanel.SetActive(false);
             }
+        }
+
+        private IEnumerator FadeRoutine(float targetAlpha, float duration)
+        {
+            float start = _fadeAlpha;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                SetFadeAlpha(Mathf.Lerp(start, targetAlpha, Mathf.Clamp01(t / duration)));
+                yield return null;
+            }
+            SetFadeAlpha(targetAlpha);
+        }
+
+        private void SetFadeAlpha(float a)
+        {
+            _fadeAlpha = Mathf.Clamp01(a);
+            if (_fadeImage != null) _fadeImage.color = new Color(0f, 0f, 0f, _fadeAlpha);
         }
 
         private void PlaySfx(string key, float volume)
