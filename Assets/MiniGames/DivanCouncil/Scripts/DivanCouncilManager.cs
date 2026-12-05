@@ -98,9 +98,8 @@ namespace MiniGames.DivanCouncil
 
         private void Start()
         {
-            ConfigureAtmosphere();
-            BuildEnvironmentIfNeeded();
             SetupCameraAndPlayer();
+            BuildEnvironmentIfNeeded();
             SetupAudio();
             BuildHUD();
 
@@ -137,7 +136,7 @@ namespace MiniGames.DivanCouncil
                 envGo.transform.SetParent(transform, false);
                 environment = envGo.AddComponent<DivanBazaarEnvironment>();
             }
-            environment.BuildIfNeeded();
+            environment.BuildIfNeeded(mainCamera);
         }
 
         private void SetupCameraAndPlayer()
@@ -398,9 +397,10 @@ namespace MiniGames.DivanCouncil
         {
             _act = DivanGameAct.Act1_DivanDecrees;
             _fpsPlayer.SetInputLocked(true);
+            environment.ApplyDivanLightingMode();
 
-            mainCamera.transform.position = DivanBazaarEnvironment.DivanSeatCameraPos;
-            mainCamera.transform.LookAt(DivanBazaarEnvironment.DivanSeatLookTarget);
+            mainCamera.transform.position = environment.DivanSeatCameraPos;
+            mainCamera.transform.LookAt(environment.DivanSeatLookTarget);
 
             _divanCardRoot.SetActive(true);
             _transitionPanel.SetActive(false);
@@ -487,6 +487,7 @@ namespace MiniGames.DivanCouncil
         private void EnterAct2BazaarImmediate()
         {
             _act = DivanGameAct.Act2_BazaarEavesdrop;
+            environment.ApplyBazaarLightingMode();
 
             _conversations = DivanCouncilData.BuildBazaarConversations(
                 _peopleTrust, _armyMorale, _treasury,
