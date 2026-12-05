@@ -530,13 +530,13 @@ namespace MiniGames.NightmarePalace
                 new[]
                 {
                     "Sağ üstteki <b>sıcak-soğuk çubuğunu</b> izle: <b>Soğuk</b> = uzaktasın, <b>Ilık</b> = yaklaşıyorsun, <b>Sıcak!</b> = saklanan kardeş çok yakında. Çubuk doldukça yaklaşıyorsun.",
-                    "Kardeşe bakıp " + GameInput.Hint("<b>F</b>", "<b>X</b>") + " ile elinden tut (aynı anda en fazla 2). Kozaya sarılmış olanlarda " + GameInput.Hint("<b>F</b>", "<b>X</b>") + " tuşunu basılı tutup kozayı yırt.",
+                    "Kardeşe bakıp " + GameInput.Hint("<b>E</b>", "<b>X</b>") + " ile elinden tut (aynı anda en fazla 2). Kozaya sarılmış olanlarda " + GameInput.Hint("<b>E</b>", "<b>X</b>") + " tuşunu basılı tutup kozayı yırt.",
                     "Kardeşlerini girişteki turuncu <b>ışıklı daireye</b> götür. Işık güvenlidir: içine girdiğin an elindeki kardeşler kurtulur. Elin doluyken çubuk ışığı gösterir.",
                     "Ağabey koridorda avlanır ama <b>odalara sığmaz</b>. Seni görürse bir odaya ya da ışığa kaç. Yakalanırsan elindeki kardeşler yeniden saklanır; kurtardıkların kurtulmuş kalır.",
                     "Her yakalanışta kâbus hafifler: ağabey yavaşlar, seni daha zor görür. Beş kardeşi de ışığa getirince kâbus biter."
                 },
                 GameInput.Hint(
-                    "Yürü: WASD  •  Bak: Fare  •  Koş: Shift  •  Elinden tut / kozayı yırt: F (basılı tut)  •  Çıkış: Tab",
+                    "Yürü: WASD  •  Bak: Fare  •  Koş: Shift  •  Elinden tut / kozayı yırt: E (basılı tut)  •  Çıkış: Tab",
                     "Yürü: Sol çubuk  •  Bak: Sağ çubuk  •  Koş: L3 / B  •  Elinden tut / kozayı yırt: X (basılı tut)  •  Çıkış: View"));
 
             LockPlayer(true);
@@ -889,7 +889,7 @@ namespace MiniGames.NightmarePalace
 
             if (isCocoon)
             {
-                _hud.SetPrompt(GameInput.Hint("[F] Kozayı yırt (basılı tut)", "[X] Kozayı yırt (basılı tut)"));
+                _hud.SetPrompt(GameInput.Hint("[E] Kozayı yırt (basılı tut)", "[X] Kozayı yırt (basılı tut)"));
                 if (_ripTarget != target)
                 {
                     _ripTarget = target;
@@ -918,7 +918,7 @@ namespace MiniGames.NightmarePalace
                 _hud.SetPrompt("Ellerin dolu — önce onları ışığa götür");
                 return;
             }
-            _hud.SetPrompt(GameInput.Hint("[F] Elinden tut", "[X] Elinden tut"));
+            _hud.SetPrompt(GameInput.Hint("[E] Elinden tut", "[X] Elinden tut"));
             if (GameInput.InteractPressed)
             {
                 PickUp(target);

@@ -5,6 +5,7 @@ using Game.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace MiniGames.TamburGazel
 {
@@ -12,7 +13,9 @@ namespace MiniGames.TamburGazel
     /// TAMBUR VE GAZEL — Lala'nın dershanesinde akşam faslı.
     /// Perde 1: Tambur (ritim oyunu; zorlanınca kolaylaşır, gerekirse geçilir).
     /// Perde 2: Gazel (tamamen isteğe bağlı; puan yok, yalnızca Lala'nın yorumu değişir).
-    /// Sonuç: "saray fısıltısı" + itibar; PlayerPrefs'e yazılır, ardından ana dünyaya dönülür.
+    /// Sonuç: "saray fısıltısı" + itibar; PlayerPrefs'e yazılır.
+    /// Hikâye zinciri (Ahır → Tambur ve Gazel → Saklambaç): sonuç kartından sonra oyuncu ayağa kalkar, odada
+    /// birinci şahıs yürür ve kapıdan çıkınca Saklambaç'a geçilir. Tab / View her an hub'a döndürür.
     /// Sahnede yalnızca kamera ve bu bileşen bulunur; geri kalan her şey çalışma zamanında kurulur.
     /// </summary>
     public class TamburGazelManager : MonoBehaviour
@@ -27,6 +30,12 @@ namespace MiniGames.TamburGazel
 
         private const string RhythmObjective = "Lala'nın tamburuna eşlik et";
         private const string GazelObjective = "İstersen gazeli tamamla — ya da geç";
+        private const string ExitObjective = "Odadan çık";
+
+        // Hikâye zincirinde sıradaki oyun (Saklambaç). Değerler önce Def asset'inden okunur.
+        private const string NextDefResource = "MiniGames/HideAndSeek_Def";
+        private const string NextSceneFallback = "HideAndSeek_Scene";
+        private const string NextIdFallback = "hide_and_seek";
 
         [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
         public Camera mainCamera;
@@ -49,8 +58,25 @@ namespace MiniGames.TamburGazel
             ToDesk,
             Gazel,
             Outro,
-            Result
+            Result,
+            StandUp,
+            ExitRoom,
+            Leaving
         }
+
+        [Header("Odadan Çıkış (hikâye zinciri)")]
+        public float exitEyeHeight = 1.5f;
+        public float exitWalkSpeed = 2.6f;
+        public float exitSprintSpeed = 4.2f;
+        public float exitTriggerDistance = 0.9f;
+
+        private FirstPersonController _player;
+        private Vector3 _lastPlayerPos;
+        private Image _fadeImage;
+        private float _exitDetailTimer;
+        private string _exitDetail;
+        private const float PlayerRadius = 0.28f;
+        private const float PlayerProbeHeight = 0.9f;
 
         private static readonly Color LalaTitleColor = new Color(0.98f, 0.82f, 0.48f, 1f);
 
@@ -552,8 +578,9 @@ namespace MiniGames.TamburGazel
             _phase = Phase.Result;
             ObjectiveHUD.Hide();
             _hud.ControlsHintText.text = GameInput.Hint(
-                "Enter: Ana Dünyaya Dön  •  R: Gazeli Yeniden Yaz  •  Tab: Çıkış",
-                "A: Ana Dünyaya Dön  •  Y: Gazeli Yeniden Yaz  •  View: Çıkış");
+                "Enter: Devam Et (Odadan Çık)  •  R: Gazeli Yeniden Yaz  •  Tab: Ana Dünyaya Dön",
+                "A: Devam Et (Odadan Çık)  •  Y: Gazeli Yeniden Yaz  •  View: Ana Dünyaya Dön");
+            ConfigureContinueButton();
             _hud.FeedbackGroup.alpha = 0f;
             _feedbackTimer = 0f;
 
@@ -602,14 +629,17 @@ namespace MiniGames.TamburGazel
         // ------------------------------------------------------------------
         private void Update()
         {
+            if (_phase == Phase.Leaving) return;
             HandleGlobalShortcuts();
             UpdateFeedbackFade();
             UpdateTamburWobble();
             if (_phase == Phase.Rhythm) UpdateRhythmControlsHint();
+            if (_phase == Phase.ExitRoom) UpdateExitRoom();
         }
 
         private void LateUpdate()
         {
+            if (_phase == Phase.ExitRoom) ResolvePlayerCollision();
             if (mainCamera == null || _cameraScripted) return;
 
             if (_phase == Phase.Intro || _phase == Phase.Rhythm || _phase == Phase.RhythmOutro)
@@ -663,7 +693,7 @@ namespace MiniGames.TamburGazel
                 }
                 else if (_phase == Phase.Result)
                 {
-                    ReturnToMainWorld();
+                    BeginExitRoom();
                 }
             }
         }
@@ -701,6 +731,265 @@ namespace MiniGames.TamburGazel
         // ------------------------------------------------------------------
         // Yardımcılar
         // ------------------------------------------------------------------
+        // ------------------------------------------------------------------
+        // Odadan çıkış (hikâye zinciri: Saklambaç'a geçiş)
+        // ------------------------------------------------------------------
+        private void ConfigureContinueButton()
+        {
+            if (_hud == null || _hud.SummarySwitchButton == null) return;
+            _hud.SummarySwitchButton.onClick.RemoveAllListeners();
+            _hud.SummarySwitchButton.onClick.AddListener(BeginExitRoom);
+            TextMeshProUGUI label = _hud.SummarySwitchButton.GetComponentInChildren<TextMeshProUGUI>();
+            if (label != null)
+            {
+                label.text = GameInput.Hint("Odadan Çık [Enter]", "Odadan Çık [A]");
+                label.fontSize = 19f;
+            }
+        }
+
+        private void BeginExitRoom()
+        {
+            if (_phase != Phase.Result) return;
+            StartCoroutine(ExitRoomSequence());
+        }
+
+        private IEnumerator ExitRoomSequence()
+        {
+            _phase = Phase.StandUp;
+            _cameraScripted = true;
+            _hud.SummaryPanel.SetActive(false);
+            if (_gazel != null)
+            {
+                _gazel.Stop();
+                _gazel.SetVisible(false);
+            }
+            _hud.ScoreText.text = "Akşam Faslı Bitti";
+            _hud.AttemptsText.text = "Lala'nın Dershanesi";
+            _hud.ControlsHintText.text = "Ayağa kalkılıyor...";
+
+            SayLala("Haydi şehzadem, bugünlük bu kadar. Küçük kardeşin kapıda seni soruyordu; harem tarafında bir oyun kurmuşlar.", 4.8f);
+            if (_lala != null) _lala.Nod();
+
+            // Yazı minderinden kalkış noktası: minderin kâğıda ters yönünde, yarım adım geride.
+            Vector3 seat = new Vector3(_env.WritingSeat.x, 0f, _env.WritingSeat.z);
+            Vector3 away = seat - new Vector3(_env.PaperCenter.x, 0f, _env.PaperCenter.z);
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.0001f) away = new Vector3(_env.ExitPoint.x, 0f, _env.ExitPoint.z) - seat;
+            away = away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.back;
+            Vector3 stand = seat + away * 0.55f;
+
+            Vector3 toDoor = _env.ExitPoint - stand;
+            toDoor.y = 0f;
+            float yaw = toDoor.sqrMagnitude > 0.0001f ? Mathf.Atan2(toDoor.x, toDoor.z) * Mathf.Rad2Deg : 0f;
+            Vector3 eye = stand + Vector3.up * exitEyeHeight;
+            Quaternion eyeRot = Quaternion.Euler(0f, yaw, 0f);
+            if (_lala != null) _lala.FaceTowards(eye, false);
+
+            // Kamera kâğıttan doğrulup kapıya döner.
+            Transform cam = mainCamera.transform;
+            Vector3 startPos = cam.position;
+            Quaternion startRot = cam.rotation;
+            float startFov = mainCamera.fieldOfView;
+            Vector3 control = (startPos + eye) * 0.5f + Vector3.up * 0.35f;
+            const float duration = 1.8f;
+            for (float t = 0f; t < 1f;)
+            {
+                t += Time.deltaTime / duration;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
+                cam.position = QuadraticBezier(startPos, control, eye, k);
+                cam.rotation = Quaternion.Slerp(startRot, eyeRot, k);
+                mainCamera.fieldOfView = Mathf.Lerp(startFov, 68f, k);
+                yield return null;
+            }
+
+            GameObject playerGo = new GameObject("TG_Player");
+            _player = playerGo.AddComponent<FirstPersonController>();
+            _player.eyeHeight = exitEyeHeight;
+            _player.walkSpeed = exitWalkSpeed;
+            _player.sprintSpeed = exitSprintSpeed;
+            _player.jumpVelocity = 0f;
+            _player.Initialize(mainCamera, stand, yaw);
+            _lastPlayerPos = _player.transform.position;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            _phase = Phase.ExitRoom;
+            _exitDetail = ExitDetail();
+            ObjectiveHUD.Set(ExitObjective, _exitDetail);
+            _hud.ControlsHintText.text = GameInput.Hint(
+                "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  Tab: Ana Dünyaya Dön",
+                "Sol Çubuk: Yürü  •  Sağ Çubuk: Bak  •  L3 / B: Koş  •  View: Ana Dünyaya Dön");
+        }
+
+        private void UpdateExitRoom()
+        {
+            if (_player == null || _env == null || MissionBriefing.BlocksInput) return;
+
+            Vector3 pp = _player.transform.position;
+            Vector3 doorAxis = _env.ExitPoint - _env.DoorInside;
+            doorAxis.y = 0f;
+            bool passedDoor = doorAxis.sqrMagnitude > 0.0001f
+                              && Vector3.Dot(new Vector3(pp.x - _env.DoorInside.x, 0f, pp.z - _env.DoorInside.z), doorAxis.normalized) > doorAxis.magnitude
+                              && FlatDistance(pp, _env.ExitPoint) < 2.5f;
+            if (FlatDistance(pp, _env.ExitPoint) <= exitTriggerDistance || passedDoor)
+            {
+                StartCoroutine(LeaveToNextSequence());
+                return;
+            }
+
+            _exitDetailTimer -= Time.unscaledDeltaTime;
+            if (_exitDetailTimer <= 0f)
+            {
+                _exitDetailTimer = 0.25f;
+                string d = ExitDetail();
+                if (d != _exitDetail)
+                {
+                    _exitDetail = d;
+                    ObjectiveHUD.SetDetail(d);
+                }
+            }
+        }
+
+        /// <summary>Kapının mesafesi ve oyuncuya göre yönü.</summary>
+        private string ExitDetail()
+        {
+            if (_player == null || mainCamera == null || _env == null) return "Kapı güney duvarında";
+            Vector3 pp = _player.transform.position;
+            float d = FlatDistance(pp, _env.ExitPoint);
+            Vector3 fwd = mainCamera.transform.forward;
+            fwd.y = 0f;
+            Vector3 to = _env.ExitPoint - pp;
+            to.y = 0f;
+            string dir = "ileride";
+            if (fwd.sqrMagnitude > 0.0001f && to.sqrMagnitude > 0.0001f)
+            {
+                float a = Vector3.SignedAngle(fwd, to, Vector3.up);
+                if (Mathf.Abs(a) <= 35f) dir = "ileride";
+                else if (Mathf.Abs(a) >= 135f) dir = "arkanda";
+                else dir = a > 0f ? "sağında" : "solunda";
+            }
+            return "Kemerli kapı: " + Mathf.Max(1, Mathf.RoundToInt(d)) + " m, " + dir + "  •  Saklambaç seni bekliyor";
+        }
+
+        private IEnumerator LeaveToNextSequence()
+        {
+            _phase = Phase.Leaving;
+            if (_player != null) _player.SetInputLocked(true);
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            ObjectiveHUD.Hide();
+            if (_drone != null) _drone.volume = droneVolume * 0.5f;
+
+            EnsureFadeOverlay();
+            const float duration = 1.2f;
+            for (float t = 0f; t < duration; t += Time.deltaTime)
+            {
+                if (_fadeImage != null) _fadeImage.color = new Color(0f, 0f, 0f, t / duration);
+                yield return null;
+            }
+            if (_fadeImage != null) _fadeImage.color = Color.black;
+
+            string scene = NextSceneFallback;
+            string id = NextIdFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(NextDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            if (Application.CanStreamedLevelBeLoaded(scene))
+            {
+                // Dönüş sahnesi/konumu hub'dan girilen yer olarak korunur.
+                MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+            }
+            else
+            {
+                Debug.LogWarning("[TamburGazel] Sonraki sahne Build Settings'te yok: " + scene + " — hub'a donuluyor.");
+                MiniGameSession.ReturnToHub();
+            }
+        }
+
+        private void EnsureFadeOverlay()
+        {
+            if (_fadeImage != null) return;
+            GameObject canvasGo = new GameObject("TG_Fade_Canvas");
+            Canvas canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 300;
+            RectTransform root = canvasGo.GetComponent<RectTransform>();
+            RectTransform fade = TrainingHUDBuilder.CreatePanel(
+                "Fade", root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            _fadeImage = fade.GetComponent<Image>();
+            _fadeImage.raycastTarget = false;
+        }
+
+        /// <summary>FirstPersonController duvarlarla çarpışmaz; odanın mesh collider'larına karşı kayarak çözülür.</summary>
+        private void ResolvePlayerCollision()
+        {
+            if (_player == null) return;
+
+            Vector3 cur = _player.transform.position;
+            Vector3 move = cur - _lastPlayerPos;
+            move.y = 0f;
+            if (move.sqrMagnitude < 0.0000001f)
+            {
+                _lastPlayerPos = cur;
+                return;
+            }
+
+            Vector3 pos = _lastPlayerPos;
+            Vector3 remaining = move;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                float len = remaining.magnitude;
+                if (len < 0.0001f) break;
+                Vector3 dir = remaining / len;
+                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+
+                RaycastHit hit;
+                if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    float travel = Mathf.Max(0f, hit.distance - 0.02f);
+                    pos += dir * travel;
+                    remaining -= dir * travel;
+                    Vector3 n = hit.normal;
+                    n.y = 0f;
+                    if (n.sqrMagnitude > 0.0001f)
+                    {
+                        n.Normalize();
+                        remaining -= Vector3.Dot(remaining, n) * n;
+                    }
+                }
+                else
+                {
+                    pos += remaining;
+                    remaining = Vector3.zero;
+                    break;
+                }
+            }
+
+            Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+            Vector3 delta = resolved - cur;
+            if (delta.sqrMagnitude > 0.0000001f)
+            {
+                _player.transform.position = resolved;
+                if (mainCamera != null) mainCamera.transform.position += delta;
+            }
+            _lastPlayerPos = resolved;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
         private void SayLala(string line, float duration)
         {
             if (_hud == null) return;

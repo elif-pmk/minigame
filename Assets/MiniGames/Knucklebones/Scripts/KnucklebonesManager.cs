@@ -16,6 +16,10 @@ namespace MiniGames.Knucklebones
     {
         public const string LocationName = "PalaceGarden";
 
+        /// <summary>Hikâye zincirinde sonraki adım: uyku vakti, şehzadenin odası (rüyaya geçiş oradaki yatakta).</summary>
+        public const string NextSceneName = "PrinceRoom_Scene";
+        public const string NextMiniGameId = "prince_room";
+
         [Header("Oyun Ayarları")]
         public int bonesPerTur = 7;
         public int turCount = 3;
@@ -51,6 +55,7 @@ namespace MiniGames.Knucklebones
         private AudioSource _sfx;
         private AudioSource _joyAudio;
         private bool _joyActive;
+        private Light _fill;
 
         // Kamera / bakış
         private float _baseYaw;
@@ -157,6 +162,7 @@ namespace MiniGames.Knucklebones
             fill.color = new Color(0.78f, 0.84f, 1f, 1f);
             fill.intensity = 0.35f;
             fill.shadows = LightShadows.None;
+            _fill = fill;
         }
 
         private void OnDisable()
@@ -976,7 +982,7 @@ namespace MiniGames.Knucklebones
             // 3) Büyük abi
             _elder.gameObject.SetActive(true);
             _elder.FacePoint(_throwPoint);
-            _hud.ShowSubtitle("Büyük Abi", "Yeter oyun. Talime.");
+            _hud.ShowSubtitle("Büyük Abi", "Yeter oyun. Yarın şafakta talime.");
             Vector3 startPos = _elder.transform.position;
             Vector3 toPlayer = _throwPoint - startPos;
             toPlayer.y = 0f;
@@ -990,7 +996,168 @@ namespace MiniGames.Knucklebones
             }
 
             yield return new WaitForSeconds(1.0f);
-            LeaveGame();
+            yield return BedtimeEpilogue();
+        }
+
+        // ------------------------------------------------------------------
+        // Uyku vakti epilogu: akşam olur, Lala çocukları yatağa yollar, şehzadenin odasına geçilir.
+        // (Rüyaya geçiş odadaki yatakta yapılır; burada yapılmaz.)
+        // ------------------------------------------------------------------
+
+        private IEnumerator BedtimeEpilogue()
+        {
+            _hud.HideSubtitle();
+            _hud.SetTurn("");
+            ObjectiveHUD.Set("Akşam oluyor", "Güneş saray duvarlarının ardına iniyor.");
+
+            // Büyük abi döner ve gider.
+            if (_elder != null && _elder.gameObject.activeSelf)
+            {
+                StartCoroutine(WalkFigure(_elder, _elderPos, 2.6f, true));
+            }
+            for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_throwPoint);
+            _sibling.SetBow(false);
+            _sibling.FacePoint(_throwPoint);
+
+            // Gün batımı: güneş alçalır ve kızıllaşır, ortam ışığı söner, vinyet hafifler.
+            yield return SunsetRoutine(5.5f);
+
+            // Lala oyuncunun yanına gelir.
+            Vector3 toCenter = _center - _throwPoint;
+            toCenter.y = 0f;
+            toCenter = toCenter.sqrMagnitude > 0.01f ? toCenter.normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, toCenter);
+            Vector3 lalaStop = FlatAtGround(_throwPoint + toCenter * 1.5f + right * 0.9f);
+            yield return WalkFigure(_lala, lalaStop, 2.4f, false);
+            _lala.FacePoint(_throwPoint);
+
+            _hud.ShowSubtitle("Lala", "Güneş battı. Uyku vakti, şehzadem.");
+            yield return new WaitForSeconds(2.8f);
+            _sibling.FacePoint(_lala.transform.position);
+            _hud.ShowSubtitle("Kardeşin", "Bir el daha, Lala… Olmaz mı?");
+            yield return new WaitForSeconds(2.4f);
+            _hud.ShowSubtitle("Lala", "Olmaz. Yarın erken kalkacaksınız. Haydi, herkes odasına.");
+            _sibling.SetBow(true);
+            for (int i = 0; i < _children.Count; i++) _children[i].SetBow(true);
+            ObjectiveHUD.Set("Uyku vakti — odana git", "Lala seni odana götürüyor.");
+            yield return new WaitForSeconds(3.2f);
+            _hud.HideSubtitle();
+
+            // Ekran yavaşça kararır, kısa ara yazı.
+            yield return FadeRoutine(0f, 1f, 2.4f);
+            yield return CaptionRoutine("Akşam ezanı okunurken saray yavaş yavaş sustu.\n"
+                                        + "<size=30>Ellerinde hâlâ annenin adaçayının kokusu vardı…</size>");
+
+            if (_leaving) yield break;
+            _leaving = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            if (Application.CanStreamedLevelBeLoaded(NextSceneName))
+            {
+                MiniGameSession.EnterMiniGame(NextSceneName, NextMiniGameId, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+            }
+            else
+            {
+                Debug.LogWarning("[Knucklebones] Sonraki sahne Build Settings'te yok: " + NextSceneName + " — hub'a dönülüyor.");
+                MiniGameSession.ReturnToHub();
+            }
+        }
+
+        private IEnumerator SunsetRoutine(float duration)
+        {
+            Light sun = RenderSettings.sun;
+            Color sunC0 = sun != null ? sun.color : Color.white;
+            float sunI0 = sun != null ? sun.intensity : 1f;
+            Quaternion sunR0 = sun != null ? sun.transform.rotation : Quaternion.identity;
+            Quaternion sunR1 = sun != null
+                ? Quaternion.Euler(11f, sun.transform.eulerAngles.y - 20f, 0f)
+                : Quaternion.identity;
+
+            Color sky0 = RenderSettings.ambientSkyColor;
+            Color eq0 = RenderSettings.ambientEquatorColor;
+            Color gr0 = RenderSettings.ambientGroundColor;
+            Color sky1 = new Color(0.40f, 0.34f, 0.44f, 1f);
+            Color eq1 = new Color(0.42f, 0.28f, 0.22f, 1f);
+            Color gr1 = new Color(0.14f, 0.11f, 0.10f, 1f);
+
+            float fillI0 = _fill != null ? _fill.intensity : 0f;
+
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
+                if (sun != null)
+                {
+                    sun.color = Color.Lerp(sunC0, new Color(1f, 0.52f, 0.28f, 1f), k);
+                    sun.intensity = Mathf.Lerp(sunI0, 0.6f, k);
+                    sun.transform.rotation = Quaternion.Slerp(sunR0, sunR1, k);
+                }
+                RenderSettings.ambientSkyColor = Color.Lerp(sky0, sky1, k);
+                RenderSettings.ambientEquatorColor = Color.Lerp(eq0, eq1, k);
+                RenderSettings.ambientGroundColor = Color.Lerp(gr0, gr1, k);
+                if (_fill != null)
+                {
+                    _fill.intensity = Mathf.Lerp(fillI0, 0.18f, k);
+                    _fill.color = Color.Lerp(new Color(0.78f, 0.84f, 1f, 1f), new Color(0.55f, 0.58f, 0.95f, 1f), k);
+                }
+                _hud.SetVignette01(Mathf.Lerp(1f, 0.55f, k));
+                yield return null;
+            }
+        }
+
+        private IEnumerator WalkFigure(KnucklebonesNpcFigure fig, Vector3 target, float duration, bool hideAtEnd)
+        {
+            if (fig == null) yield break;
+            Vector3 start = fig.transform.position;
+            target.y = start.y;
+            fig.FacePoint(target);
+            float t = 0f;
+            while (t < duration && fig != null)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
+                float bob = Mathf.Abs(Mathf.Sin(t * 9f)) * 0.04f;
+                fig.transform.position = Vector3.Lerp(start, target, k) + Vector3.up * bob;
+                yield return null;
+            }
+            if (fig == null) yield break;
+            fig.transform.position = target;
+            if (hideAtEnd) fig.gameObject.SetActive(false);
+        }
+
+        private IEnumerator FadeRoutine(float from, float to, float duration)
+        {
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                _hud.SetFade01(Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration))));
+                yield return null;
+            }
+            _hud.SetFade01(to);
+        }
+
+        private IEnumerator CaptionRoutine(string text)
+        {
+            const float fadeIn = 1.2f, hold = 3.4f, fadeOut = 1.0f;
+            float t = 0f;
+            while (t < fadeIn)
+            {
+                t += Time.deltaTime;
+                _hud.SetCaption(text, t / fadeIn);
+                yield return null;
+            }
+            yield return new WaitForSeconds(hold);
+            t = 0f;
+            while (t < fadeOut)
+            {
+                t += Time.deltaTime;
+                _hud.SetCaption(null, 1f - t / fadeOut);
+                yield return null;
+            }
+            _hud.SetCaption(null, 0f);
         }
 
         private IEnumerator LoseSequence()

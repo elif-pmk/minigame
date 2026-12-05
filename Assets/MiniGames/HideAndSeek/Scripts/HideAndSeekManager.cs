@@ -18,6 +18,10 @@ namespace MiniGames.HideAndSeek
         public const string LocationName = "HaremCorridor";
         public const string PrefsKey = "hideseek_found";
 
+        /// <summary>Hikâye zincirinde sonraki adım: annenin odası (Adaçayı). Değerler SageTea_Def.asset ile aynı.</summary>
+        public const string NextSceneName = "SageTea_Scene";
+        public const string NextMiniGameId = "sage_tea";
+
         private enum GameState
         {
             Intro,
@@ -436,11 +440,11 @@ namespace MiniGames.HideAndSeek
                     "Sonra koridorda ve odalarda onu ara. Sağ üstteki <color=#FF8A5C>Sıcak</color> / <color=#F5C75C>Ilık</color> / "
                         + "<color=#79B3FF>Soğuk</color> göstergesi ona ne kadar yakın olduğunu söyler.",
                     "Kıkırdama sesine kulak ver: ses nereden geliyorsa o tarafa yürü.",
-                    "Bir saklanma yerine yaklaşıp ona bak; ekranda <b>[F] Bak</b> yazınca bas. Dolap kapaklarını ve örtüleri böyle açarsın.",
+                    "Bir saklanma yerine yaklaşıp ona bak; ekranda <b>[E] Bak</b> yazınca bas. Dolap kapaklarını ve örtüleri böyle açarsın.",
                     "3 tur oynanır. Süre dolarsa kardeşin kendisi çıkar — ceza yok, bir sonraki tur daha kolay olur."
                 },
                 GameInput.Hint(
-                    "Yürü: WASD   •   Bak: Fare   •   Koş: Shift   •   Bak / Aç: F   •   Kurallar: H   •   Çıkış: Tab",
+                    "Yürü: WASD   •   Bak: Fare   •   Koş: Shift   •   Bak / Aç: E   •   Kurallar: H   •   Çıkış: Tab",
                     "Yürü: Sol çubuk   •   Bak: Sağ çubuk   •   Koş: L3   •   Bak / Aç: X   •   Kurallar: Menu   •   Çıkış: View"));
 
             // Açılış: kardeş çağırır.
@@ -672,10 +676,16 @@ namespace MiniGames.HideAndSeek
             _sibling.FacePoint(p);
 
             _hud.ShowSubtitle(SpeakerSibling + "“Yoruldum. Anneme gidelim mi?”", 4.5f);
-            yield return new WaitForSeconds(5.5f);
+            yield return new WaitForSeconds(4.8f);
 
-            _hud.FadeTo(1f, 0.8f);
-            yield return new WaitForSeconds(0.9f);
+            // Hikâye zinciri: Saklambaç -> Adaçayı (annenin odası).
+            ObjectiveHUD.Set("Annene uğra", "Kardeşin seni annenizin odasına götürüyor.");
+            _sibling.SetJoy(true);
+            _hud.ShowSubtitle(SpeakerSibling + "“Cariye kadın söyledi, annemin başı yine ağrıyormuş… Hadi ağabey, koş!”", 3.6f);
+            yield return new WaitForSeconds(3.4f);
+
+            _hud.FadeTo(1f, 1.1f);
+            yield return new WaitForSeconds(1.3f);
 
             LeaveGame(true);
         }
@@ -993,6 +1003,14 @@ namespace MiniGames.HideAndSeek
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+
+            // Oyun bittiyse hikâye bir sonraki adıma (Adaçayı) geçer; Tab / View ile çıkış geliştirici kısayolu olarak hub'a döner.
+            if (completed && Application.CanStreamedLevelBeLoaded(NextSceneName))
+            {
+                MiniGameSession.EnterMiniGame(NextSceneName, NextMiniGameId, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                return;
+            }
             MiniGameSession.ReturnToHub();
         }
     }

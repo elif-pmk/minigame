@@ -154,7 +154,7 @@ namespace Game.MainGame
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "ANA DÜNYA (BOŞ ARAZİ — FPS)",
-                "WASD / Sol Çubuk: Yürü  •  Fare (Ekrana Tıkla) / Sağ Çubuk: Etrafa Bak  •  Shift / L3: Koş  •  Space / A: Zıpla  •  F / X: Mini-Game'e Gir  •  Tab / View: Rüya Alemi",
+                "WASD / Sol Çubuk: Yürü  •  Fare (Ekrana Tıkla) / Sağ Çubuk: Etrafa Bak  •  Shift / L3: Koş  •  Space / A: Zıpla  •  E / X: Mini-Game'e Gir  •  Tab / View: Rüya Alemi",
                 "Rüya Alemi [Tab]",
                 () => _player.Initialize(mainCamera, Vector3.zero, 0f),
                 () => MiniGameSession.TravelToRealm(MiniGameSession.DreamWorldSceneName));
@@ -213,7 +213,7 @@ namespace Game.MainGame
             _interactPromptText = TrainingHUDBuilder.CreateText(
                 "InteractTitle",
                 banner,
-                "[F / X] Mini-Game'e Gir",
+                "[E / X] Mini-Game'e Gir",
                 26f,
                 FontStyles.Bold,
                 new Color(1f, 0.86f, 0.38f, 1f),
@@ -301,7 +301,7 @@ namespace Game.MainGame
         {
             if (_nearestInteractable != null)
             {
-                ObjectiveHUD.Set(GameInput.Hint("[F] ", "[X] ") + _nearestInteractable.DisplayName + " — gir",
+                ObjectiveHUD.Set(GameInput.Hint("[E] ", "[X] ") + _nearestInteractable.DisplayName + " — gir",
                     _nearestInteractable.Description);
                 return;
             }
@@ -358,7 +358,7 @@ namespace Game.MainGame
                 _interactBanner.SetActive(show);
                 if (show)
                 {
-                    _interactPromptText.text = "[F / X] " + _nearestInteractable.DisplayName;
+                    _interactPromptText.text = "[E / X] " + _nearestInteractable.DisplayName;
                     _interactDescText.text = _nearestInteractable.Description + "  (" + _nearestInteractable.OwnerName + ")";
                 }
             }

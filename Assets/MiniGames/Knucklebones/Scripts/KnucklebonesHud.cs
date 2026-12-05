@@ -21,6 +21,8 @@ namespace MiniGames.Knucklebones
         private TextMeshProUGUI _bannerText;
         private TextMeshProUGUI _subtitleText;
         private GameObject _subtitlePanel;
+        private Image _fadeImage;
+        private TextMeshProUGUI _captionText;
         private GameObject _powerRoot;
         private RectTransform _powerFill;
         private RectTransform _sweetZone;
@@ -100,6 +102,36 @@ namespace MiniGames.Knucklebones
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero);
             _subtitlePanel.SetActive(false);
+
+            // Tam ekran kararma ve ara yazı (uyku vakti epilogu). En son eklenir: her şeyin üstünde kalır.
+            RectTransform fade = TrainingHUDBuilder.CreatePanel(
+                "Fade", root,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            _fadeImage = fade.GetComponent<Image>();
+            _fadeImage.raycastTarget = false;
+
+            _captionText = TrainingHUDBuilder.CreateText(
+                "CaptionText", root, "", 40f, FontStyles.Italic, new Color(0.95f, 0.90f, 0.80f, 1f),
+                TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(1400f, 300f));
+            _captionText.alpha = 0f;
+        }
+
+        /// <summary>Ekranı siyaha karartır (0 = açık, 1 = tamamen siyah).</summary>
+        public void SetFade01(float value01)
+        {
+            if (_fadeImage == null) return;
+            _fadeImage.color = new Color(0f, 0f, 0f, Mathf.Clamp01(value01));
+        }
+
+        /// <summary>Karartmanın üstünde ortada duran ara yazı.</summary>
+        public void SetCaption(string text, float alpha01)
+        {
+            if (_captionText == null) return;
+            if (text != null) _captionText.text = text;
+            _captionText.alpha = Mathf.Clamp01(alpha01);
         }
 
         private void BuildVignette(RectTransform root)

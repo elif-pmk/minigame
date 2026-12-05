@@ -27,6 +27,11 @@ namespace MiniGames.TamburGazel
         public Transform Tambur { get; private set; }
         public bool UsingFallback { get; private set; }
 
+        /// <summary>Odanın kapısı (zemin hizasında): oyuncu buraya yürüyünce odadan çıkılır (MK_Exit).</summary>
+        public Vector3 ExitPoint { get; private set; }
+        /// <summary>Kapının hemen içi (MK_PlayerSpawn); kapı yönünü bulmak için.</summary>
+        public Vector3 DoorInside { get; private set; }
+
         private class FlickerLight
         {
             public Light Light;
@@ -80,6 +85,13 @@ namespace MiniGames.TamburGazel
 
             WritingSeat = writing != null ? writing.position : PaperCenter + (MusicSeat - LalaSeat).normalized * 0.9f - Vector3.up * 0.28f;
             PaperView = paperView != null ? paperView.position : PaperCenter + Vector3.up * 0.6f;
+
+            Transform exit = loc.Marker("Exit");
+            Transform inside = loc.Marker("PlayerSpawn");
+            DoorInside = inside != null ? inside.position : (exit != null ? exit.position : MusicSeat);
+            ExitPoint = exit != null ? exit.position : DoorInside;
+            DoorInside = new Vector3(DoorInside.x, 0f, DoorInside.z);
+            ExitPoint = new Vector3(ExitPoint.x, 0f, ExitPoint.z);
 
             Tambur = loc.Find("Tambur");
             if (Tambur != null)
@@ -173,6 +185,9 @@ namespace MiniGames.TamburGazel
             WritingSeat = new Vector3(2.3f, 0.14f, -0.7f);
             PaperCenter = new Vector3(2.3f, 0.424f, 0.25f);
             PaperView = new Vector3(2.3f, 1.02f, 0.25f);
+            // Yedek odanın kapısı yok: güney duvarının dibindeki nokta çıkış sayılır.
+            DoorInside = new Vector3(-2.5f, 0f, -2.6f);
+            ExitPoint = new Vector3(-2.5f, 0f, -3.15f);
         }
 
         // ------------------------------------------------------------------

@@ -76,7 +76,7 @@ namespace MiniGames.HideAndSeek
 
             // Etkileşim ipucu
             _promptText = TrainingHUDBuilder.CreateText(
-                "InteractPrompt", root, "[F / X] Bak", 38f, FontStyles.Bold, new Color(1f, 0.95f, 0.7f, 1f),
+                "InteractPrompt", root, "[E / X] Bak", 38f, FontStyles.Bold, new Color(1f, 0.95f, 0.7f, 1f),
                 TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, -110f), new Vector2(500f, 60f));
@@ -85,7 +85,7 @@ namespace MiniGames.HideAndSeek
             // Kontrol ipucu
             TrainingHUDBuilder.CreateText(
                 "ControlsHint", root,
-                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  F / X: Bak, Bul  •  H / Menu: Kurallar  •  Tab / View: Çıkış",
+                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  E / X: Bak, Bul  •  H / Menu: Kurallar  •  Tab / View: Çıkış",
                 22f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.82f),
                 TextAlignmentOptions.Bottom,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),

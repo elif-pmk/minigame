@@ -212,7 +212,7 @@ def wall(mb, axis, c, u0, u1, ops=(), t=WALL_T, H=WALL_H, m="plaster", bands=BAN
         sill = o.get("sill", 0.0)
         if sill > 0:
             mb.wbox(axis, c, t, l, r, 0, sill, m)
-            mb.wbox(axis, c, t + 0.06, l - 0.05, r + 0.05, sill - 0.06, sill, "stone_light")  # denizlik
+            mb.wbox(axis, c, t + 0.06, l - 0.05, r + 0.05, sill - 0.06, sill + 0.015, "stone_light")  # denizlik (üstü sıvadan 1.5 cm yüksek: z-fighting yok)
         half, spring = o["w"] / 2, o["spring"]
         rise = o["apex"] - spring
         pts = [(o["u"] - half + o["w"] * i / seg, 0) for i in range(seg + 1)]
@@ -242,6 +242,8 @@ def _pier(mb, axis, c, t, a, b, H, m, bands):
         return
     mb.wbox(axis, c, t, a, b, 0, H, m)
     for z0, z1, bm_ in bands:
+        if z1 >= H - 1e-6:
+            z1 = H - 0.012   # kuşak duvar üstüyle aynı düzlemde bitmesin (z-fighting)
         mb.wbox(axis, c, t + 0.04, a + 0.004, b - 0.004, z0, z1, bm_)  # uçlar içeride: söve yüzüyle çakışmasın
 
 
@@ -341,7 +343,7 @@ def sedir(F, lx, ly, sx, sy, col, back_cushions, cushion_col, hollow=False, skir
 
 def rug(F, lx, ly, sx, sy, col, border):
     F.box(lx, ly, 0.01, sx, sy, 0.02, border)
-    F.box(lx, ly, 0.0175, sx - 0.25, sy - 0.25, 0.02, col)
+    F.box(lx, ly, 0.025, sx - 0.25, sy - 0.25, 0.02, col)   # kenar üstünden 1.5 cm yüksek
 
 
 def cupboard(F, ly0, ly1, H, shelf_z, door_out, depth=0.7, bedding=("cloth_cream", "cloth_red", "cloth_blue")):
@@ -350,12 +352,14 @@ def cupboard(F, ly0, ly1, H, shelf_z, door_out, depth=0.7, bedding=("cloth_cream
     cx = hw - depth / 2
     Ln = ly1 - ly0
     cy = (ly0 + ly1) / 2
-    F.box(cx, cy, H - 0.03, depth, Ln, 0.06, "wood_light")
-    F.box(cx, cy, 0.025, depth, Ln, 0.05, "wood_light")
-    F.box(cx, cy, shelf_z, depth, Ln, 0.05, "wood_light")
+    # tahtalar yan panellerden 2 cm geride, 1 cm kısa: eş düzlemli yüzler (z-fighting) kalmasın
+    bd, bl = depth - 0.02, Ln - 0.02
+    F.box(cx + 0.01, cy, H - 0.03, bd, bl, 0.06, "wood_light")
+    F.box(cx + 0.01, cy, 0.025, bd, bl, 0.05, "wood_light")
+    F.box(cx + 0.01, cy, shelf_z, bd, bl, 0.05, "wood_light")
     for yy in (ly0 + 0.025, ly1 - 0.025):
-        F.box(cx, yy, H / 2, depth, 0.05, H, "wood_dark")
-    F.box(hw - depth + 0.03, cy, H - 0.12, 0.06, Ln, 0.12, "wood_dark")  # üst kayıt
+        F.box(cx, yy, (H - 0.015) / 2, depth, 0.05, H - 0.015, "wood_dark")   # üstü tahtadan 1.5 cm alçak
+    F.box(hw - depth + 0.03, cy, H - 0.12, 0.06, Ln - 0.1, 0.12, "wood_dark")  # üst kayıt (yan panellerin arasında)
     # açık kapaklar (90 derece)
     dw = Ln / 2
     for yy, s in ((ly0 - 0.03, -1), (ly1 + 0.03, 1)):
@@ -432,7 +436,7 @@ def build_laundry(room, objs):
     for ux in (x0, (x0 + x1) / 2, x1):
         F.box(ux, hd - 0.25, 1.05, 0.06, 0.45, 2.1, "wood_light")
     for z in (0.3, 0.9, 1.5, 2.05):
-        F.box((x0 + x1) / 2, hd - 0.25, z, x1 - x0, 0.45, 0.04, "wood_light")
+        F.box((x0 + x1) / 2, hd - 0.25, z, x1 - x0, 0.43, 0.04, "wood_light")   # direklerden 1 cm geride
     for i, (ux, z) in enumerate(((-0.3, 0.3), (0.1, 0.3), (1.4, 0.9), (1.8, 0.9), (2.2, 0.9), (-0.2, 1.5),
                                  (0.5, 1.5))):
         F.cyl(ux, hd - 0.25, z + 0.17, 0.12, 0.3, "roof_tile", seg=6, rt=0.08)
@@ -499,7 +503,7 @@ def build_children(room, objs):
     F.box(2.0, -1.7, 0.42, 0.55, 0.95, 0.3, "wood_light")
     F.box(2.0, -1.7, 0.58, 0.5, 0.85, 0.04, "cloth_green")
     for dx in (-0.22, 0.22):
-        F.box(2.0 + dx, -1.7, 0.12, 0.05, 1.1, 0.1, "wood_dark")
+        F.box(2.0 + dx, -1.7, 0.12, 0.06, 1.1, 0.1, "wood_dark")
         for dy in (-0.42, 0.42):
             F.box(2.0 + dx, -1.7 + dy, 0.24, 0.05, 0.05, 0.3, "wood_dark")
     F.box(2.0, -1.7, 0.95, 0.04, 1.0, 0.04, "wood_dark")
@@ -519,7 +523,7 @@ def build_children(room, objs):
     F.box(hx, hy, 0.5, 0.5, 0.18, 0.2, "wood_light", out=hp)
     F.box(hx + 0.28, hy, 0.62, 0.1, 0.1, 0.28, "wood_light", rz=0, out=hp)
     F.box(hx + 0.36, hy, 0.78, 0.24, 0.12, 0.12, "wood_light", out=hp)
-    F.box(hx + 0.3, hy, 0.8, 0.12, 0.13, 0.16, "wood_dark", out=hp)  # yele
+    F.box(hx + 0.31, hy, 0.82, 0.12, 0.13, 0.16, "wood_dark", out=hp)  # yele
     F.box(hx - 0.3, hy, 0.5, 0.12, 0.05, 0.05, "wood_dark", out=hp)  # kuyruk
     for dx in (-0.18, 0.18):
         for dy in (-0.06, 0.06):
@@ -596,8 +600,8 @@ def build_structure():
     mb.box((1.35, 27.3, H), (19.8, 33.3, H + CEIL_T), "wood_light")          # B odaları
     mb.box((-3.7, 19.45, H), (-1.8, 23.55, H + CEIL_T), "wood_light")        # dua köşesi
     # saçaklar (avlu tarafı)
-    mb.box((1.8, -0.3, H), (2.6, 23.0, H + 0.15), "wood_dark")
-    mb.box((1.8, 23.0, H), (19.8, 23.7, H + 0.15), "wood_dark")
+    mb.box((1.8, -0.27, H), (2.6, 23.0, H + 0.15), "wood_dark")
+    mb.box((1.8, 23.0, H), (19.77, 23.7, H + 0.15), "wood_dark")
     # --- koridor kol A
     yA_doors = [r["door"]["pos"][1] for r in ROOMS if r["fwd"] == (-1, 0)]
     ops = [_op(y, DOOR) for y in yA_doors] + [_op(PRAYER_NICHE["door_y"], dict(w=2.0, spring=2.3, apex=3.1))]
@@ -642,9 +646,9 @@ def build_corridor_decor(objs):
     parts = []
     # koridor halıları
     parts.append(L.box("p", (0, 12.1, 0.01), (1.6, 23.6, 0.02), M("cloth_red")))
-    parts.append(L.box("p", (0, 12.1, 0.0175), (1.3, 23.3, 0.02), M("cloth_blue")))
+    parts.append(L.box("p", (0, 12.1, 0.025), (1.3, 23.3, 0.02), M("cloth_blue")))
     parts.append(L.box("p", (9.2, 25.5, 0.01), (20.0, 1.6, 0.02), M("cloth_red")))
-    parts.append(L.box("p", (9.2, 25.5, 0.0175), (19.7, 1.3, 0.02), M("cloth_blue")))
+    parts.append(L.box("p", (9.2, 25.5, 0.025), (19.7, 1.3, 0.02), M("cloth_blue")))
     # köşede iki büyük vazo
     for x, y in ((-1.05, 26.55), (19.0, 26.55)):
         parts.append(L.cyl("p", (x, y, 0.3), 0.22, 0.6, M("tile_cobalt"), segments=8, radius_top=0.32))
@@ -657,9 +661,9 @@ def build_corridor_decor(objs):
     # dua köşesi: seccade, rahle, kandil
     cx, cy = PRAYER_NICHE["center"]
     parts.append(L.box("p", (cx - 0.1, cy, 0.01), (1.4, 0.85, 0.02), M("gold")))
-    parts.append(L.box("p", (cx - 0.1, cy, 0.0175), (1.25, 0.7, 0.02), M("cloth_red")))
+    parts.append(L.box("p", (cx - 0.1, cy, 0.025), (1.25, 0.7, 0.02), M("cloth_red")))
     parts.append(L.box("p", (-3.05, cy + 0.9, 0.15), (0.4, 0.3, 0.3), M("wood_dark")))           # rahle
-    parts.append(L.box("p", (-3.05, cy + 0.9, 0.34), (0.38, 0.3, 0.04), M("wood_dark"), rot=(0, 20, 0)))
+    parts.append(L.box("p", (-3.05, cy + 0.9, 0.34), (0.38, 0.34, 0.04), M("wood_dark"), rot=(0, 20, 0)))
     parts.append(L.box("p", (-3.05, cy + 0.9, 0.38), (0.26, 0.22, 0.04), M("cloth_green"), rot=(0, 20, 0)))
     parts.append(L.cyl("p", (-2.2, 20.15, 0.4), 0.25, 0.8, M("roof_tile"), segments=8, radius_top=0.32))
     lamps = [lantern(parts, x, y) for x, y in LAMPS_CORRIDOR]

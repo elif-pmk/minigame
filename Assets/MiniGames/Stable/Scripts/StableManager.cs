@@ -1,0 +1,1213 @@
+using System.Collections;
+using System.Collections.Generic;
+using Game.Core;
+using Game.Locations;
+using UnityEngine;
+
+namespace MiniGames.Stable
+{
+    /// <summary>
+    /// AHIR — HAYVANLARI SEV (Chapter I açılışı).
+    /// Güneşli bir sabah, çiftlik ahırı ve avlusu. Oyuncu atları, tayları, keçileri ve köpekleri sever;
+    /// arka köşedeki yem kovasını alıp atlarla taylara yem verir. Bu sırada çiftçi konuşur ve fazla yemden
+    /// can çekişen Akça kısrağı gösterir. Konuşma bittikten bir süre sonra lord baba ve iki abi avluya yürüyerek gelir;
+    /// oyuncu babanın yanına gidince baba "Ders saati." der, ekran kararır ve Tambur ve Gazel'e geçilir
+    /// (hikâye zinciri: Ahır → Tambur ve Gazel → Saklambaç; en sonda hub'da oyuna girilen yere dönülür).
+    /// Zorluk yok, başarısızlık yok; hedefler küçük (3 sevme + 2 besleme), kimse takılı kalmaz.
+    /// Her şey çalışma zamanında kurulur (mekân: Stable; yoksa StableFallback). Tab / View: hub'a dön.
+    /// Sonuç PlayerPrefs: stable_animals_loved (sevilen/beslenen hayvan sayısı), stable_comforted_dying_horse (0/1).
+    /// </summary>
+    public class StableManager : MonoBehaviour
+    {
+        public const string LocationName = "Stable";
+        public const string PrefsAnimalsLoved = "stable_animals_loved";
+        public const string PrefsComfortedDying = "stable_comforted_dying_horse";
+
+        private const string NextDefResource = "MiniGames/TamburGazel_Def";
+        private const string NextSceneFallback = "TamburGazel_Scene";
+        private const string NextIdFallback = "tambur_gazel";
+
+        private enum Stage
+        {
+            Intro,
+            Free,
+            CallToDying,
+            DyingScene,
+            AfterTalk,
+            FamilyArriving,
+            GoToFather,
+            FatherTalk,
+            Leaving
+        }
+
+        [Header("Oyuncu (çocuk boyu)")]
+        public float eyeHeight = 1.4f;
+        public float walkSpeed = 3.2f;
+        public float sprintSpeed = 5.2f;
+
+        [Header("Etkileşim")]
+        public float interactDistance = 2.3f;
+        public int petGoal = 3;
+        public int feedGoal = 2;
+
+        [Header("Akış")]
+        [Tooltip("Çiftçi, bu kadar hayvanla ilgilenildikten sonra (ya da süre dolunca) can çekişen atı gösterir.")]
+        public int caresBeforeDyingHorse = 2;
+        public float secondsBeforeDyingHorse = 40f;
+        [Tooltip("Çiftçinin konuşması bittikten sonra ailenin gelmesine kadar geçen süre (sn).")]
+        public float familyDelaySeconds = 20f;
+        [Tooltip("Hayvan görevi bitmediyse aile en fazla bu kadar daha bekler (sn).")]
+        public float familyMaxExtraWait = 45f;
+        public float fatherTalkDistance = 2.8f;
+
+        [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
+        public Camera mainCamera;
+
+        private const string SpeakerFarmer = "<color=#E9C98B><b>Çiftçi Hasan</b></color>\n";
+        private const string SpeakerFather = "<color=#F2A65A><b>Baban</b></color>\n";
+        private const string SpeakerElder = "<color=#9FD3A8><b>Büyük Abin</b></color>\n";
+        private const string SpeakerMiddle = "<color=#A9B8F0><b>Ortanca Abin</b></color>\n";
+
+        private static readonly Color BannerColor = new Color(1f, 0.86f, 0.55f, 1f);
+
+        // Dünya
+        private LoadedLocation _loc;
+        private Vector3 _spawn;
+        private Vector3 _front = Vector3.forward;
+        private Vector3 _feedSackPoint;
+        private Vector3 _feedSackLook;
+        private Vector3 _farmerStart;
+        private Vector3 _farmerYard;
+        private Vector3 _dyingView;
+        private Vector3 _dyingStand;
+        private Vector3 _barnDoorInside;
+        private Vector3 _barnDoorOutside;
+        private bool _hasDoorPoints;
+        private Vector3 _fatherSpot, _elderSpot, _middleSpot, _exitPalace;
+
+        private readonly List<StableAnimal> _animals = new List<StableAnimal>();
+        private StableAnimal _dying;
+
+        // Figürler
+        private StableFigure _farmer;
+        private StableFigure _father;
+        private StableFigure _elder;
+        private StableFigure _middle;
+        private bool _farmerWatchesPlayer = true;
+
+        // Oyuncu
+        private FirstPersonController _player;
+        private Vector3 _lastPlayerPos;
+        private const float PlayerRadius = 0.3f;
+        private const float PlayerProbeHeight = 0.9f;
+
+        // Yem kovası
+        private bool _hasBucket;
+        private Transform _bucket;
+        private float _bucketBlend;
+        private float _offerAnim = 1f;
+        private static readonly Vector3 BucketHoldPos = new Vector3(0.3f, -0.36f, 0.55f);
+
+        // Ses
+        private AudioSource _ambience;
+        private AudioSource _sfx;
+        private float _ambienceTarget = 0.5f;
+
+        // Durum
+        private StableHud _hud;
+        private Stage _stage = Stage.Intro;
+        private int _petCount;
+        private int _fedCount;
+        private bool _goalAnnounced;
+        private bool _comforted;
+        private bool _talking;
+        private float _reactionUntil;
+        private float _freeStart;
+        private float _talkEnd;
+        private bool _reactHorse, _reactFoal, _reactGoat, _reactDog, _reactFeed;
+        private bool _leaving;
+
+        private string _lastObjective;
+        private string _lastDetail;
+        private float _detailTimer;
+
+        // Ara sahne kamerası
+        private bool _camLook;
+        private Vector3 _camLookTarget;
+
+        private bool AnimalsDone => _petCount >= petGoal && _fedCount >= feedGoal;
+        private bool BusyTalking => _talking || Time.time < _reactionUntil;
+
+        // ------------------------------------------------------------------
+        // Kurulum
+        // ------------------------------------------------------------------
+
+        private void Start()
+        {
+            LoadWorld();
+            ConfigureLighting();
+            SetupCamera();
+            SetupPlayer();
+            SetupBarnLights();
+            SetupAnimals();
+            SetupFigures();
+            SetupAudio();
+
+            _hud = new StableHud();
+            _hud.Build();
+            _hud.SetFadeImmediate(1f);
+            _hud.SetVignetteTarget(0.1f);
+            _hud.SetControls(ControlsText());
+            // Panel statik; önceki sahneden kalan ofseti sıfırla.
+            ObjectiveHUD.TopOffset = 0f;
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            StartCoroutine(MainFlow());
+        }
+
+        private void OnDisable()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void LoadWorld()
+        {
+            _loc = LocationLoader.Load(LocationName);
+            // Mekân yoksa LocationLoader "_MISSING" boş kök döndürür; kararı işaretçilere bakarak veriyoruz.
+            if (!IsLocationUsable(_loc))
+            {
+                if (_loc != null && _loc.Root != null) Destroy(_loc.Root);
+                _loc = StableFallback.Build(transform);
+                Debug.LogWarning("[Stable] Mekan/isaretciler eksik; yedek dunya kullaniliyor.");
+            }
+
+            _spawn = Flat(_loc.MarkerPosition("PlayerSpawn"));
+
+            // Ahırın "ön" yönü: arka kapıdaki doğuş noktasından en uzak koridor ışığına (ön kapıya) doğru.
+            List<Transform> lights = _loc.FindAllWithPrefix("MK_Light_");
+            Transform farLight = null;
+            float farD = -1f;
+            for (int i = 0; i < lights.Count; i++)
+            {
+                float d = FlatDistance(lights[i].position, _spawn);
+                if (d > farD)
+                {
+                    farD = d;
+                    farLight = lights[i];
+                }
+            }
+            Vector3 fatherMarker = _loc.MarkerPosition("NPC_Father", _spawn + new Vector3(0f, 0f, -29f));
+            Vector3 frontDir = farLight != null ? farLight.position - _spawn : fatherMarker - _spawn;
+            frontDir.y = 0f;
+            _front = frontDir.sqrMagnitude > 0.01f ? frontDir.normalized : Vector3.forward;
+
+            if (farLight != null)
+            {
+                _barnDoorInside = Flat(farLight.position);
+                _barnDoorOutside = _barnDoorInside + _front * 3.5f;
+                _hasDoorPoints = true;
+            }
+
+            Transform sack = _loc.Marker("FeedSack");
+            _feedSackPoint = sack != null ? Flat(sack.position) : _spawn + Quaternion.Euler(0f, -60f, 0f) * _front * 2f;
+            Transform sackMesh = _loc.Find("FeedSacks");
+            _feedSackLook = sackMesh != null ? RendererCenter(sackMesh) : _feedSackPoint + Vector3.up * 0.5f;
+
+            // Çiftçi başta çuvalların önünde, ahırın arka kısmında çalışıyor.
+            _farmerStart = _feedSackPoint + _front * 1.0f;
+
+            _farmerYard = Flat(_loc.MarkerPosition("NPC_Farmer", _spawn + _front * 23f));
+            _fatherSpot = Flat(fatherMarker);
+            _elderSpot = Flat(_loc.MarkerPosition("NPC_BrotherElder", _fatherSpot - _front * 1f + Side() * 1.6f));
+            _middleSpot = Flat(_loc.MarkerPosition("NPC_BrotherMiddle", _fatherSpot - _front * 1f - Side() * 1.6f));
+            _exitPalace = Flat(_loc.MarkerPosition("Exit_Palace", _fatherSpot + _front * 13f));
+        }
+
+        private static bool IsLocationUsable(LoadedLocation loc)
+        {
+            if (loc == null || loc.Root == null) return false;
+            if (loc.Marker("PlayerSpawn") == null) return false;
+            if (loc.Find("Horse_Dying") == null) return false;
+            return loc.Find("Horse_01") != null || loc.Find("Goat_01") != null;
+        }
+
+        /// <summary>Güneşli sabah: yumuşak gölgeli sıcak güneş, gölgesiz serin dolgu ışığı, üç tonlu ortam ışığı, hafif pus.</summary>
+        private void ConfigureLighting()
+        {
+            LocationAtmosphere.SetAmbient(new Color(0.50f, 0.47f, 0.42f, 1f), 1.4f, 0.5f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogColor = new Color(0.80f, 0.84f, 0.86f, 1f);
+            RenderSettings.fogDensity = 0.0055f;
+            RenderSettings.reflectionIntensity = 0.6f;
+
+            Light sun = null;
+            Light[] all = FindObjectsByType<Light>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].type != LightType.Directional) continue;
+                if (sun == null) sun = all[i];
+                else all[i].enabled = false;
+            }
+            if (sun == null)
+            {
+                GameObject sunGo = new GameObject("ST_Sun");
+                sun = sunGo.AddComponent<Light>();
+                sun.type = LightType.Directional;
+            }
+
+            // Güneş avlu tarafından, alçakça (sabah): ahırın içine kapılardan ve pencerelerden ışık sızar.
+            float frontYaw = Mathf.Atan2(_front.x, _front.z) * Mathf.Rad2Deg;
+            sun.transform.rotation = Quaternion.Euler(38f, frontYaw + 180f + 35f, 0f);
+            sun.color = new Color(1f, 0.92f, 0.78f, 1f);
+            sun.intensity = 1.3f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.7f;
+            sun.shadowBias = 0.05f;
+            sun.shadowNormalBias = 0.4f;
+            RenderSettings.sun = sun;
+
+            GameObject fillGo = new GameObject("ST_FillLight");
+            fillGo.transform.SetParent(transform, false);
+            fillGo.transform.rotation = Quaternion.Euler(30f, frontYaw - 30f, 0f);
+            Light fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.color = new Color(0.78f, 0.85f, 1f, 1f);
+            fill.intensity = 0.3f;
+            fill.shadows = LightShadows.None;
+        }
+
+        private void SetupCamera()
+        {
+            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null)
+            {
+                GameObject camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                mainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            if (RenderSettings.skybox != null)
+            {
+                mainCamera.clearFlags = CameraClearFlags.Skybox;
+            }
+            else
+            {
+                mainCamera.clearFlags = CameraClearFlags.SolidColor;
+                mainCamera.backgroundColor = new Color(0.62f, 0.76f, 0.9f, 1f);
+            }
+            mainCamera.nearClipPlane = 0.03f;
+            mainCamera.farClipPlane = 220f;
+            mainCamera.fieldOfView = 70f;
+            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Day);
+        }
+
+        private void SetupPlayer()
+        {
+            GameObject playerGo = new GameObject("ST_Player");
+            _player = playerGo.AddComponent<FirstPersonController>();
+            _player.eyeHeight = eyeHeight;
+            _player.walkSpeed = walkSpeed;
+            _player.sprintSpeed = sprintSpeed;
+            _player.jumpVelocity = 0f;
+
+            float yaw = Mathf.Atan2(_front.x, _front.z) * Mathf.Rad2Deg;
+            _player.Initialize(mainCamera, _spawn, yaw);
+            _lastPlayerPos = _player.transform.position;
+            LockPlayer(true, true);
+        }
+
+        /// <summary>Ahırın içi çatı altında kalır: koridordaki işaretçilere sıcak, gölgesiz fener ışıkları.</summary>
+        private void SetupBarnLights()
+        {
+            Transform root = new GameObject("ST_BarnLights").transform;
+            root.SetParent(transform, false);
+            List<Transform> markers = _loc.FindAllWithPrefix("MK_Light_");
+            for (int i = 0; i < markers.Count; i++)
+            {
+                GameObject go = new GameObject("ST_BarnLight_" + (i + 1).ToString("00"));
+                go.transform.SetParent(root, false);
+                go.transform.position = markers[i].position;
+                Light l = go.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = new Color(1f, 0.84f, 0.62f, 1f);
+                l.intensity = 1.15f;
+                l.range = 7f;
+                l.shadows = LightShadows.None;
+            }
+        }
+
+        private void SetupAnimals()
+        {
+            AddAnimal("Horse_01", StableAnimalKind.Horse, "Doru");
+            AddAnimal("Horse_02", StableAnimalKind.Horse, "Yağız");
+            AddAnimal("Horse_03", StableAnimalKind.Horse, "Kır");
+            AddAnimal("Horse_04", StableAnimalKind.Horse, "Al");
+            AddAnimal("Foal_01", StableAnimalKind.Foal, "Pamuk");
+            AddAnimal("Foal_02", StableAnimalKind.Foal, "Kömür");
+            AddAnimal("Goat_01", StableAnimalKind.Goat, "Sakız");
+            AddAnimal("Goat_02", StableAnimalKind.Goat, "Karakız");
+            AddAnimal("Goat_03", StableAnimalKind.Goat, "Kınalı");
+            AddAnimal("Dog_01", StableAnimalKind.Dog, "Aslan");
+            AddAnimal("Dog_02", StableAnimalKind.Dog, "Karabaş");
+
+            Transform dying = _loc.Find("Horse_Dying");
+            Transform view = _loc.Marker("View_Horse_Dying");
+            if (dying != null)
+            {
+                _dyingView = view != null ? Flat(view.position) : Flat(dying.position) + _front * 2.5f;
+                Vector3 fwd = _dyingView - dying.position;
+                _dying = StableAnimal.Attach(dying, StableAnimalKind.Dying, "Akça", fwd);
+            }
+            else
+            {
+                _dyingView = _spawn + _front * 8f;
+            }
+            // Çiftçi bakış noktasının biraz önünde (ön kapı tarafında) durur; oyuncu arkadan gelince ikisi de görünür.
+            _dyingStand = _dyingView + _front * 1.0f;
+        }
+
+        private void AddAnimal(string objectName, StableAnimalKind kind, string label)
+        {
+            Transform t = _loc.Find(objectName);
+            if (t == null) return;
+            Transform feed = _loc.Marker("Feed_" + objectName);
+            Vector3 fwd = feed != null ? feed.position - t.position : _spawn - t.position;
+            _animals.Add(StableAnimal.Attach(t, kind, label, fwd));
+        }
+
+        private void SetupFigures()
+        {
+            Transform root = new GameObject("ST_People").transform;
+            root.SetParent(transform, false);
+
+            _farmer = StableFigure.Create("Farmer", StableFigureStyle.Farmer, _farmerStart, root);
+            _farmer.FacePoint(_spawn, true);
+
+            Vector3 inDir = FlatDir(_exitPalace, _fatherSpot);
+            Vector3 side = Vector3.Cross(Vector3.up, inDir).normalized;
+            _father = StableFigure.Create("Father", StableFigureStyle.Lord, _exitPalace, root);
+            _elder = StableFigure.Create("BrotherElder", StableFigureStyle.ElderBrother, _exitPalace - inDir * 1.3f - side * 0.9f, root);
+            _middle = StableFigure.Create("BrotherMiddle", StableFigureStyle.MiddleBrother, _exitPalace - inDir * 1.5f + side * 0.9f, root);
+            _father.FacePoint(_fatherSpot, true);
+            _elder.FacePoint(_elderSpot, true);
+            _middle.FacePoint(_middleSpot, true);
+            _father.gameObject.SetActive(false);
+            _elder.gameObject.SetActive(false);
+            _middle.gameObject.SetActive(false);
+        }
+
+        private void SetupAudio()
+        {
+            _ambience = gameObject.AddComponent<AudioSource>();
+            _ambience.clip = StableAudio.Ambience;
+            _ambience.loop = true;
+            _ambience.spatialBlend = 0f;
+            _ambience.volume = 0f;
+            _ambience.Play();
+
+            _sfx = gameObject.AddComponent<AudioSource>();
+            _sfx.playOnAwake = false;
+            _sfx.spatialBlend = 0f;
+        }
+
+        // ------------------------------------------------------------------
+        // Akış
+        // ------------------------------------------------------------------
+
+        private IEnumerator MainFlow()
+        {
+            _stage = Stage.Intro;
+
+            // Nasıl oynanır kartı: kapanana kadar oyun durur.
+            yield return MissionBriefing.ShowAndWait(
+                "AHIR — HAYVANLARI SEV",
+                "Güneşli bir sabah, çiftliğin ahırındasın. Atlar, taylar, keçiler ve köpekler seni bekliyor.",
+                new[]
+                {
+                    "Bir hayvana yaklaş, ona bak ve " + GameInput.Hint("E", "X") + " tuşuyla <b>sev</b>. Hepsini sevebilirsin: at, tay, keçi, köpek.",
+                    "Arka köşedeki çuvalların yanından <b>yem kovasını</b> al; atlara ve taylara yaklaşıp " + GameInput.Hint("E", "X") + " ile <b>yem ver</b>.",
+                    "Hedef küçük: " + petGoal + " hayvan sev, " + feedGoal + " at ya da tay besle. Acele yok, zorluk yok.",
+                    "Çiftçi Hasan'ı dinle. Sonra ailen gelecek; görev panelini (sol üst) takip et."
+                },
+                GameInput.Hint(
+                    "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  E: Sev / Yem ver / Al  •  H: Bu kart  •  Tab: Çıkış",
+                    "Sol Çubuk: Yürü  •  Sağ Çubuk: Bak  •  L3 / B: Koş  •  X: Sev / Yem ver / Al  •  Menu: Bu kart  •  View: Çıkış"));
+
+            _hud.FadeTo(0f, 2.2f);
+            yield return new WaitForSeconds(0.8f);
+            LockPlayer(false);
+            _stage = Stage.Free;
+            _freeStart = Time.time;
+            UpdateObjective();
+
+            // Çiftçinin karşılaması
+            _talking = true;
+            yield return Say(_farmer, SpeakerFarmer + "Hayırlı sabahlar şehzadem! Hayvanlar seni gördü mü, yerlerinde duramaz olurlar.", 4.6f);
+            _farmer.Point(2.6f);
+            yield return Say(_farmer, SpeakerFarmer + "Yem kovası şu çuvalların yanında. Atlara, taylara birer avuç ver; keçilerle köpekler de avluda seni bekler.", 5.6f);
+            _talking = false;
+
+            // Biraz oyna; sonra çiftçi can çekişen atı göstermek ister.
+            while (!((_petCount + _fedCount >= caresBeforeDyingHorse || Time.time - _freeStart >= secondsBeforeDyingHorse) && !BusyTalking))
+            {
+                yield return null;
+            }
+            yield return DyingHorseSequence();
+
+            // Konuşma bitti: bir süre hayvanlarla oynanır, sonra aile gelir.
+            while (true)
+            {
+                float since = Time.time - _talkEnd;
+                if (since >= familyDelaySeconds && (AnimalsDone || since >= familyDelaySeconds + familyMaxExtraWait) && !BusyTalking) break;
+                yield return null;
+            }
+            yield return FamilySequence();
+        }
+
+        private IEnumerator DyingHorseSequence()
+        {
+            _talking = true;
+            _farmerWatchesPlayer = true;
+            yield return Say(_farmer, SpeakerFarmer + "Şehzadem… gel hele bir. Sana göstermem gereken bir şey var.", 4.2f);
+
+            _farmerWatchesPlayer = false;
+            _farmer.Point(1.6f);
+            List<Vector3> path = new List<Vector3>();
+            Vector3 corridor = _spawn + _front * Vector3.Dot(_farmer.transform.position - _spawn, _front);
+            if (FlatDistance(corridor, _farmer.transform.position) > 0.4f) path.Add(corridor);
+            path.Add(_dyingStand);
+            _farmer.WalkPath(path, 1.35f);
+
+            _stage = Stage.CallToDying;
+            UpdateObjective();
+            _talking = false;
+
+            while (_farmer.IsWalking || FlatDistance(PlayerPos(), _dyingView) > 2.8f)
+            {
+                if (!_farmer.IsWalking)
+                {
+                    _farmer.SetLookAt(true, PlayerPos());
+                }
+                yield return null;
+            }
+
+            // Hüzünlü an
+            _stage = Stage.DyingScene;
+            _talking = true;
+            UpdateObjective();
+            _hud.SetVignetteTarget(0.5f);
+            _ambienceTarget = 0.18f;
+            _player.walkSpeed = 1.3f;
+            _player.sprintSpeed = 1.3f;
+            Vector3 horsePoint = _dying != null ? _dying.BodyCenter : _dyingView;
+            _farmer.SetLookAt(true, horsePoint);
+            _hud.ShowToast(GameInput.Hint("İstersen başını okşayabilirsin [E]", "İstersen başını okşayabilirsin [X]"), 3.2f);
+
+            yield return Say(_farmer, SpeakerFarmer + "Akça kısrak bu. Dün gece biri yem ambarının kapısını açık bırakmış.", 5.0f);
+            yield return Say(_farmer, SpeakerFarmer + "Sabaha dek yemiş de yemiş… Karnı davul gibi şişti. Kalkamıyor artık.", 5.2f);
+            yield return Say(null, Inner("Nefesi… ne kadar ağır."), 3.2f);
+            _farmer.SetLookAt(true, PlayerPos());
+            yield return Say(_farmer, SpeakerFarmer + "Hayvan doyduğunu bilmez şehzadem. Fazlası ona zehirdir; ölçüyü bilen biz olmalıyız.", 5.6f);
+            _farmer.SetLookAt(true, horsePoint);
+            yield return Say(_farmer, SpeakerFarmer + "Elimizden geleni yaptık. Gerisi Allah'a kalmış.", 4.2f);
+            if (_comforted)
+            {
+                yield return Say(_farmer, SpeakerFarmer + "Senin elini tanıdı ama. Gördün mü, gözünü açtı.", 3.8f);
+            }
+            _farmer.SetLookAt(true, PlayerPos());
+            yield return Say(_farmer, SpeakerFarmer + "Hadi, sen ötekilerle ilgilen. Onlar seni güler yüzle görsün; hayvan insanın kederini anlar.", 5.6f);
+
+            // Ortama dönüş
+            _hud.SetVignetteTarget(0.1f);
+            _ambienceTarget = 0.5f;
+            StartCoroutine(RestoreSpeedRoutine(1.5f));
+
+            List<Vector3> toYard = new List<Vector3>();
+            if (_hasDoorPoints)
+            {
+                toYard.Add(_barnDoorInside);
+                toYard.Add(_barnDoorOutside);
+            }
+            toYard.Add(_farmerYard);
+            _farmer.SetLookAt(false, Vector3.zero);
+            _farmer.WalkPath(toYard, 1.3f);
+            _farmerWatchesPlayer = true;
+
+            _talkEnd = Time.time;
+            _stage = Stage.AfterTalk;
+            _talking = false;
+            UpdateObjective();
+        }
+
+        private IEnumerator FamilySequence()
+        {
+            _stage = Stage.FamilyArriving;
+            _talking = true;
+
+            _father.gameObject.SetActive(true);
+            _elder.gameObject.SetActive(true);
+            _middle.gameObject.SetActive(true);
+            _father.WalkTo(_fatherSpot, 1.25f);
+            _elder.WalkTo(_elderSpot, 1.25f);
+            _middle.WalkTo(_middleSpot, 1.3f);
+
+            PlaySfx(StableAudio.Nicker, 0.35f, 0.9f);
+            _hud.ShowBanner("Lord baban geldi", BannerColor, 3.2f);
+            UpdateObjective();
+            yield return Say(_farmer, SpeakerFarmer + "Şehzadem! Avluya bak — beyim geliyor, abilerin de yanında!", 4.4f);
+            _talking = false;
+
+            while (_father.IsWalking) yield return null;
+            _stage = Stage.GoToFather;
+            UpdateObjective();
+
+            while (FlatDistance(PlayerPos(), _father.transform.position) > fatherTalkDistance) yield return null;
+
+            // Babayla konuşma
+            _stage = Stage.FatherTalk;
+            _talking = true;
+            UpdateObjective();
+            _hud.SetPrompt(null);
+            LockPlayer(true, true);
+            _camLook = true;
+
+            _farmer.SetLookAt(true, _father.transform.position);
+            _camLookTarget = _father.HeadPosition;
+            yield return Say(_father, SpeakerFather + "Demek buradasın. Yine atların, keçilerin arasında.", 4.2f);
+            _camLookTarget = _elder.HeadPosition;
+            yield return Say(_elder, SpeakerElder + "Atlar onu bizden çok seviyor baba, ne yapsın.", 3.8f);
+            _camLookTarget = _middle.HeadPosition;
+            yield return Say(_middle, SpeakerMiddle + "Keçiler de! Büyüyünce keçi çobanı olur bu.", 3.6f);
+            _camLookTarget = _father.HeadPosition;
+            yield return Say(_father, SpeakerFather + "Ders saati.", 3.0f);
+            yield return Say(_father, SpeakerFather + "Lala seni bekliyor. Üstünü başını silk de geç kalma.", 4.2f);
+
+            // Arkadan atlar kişner; ekran kararır.
+            _stage = Stage.Leaving;
+            SaveResults();
+            ObjectiveHUD.Hide();
+            PlaySfx(StableAudio.Nicker, 0.45f, 1.0f);
+            _hud.FadeTo(1f, 1.8f);
+            _ambienceTarget = 0f;
+            yield return new WaitForSeconds(1.1f);
+            _hud.ShowSubtitle(Inner("Arkamdan atlar kişnedi."), 2.4f);
+            yield return new WaitForSeconds(2.2f);
+            GoToNextMiniGame();
+        }
+
+        private IEnumerator Say(StableFigure who, string text, float seconds)
+        {
+            if (_hud != null) _hud.ShowSubtitle(text, seconds);
+            if (who != null) who.Nod(Mathf.Min(1.2f, seconds * 0.4f));
+            yield return new WaitForSeconds(seconds);
+        }
+
+        private IEnumerator RestoreSpeedRoutine(float duration)
+        {
+            float w0 = _player.walkSpeed;
+            float s0 = _player.sprintSpeed;
+            for (float t = 0f; t < duration; t += Time.deltaTime)
+            {
+                if (_stage == Stage.FatherTalk || _stage == Stage.Leaving) yield break;
+                float u = t / duration;
+                _player.walkSpeed = Mathf.Lerp(w0, walkSpeed, u);
+                _player.sprintSpeed = Mathf.Lerp(s0, sprintSpeed, u);
+                yield return null;
+            }
+            _player.walkSpeed = walkSpeed;
+            _player.sprintSpeed = sprintSpeed;
+        }
+
+        // ------------------------------------------------------------------
+        // Update
+        // ------------------------------------------------------------------
+
+        private void Update()
+        {
+            if (_leaving) return;
+            float dt = Time.deltaTime;
+            bool inputBlocked = MissionBriefing.BlocksInput;
+
+            if (!inputBlocked && GameInput.ExitPressed)
+            {
+                LeaveToHub();
+                return;
+            }
+
+            bool canInteract = !inputBlocked && _stage != Stage.Intro && _stage != Stage.FatherTalk && _stage != Stage.Leaving;
+            if (canInteract) UpdateInteraction();
+            else if (_hud != null) _hud.SetPrompt(null);
+
+            UpdateAttention();
+
+            if (_stage != Stage.Intro && _stage != Stage.Leaving)
+            {
+                _detailTimer -= Time.unscaledDeltaTime;
+                if (_detailTimer <= 0f)
+                {
+                    _detailTimer = 0.25f;
+                    UpdateObjective();
+                }
+            }
+
+            if (_ambience != null)
+            {
+                _ambience.volume = Mathf.MoveTowards(_ambience.volume, _ambienceTarget, dt * 0.35f);
+            }
+
+            if (_hud != null) _hud.Tick(dt);
+        }
+
+        private void LateUpdate()
+        {
+            ResolvePlayerCollision();
+            UpdateBucket(Time.deltaTime);
+            UpdateCutsceneCamera(Time.deltaTime);
+        }
+
+        private void UpdateInteraction()
+        {
+            bool fDown = GameInput.InteractPressed;
+            string interact = GameInput.Hint("[E]", "[X]");
+            string prompt = null;
+
+            // Can çekişen atı okşamak (yalnızca çiftçi gösterdikten sonra, isteğe bağlı)
+            bool dyingAvailable = _dying != null && (_stage == Stage.DyingScene || _stage == Stage.AfterTalk
+                                                     || _stage == Stage.FamilyArriving || _stage == Stage.GoToFather);
+            if (dyingAvailable && LookingAt(_dying.BodyCenter, 3.0f, 0.8f))
+            {
+                prompt = interact + " Başını okşa — " + _dying.Label;
+                if (fDown && !_dying.IsBusy) ComfortDying();
+            }
+            else if (!_hasBucket && LookingAt(_feedSackLook, 2.4f, 0.72f))
+            {
+                prompt = interact + " Yem kovasını al";
+                if (fDown) PickBucket();
+            }
+            else
+            {
+                StableAnimal a = FindLookedAnimal();
+                if (a != null)
+                {
+                    bool feed = a.CanBeFed && !a.Fed && _hasBucket;
+                    if (feed)
+                    {
+                        prompt = interact + " Yem ver — " + a.Label;
+                    }
+                    else
+                    {
+                        prompt = interact + " Sev — " + a.Label;
+                        if (a.CanBeFed && !a.Fed && !_hasBucket && _fedCount < feedGoal) prompt += "   <size=70%>(yem için kovayı al)</size>";
+                    }
+                    if (fDown && !a.IsBusy)
+                    {
+                        if (feed) FeedAnimal(a);
+                        else PetAnimal(a);
+                    }
+                }
+            }
+
+            _hud.SetPrompt(prompt);
+        }
+
+        /// <summary>Yakındaki hayvanlar oyuncuya döner; çiftçi ve (gelmişse) aile oyuncuyu izler.</summary>
+        private void UpdateAttention()
+        {
+            Vector3 pp = PlayerPos();
+            for (int i = 0; i < _animals.Count; i++)
+            {
+                StableAnimal a = _animals[i];
+                bool near = FlatDistance(pp, a.FocusPoint) < 4.5f && _stage != Stage.Intro;
+                a.SetAttention(near, pp);
+            }
+
+            if (_farmer != null && _farmerWatchesPlayer && !_farmer.IsWalking && _stage != Stage.FatherTalk && _stage != Stage.Leaving)
+            {
+                bool near = FlatDistance(pp, _farmer.transform.position) < 9f;
+                _farmer.SetLookAt(near, pp);
+            }
+
+            if (_stage == Stage.GoToFather || _stage == Stage.FatherTalk)
+            {
+                if (!_father.IsWalking) _father.SetLookAt(true, pp);
+                if (!_elder.IsWalking) _elder.SetLookAt(true, pp);
+                if (!_middle.IsWalking) _middle.SetLookAt(true, pp);
+            }
+        }
+
+        private void UpdateBucket(float dt)
+        {
+            if (!_hasBucket || _bucket == null) return;
+            _bucketBlend = Mathf.MoveTowards(_bucketBlend, 1f, dt / 0.35f);
+            if (_offerAnim < 1f) _offerAnim = Mathf.Min(1f, _offerAnim + dt / 0.7f);
+            float e = Mathf.SmoothStep(0f, 1f, _bucketBlend);
+            float offer = Mathf.Sin(Mathf.PI * _offerAnim);
+            float t = Time.time;
+            Vector3 sway = new Vector3(Mathf.Sin(t * 1.4f) * 0.006f, Mathf.Sin(t * 2.2f) * 0.007f, 0f);
+            Vector3 target = BucketHoldPos + sway + new Vector3(-0.12f, 0.12f, 0.28f) * offer;
+            _bucket.localPosition = Vector3.Lerp(BucketHoldPos + new Vector3(0f, -0.4f, 0f), target, e);
+            _bucket.localRotation = Quaternion.Euler(-10f - 25f * offer, -8f, 4f);
+        }
+
+        private void UpdateCutsceneCamera(float dt)
+        {
+            if (!_camLook || mainCamera == null) return;
+            Vector3 to = _camLookTarget - mainCamera.transform.position;
+            if (to.sqrMagnitude < 0.04f) return;
+            Quaternion desired = Quaternion.LookRotation(to.normalized, Vector3.up);
+            mainCamera.transform.rotation = Quaternion.Slerp(mainCamera.transform.rotation, desired, 1f - Mathf.Exp(-3f * dt));
+        }
+
+        // ------------------------------------------------------------------
+        // Etkileşimler
+        // ------------------------------------------------------------------
+
+        private void PetAnimal(StableAnimal a)
+        {
+            a.PlayPet();
+            PlaySfx(StableAudio.Joy, 0.4f, Random.Range(0.95f, 1.08f));
+            _hud.ShowToast(PetToast(a));
+
+            if (!a.Petted)
+            {
+                a.Petted = true;
+                _petCount++;
+                CheckGoal();
+            }
+            FarmerReaction(a, false);
+            UpdateObjective();
+        }
+
+        private void FeedAnimal(StableAnimal a)
+        {
+            a.PlayFeed();
+            a.Fed = true;
+            _fedCount++;
+            _offerAnim = 0f;
+            PlaySfx(StableAudio.Joy, 0.35f, 0.9f);
+            _hud.ShowToast(a.Label + " yemini afiyetle yiyor");
+            CheckGoal();
+            FarmerReaction(a, true);
+            UpdateObjective();
+        }
+
+        private void ComfortDying()
+        {
+            _dying.PlayPet();
+            _hud.ShowToast(_dying.Label + " gözlerini aralıyor…", 2.4f);
+            if (!_comforted)
+            {
+                _comforted = true;
+                if (_stage != Stage.DyingScene && !BusyTalking)
+                {
+                    _hud.ShowSubtitle(Inner("Yanındayım, Akça."), 3f);
+                    _reactionUntil = Time.time + 3f;
+                }
+            }
+        }
+
+        private void PickBucket()
+        {
+            _hasBucket = true;
+            PlaySfx(StableAudio.Pickup, 0.7f, 1f);
+
+            GameObject go = new GameObject("ST_FeedBucket");
+            _bucket = go.transform;
+            _bucket.SetParent(mainCamera.transform, false);
+            _bucket.localPosition = BucketHoldPos + new Vector3(0f, -0.4f, 0f);
+            Material wood = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.24f, 0.14f), 0.25f);
+            Material band = TrainingVisualUtils.CreateMaterial(new Color(0.3f, 0.3f, 0.32f), 0.5f, 0.6f);
+            Material oats = TrainingVisualUtils.CreateMaterial(new Color(0.86f, 0.74f, 0.42f), 0.1f);
+            TrainingVisualUtils.CreatePart("Bucket", PrimitiveType.Cylinder, _bucket, Vector3.zero, Vector3.zero, new Vector3(0.2f, 0.09f, 0.2f), wood);
+            TrainingVisualUtils.CreatePart("BandTop", PrimitiveType.Cylinder, _bucket, new Vector3(0f, 0.06f, 0f), Vector3.zero, new Vector3(0.205f, 0.008f, 0.205f), band);
+            TrainingVisualUtils.CreatePart("BandLow", PrimitiveType.Cylinder, _bucket, new Vector3(0f, -0.05f, 0f), Vector3.zero, new Vector3(0.205f, 0.008f, 0.205f), band);
+            TrainingVisualUtils.CreatePart("Oats", PrimitiveType.Sphere, _bucket, new Vector3(0f, 0.085f, 0f), Vector3.zero, new Vector3(0.18f, 0.05f, 0.18f), oats);
+            TrainingVisualUtils.CreatePart("Handle", PrimitiveType.Cube, _bucket, new Vector3(0f, 0.15f, 0f), Vector3.zero, new Vector3(0.18f, 0.012f, 0.012f), band);
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            _bucketBlend = 0f;
+
+            _hud.ShowToast("Yem kovası elinde", 1.6f);
+            UpdateObjective();
+        }
+
+        private void CheckGoal()
+        {
+            if (_goalAnnounced || !AnimalsDone) return;
+            _goalAnnounced = true;
+            AudioClip chime = TrainingVisualUtils.GetProceduralSfx("round_complete");
+            if (chime != null && _sfx != null)
+            {
+                _sfx.pitch = 1f;
+                _sfx.PlayOneShot(chime, 0.45f);
+            }
+            _hud.ShowBanner("Hayvanlar seni çok sevdi", BannerColor, 3f);
+        }
+
+        private static string PetToast(StableAnimal a)
+        {
+            switch (a.Kind)
+            {
+                case StableAnimalKind.Horse: return a.Label + " başını eline sürttü";
+                case StableAnimalKind.Foal: return a.Label + " parmaklarını kokluyor";
+                case StableAnimalKind.Goat: return a.Label + " sevinçle meledi";
+                case StableAnimalKind.Dog: return a.Label + " kuyruk sallıyor";
+                default: return a.Label;
+            }
+        }
+
+        /// <summary>Çiftçinin her hayvan türü için bir kez söylediği kısa sözler (sahne konuşmalarını bölmez).</summary>
+        private void FarmerReaction(StableAnimal a, bool fed)
+        {
+            if (BusyTalking) return;
+            if (_stage != Stage.Free && _stage != Stage.AfterTalk) return;
+            if (_farmer == null || FlatDistance(PlayerPos(), _farmer.transform.position) > 16f) return;
+
+            string line = null;
+            if (fed && !_reactFeed)
+            {
+                _reactFeed = true;
+                line = "Bir avuç yeter, şehzadem. Fazlası dokunur.";
+            }
+            else if (!fed)
+            {
+                switch (a.Kind)
+                {
+                    case StableAnimalKind.Horse:
+                        if (!_reactHorse) { _reactHorse = true; line = "Atlar seni tanır şehzadem; elini görünce kulak dikerler."; }
+                        break;
+                    case StableAnimalKind.Foal:
+                        if (!_reactFoal) { _reactFoal = true; line = "Taylara dikkat, yaramazdır! Parmağını emzik sanır."; }
+                        break;
+                    case StableAnimalKind.Goat:
+                        if (!_reactGoat) { _reactGoat = true; line = "Keçinin inadı meşhurdur ama seni severler, gördün mü?"; }
+                        break;
+                    case StableAnimalKind.Dog:
+                        if (!_reactDog) { _reactDog = true; line = "Aslan'la Karabaş seni bekçiden iyi bekler."; }
+                        break;
+                }
+            }
+            if (line == null) return;
+            _hud.ShowSubtitle(SpeakerFarmer + line, 3.6f);
+            _farmer.Nod(0.9f);
+            _reactionUntil = Time.time + 3.6f;
+        }
+
+        private StableAnimal FindLookedAnimal()
+        {
+            if (mainCamera == null || _player == null) return null;
+            Vector3 camPos = mainCamera.transform.position;
+            Vector3 camFwd = mainCamera.transform.forward;
+            Vector3 pp = PlayerPos();
+
+            StableAnimal best = null;
+            float bestDot = -1f;
+            for (int i = 0; i < _animals.Count; i++)
+            {
+                StableAnimal a = _animals[i];
+                Vector3 p = a.FocusPoint;
+                if (FlatDistance(pp, p) > interactDistance) continue;
+                Vector3 to = p - camPos;
+                float d = to.magnitude;
+                if (d < 0.01f) return a;
+                // Yakındaki küçük hayvanlarda bile rahat seçilsin diye koni mesafeye göre genişler.
+                float half = Mathf.Clamp(Mathf.Atan2(0.6f, d) * Mathf.Rad2Deg + 8f, 15f, 40f);
+                float dot = Vector3.Dot(camFwd, to / d);
+                if (dot >= Mathf.Cos(half * Mathf.Deg2Rad) && dot > bestDot)
+                {
+                    bestDot = dot;
+                    best = a;
+                }
+            }
+            return best;
+        }
+
+        private bool LookingAt(Vector3 target, float maxFlatDistance, float minDot)
+        {
+            if (mainCamera == null || _player == null) return false;
+            if (FlatDistance(PlayerPos(), target) > maxFlatDistance) return false;
+            Vector3 to = target - mainCamera.transform.position;
+            if (to.sqrMagnitude < 0.0001f) return true;
+            return Vector3.Dot(mainCamera.transform.forward, to.normalized) >= minDot;
+        }
+
+        // ------------------------------------------------------------------
+        // Görev paneli
+        // ------------------------------------------------------------------
+
+        private void UpdateObjective()
+        {
+            string title;
+            string detail;
+            string interact = GameInput.Hint("E", "X");
+
+            switch (_stage)
+            {
+                case Stage.CallToDying:
+                    title = "Çiftçinin yanına git";
+                    detail = "Kemerli bölmenin önünde seni bekliyor  •  " + DirHint(_dyingView);
+                    break;
+                case Stage.DyingScene:
+                    title = "Çiftçiyi dinle";
+                    detail = "Akça kısrak  •  istersen [" + interact + "] ile başını okşa";
+                    break;
+                case Stage.FamilyArriving:
+                case Stage.GoToFather:
+                    title = "Lord babanın yanına git";
+                    detail = "Avluda, abilerinle birlikte  •  " + DirHint(_father != null ? _father.transform.position : _fatherSpot);
+                    break;
+                case Stage.FatherTalk:
+                    title = "Lord babanın yanına git";
+                    detail = "Babanı dinle";
+                    break;
+                default:
+                    if (!AnimalsDone)
+                    {
+                        title = "Hayvanları sev ve besle";
+                        detail = "Sev: " + Mathf.Min(_petCount, petGoal) + "/" + petGoal
+                                 + "  •  At/tay besle: " + Mathf.Min(_fedCount, feedGoal) + "/" + feedGoal;
+                        if (_fedCount < feedGoal && !_hasBucket)
+                        {
+                            detail += "\nYem kovası çuvalların yanında  •  " + DirHint(_feedSackPoint);
+                        }
+                        else if (_fedCount < feedGoal)
+                        {
+                            detail += "\nAtlara ve taylara yaklaş, [" + interact + "] ile yem ver";
+                        }
+                        else
+                        {
+                            detail += "\nKeçiler ve köpekler avluda, atlar ve taylar ahırda";
+                        }
+                    }
+                    else
+                    {
+                        title = "Hayvanlarla vakit geçir";
+                        detail = "Sevilen: " + _petCount + "  •  Beslenen: " + _fedCount + "\nİstediğin hayvanı sevmeye devam edebilirsin";
+                    }
+                    break;
+            }
+
+            if (title != _lastObjective)
+            {
+                _lastObjective = title;
+                _lastDetail = detail;
+                ObjectiveHUD.Set(title, detail);
+            }
+            else if (detail != _lastDetail)
+            {
+                _lastDetail = detail;
+                ObjectiveHUD.SetDetail(detail);
+            }
+        }
+
+        /// <summary>Hedefin mesafesi ve oyuncuya göre yönü ("12 m, sağında").</summary>
+        private string DirHint(Vector3 target)
+        {
+            if (_player == null || mainCamera == null) return "";
+            Vector3 pp = PlayerPos();
+            float d = FlatDistance(pp, target);
+            if (d <= 2f) return "tam önünde";
+            Vector3 fwd = mainCamera.transform.forward;
+            fwd.y = 0f;
+            Vector3 to = target - pp;
+            to.y = 0f;
+            string dir = "ileride";
+            if (fwd.sqrMagnitude > 0.0001f && to.sqrMagnitude > 0.0001f)
+            {
+                float a = Vector3.SignedAngle(fwd, to, Vector3.up);
+                if (Mathf.Abs(a) <= 35f) dir = "ileride";
+                else if (Mathf.Abs(a) >= 135f) dir = "arkanda";
+                else dir = a > 0f ? "sağında" : "solunda";
+            }
+            return Mathf.Max(1, Mathf.RoundToInt(d)) + " m, " + dir;
+        }
+
+        private static string ControlsText()
+        {
+            return GameInput.Hint(
+                "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  E: Sev / Yem ver / Al  •  H: Nasıl oynanır  •  Tab: Ana Dünyaya Dön",
+                "Sol Çubuk: Yürü  •  Sağ Çubuk: Bak  •  L3 / B: Koş  •  X: Sev / Yem ver / Al  •  Menu: Nasıl oynanır  •  View: Ana Dünyaya Dön");
+        }
+
+        // ------------------------------------------------------------------
+        // Oyuncu çarpışması (FirstPersonController duvarlarla çarpışmaz)
+        // ------------------------------------------------------------------
+
+        private void ResolvePlayerCollision()
+        {
+            if (_player == null) return;
+
+            Vector3 cur = _player.transform.position;
+            Vector3 move = cur - _lastPlayerPos;
+            move.y = 0f;
+            if (move.sqrMagnitude < 0.0000001f)
+            {
+                _lastPlayerPos = cur;
+                return;
+            }
+
+            Vector3 pos = _lastPlayerPos;
+            Vector3 remaining = move;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                float len = remaining.magnitude;
+                if (len < 0.0001f) break;
+                Vector3 dir = remaining / len;
+                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+
+                RaycastHit hit;
+                if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    float travel = Mathf.Max(0f, hit.distance - 0.02f);
+                    pos += dir * travel;
+                    remaining -= dir * travel;
+                    Vector3 n = hit.normal;
+                    n.y = 0f;
+                    if (n.sqrMagnitude > 0.0001f)
+                    {
+                        n.Normalize();
+                        remaining -= Vector3.Dot(remaining, n) * n;
+                    }
+                }
+                else
+                {
+                    pos += remaining;
+                    remaining = Vector3.zero;
+                    break;
+                }
+            }
+
+            Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+            Vector3 delta = resolved - cur;
+            if (delta.sqrMagnitude > 0.0000001f)
+            {
+                _player.transform.position = resolved;
+                if (mainCamera != null) mainCamera.transform.position += delta;
+            }
+            _lastPlayerPos = resolved;
+        }
+
+        // ------------------------------------------------------------------
+        // Genel yardımcılar
+        // ------------------------------------------------------------------
+
+        private void LockPlayer(bool locked, bool keepCursorHidden = false)
+        {
+            if (_player == null) return;
+            _player.SetInputLocked(locked);
+            if (!locked || keepCursorHidden)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+
+        private void PlaySfx(AudioClip clip, float volume, float pitch)
+        {
+            if (_sfx == null || clip == null) return;
+            _sfx.pitch = pitch;
+            _sfx.PlayOneShot(clip, volume);
+        }
+
+        private Vector3 PlayerPos()
+        {
+            return _player != null ? _player.transform.position : _spawn;
+        }
+
+        private Vector3 Side()
+        {
+            return Vector3.Cross(Vector3.up, _front).normalized;
+        }
+
+        private static Vector3 Flat(Vector3 p)
+        {
+            p.y = 0f;
+            return p;
+        }
+
+        private static Vector3 FlatDir(Vector3 from, Vector3 to)
+        {
+            Vector3 d = to - from;
+            d.y = 0f;
+            return d.sqrMagnitude > 0.0001f ? d.normalized : Vector3.forward;
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static Vector3 RendererCenter(Transform t)
+        {
+            Renderer r = t.GetComponent<Renderer>();
+            if (r == null) r = t.GetComponentInChildren<Renderer>();
+            return r != null ? r.bounds.center : t.position;
+        }
+
+        private static string Inner(string text)
+        {
+            return "<i>" + text + "</i>";
+        }
+
+        private void SaveResults()
+        {
+            int loved = 0;
+            for (int i = 0; i < _animals.Count; i++)
+            {
+                if (_animals[i].Petted || _animals[i].Fed) loved++;
+            }
+            PlayerPrefs.SetInt(PrefsAnimalsLoved, loved);
+            PlayerPrefs.SetInt(PrefsComfortedDying, _comforted ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>
+        /// Hikâye zinciri: Tambur ve Gazel'e geç. Dönüş sahnesi/konumu hub'dan girilen yer olarak korunur,
+        /// böylece zincirin sonunda oyuncu hub'da bıraktığı yere döner.
+        /// </summary>
+        private void GoToNextMiniGame()
+        {
+            if (_leaving) return;
+            _leaving = true;
+
+            string scene = NextSceneFallback;
+            string id = NextIdFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(NextDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            if (Application.CanStreamedLevelBeLoaded(scene))
+            {
+                MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+            }
+            else
+            {
+                Debug.LogWarning("[Stable] Sonraki sahne Build Settings'te yok: " + scene + " — hub'a donuluyor.");
+                MiniGameSession.ReturnToHub();
+            }
+        }
+
+        private void LeaveToHub()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            MiniGameSession.ReturnToHub();
+        }
+    }
+}

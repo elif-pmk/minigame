@@ -83,7 +83,7 @@ namespace MiniGames.NightmareStable
             // Kontrol ipucu
             TrainingHUDBuilder.CreateText(
                 "ControlsHint", root,
-                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  F / X: Al, Temizle  •  Sol Tık / RT: Dürt  •  Tab / View: Çıkış",
+                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  E / X: Al, Temizle  •  Sol Tık / RT: Dürt  •  Tab / View: Çıkış",
                 20f, FontStyles.Normal, new Color(0.8f, 0.78f, 0.88f, 0.6f),
                 TextAlignmentOptions.Bottom,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),

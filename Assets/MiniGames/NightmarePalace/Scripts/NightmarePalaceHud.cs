@@ -76,7 +76,7 @@ namespace MiniGames.NightmarePalace
             // Kontrol ipucu
             TrainingHUDBuilder.CreateText(
                 "ControlsHint", root,
-                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  F / X: Etkileşim (basılı tut: koza)  •  Tab / View: Çıkış",
+                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  Shift / L3: Koş  •  E / X: Etkileşim (basılı tut: koza)  •  Tab / View: Çıkış",
                 20f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.55f),
                 TextAlignmentOptions.Bottom,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),

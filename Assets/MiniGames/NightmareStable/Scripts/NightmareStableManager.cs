@@ -559,16 +559,16 @@ namespace MiniGames.NightmareStable
                 new[]
                 {
                     "Girişin yanındaki <b>feneri</b> ve <b>yabayı</b> al (bak ve "
-                        + GameInput.Hint("F", "X") + " tuşuna bas).",
+                        + GameInput.Hint("E", "X") + " tuşuna bas).",
                     "Yerdeki " + _filth.Count + " pislik öbeğine yaklaş, ona bakıp "
-                        + GameInput.Hint("F", "X") + " tuşunu <b>basılı tut</b>.",
+                        + GameInput.Hint("E", "X") + " tuşunu <b>basılı tut</b>.",
                     "Karabasan bir atın sırtına çökünce yanına git, ona bak ve yabayla dürt ("
                         + GameInput.Hint("Sol Tık", "RT") + "). Sağ üstte atların korkusu görünür; dolarsa at yığılır.",
                     "Tüm pislikleri temizleyip karabasanı " + kicksRequired + " kez kovunca kâbus biter.",
                     "Zorlanırsan endişelenme: her yığılan atta karabasan zayıflar ve kovması kolaylaşır."
                 },
                 GameInput.Hint(
-                    "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  F: Al / Temizle  •  Sol Tık: Dürt  •  H: Bu kart  •  Tab: Çıkış",
+                    "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  E: Al / Temizle  •  Sol Tık: Dürt  •  H: Bu kart  •  Tab: Çıkış",
                     "Sol Çubuk: Yürü  •  Sağ Çubuk: Bak  •  L3 / B: Koş  •  X: Al / Temizle  •  RT: Dürt  •  Menu: Bu kart  •  View: Çıkış"));
 
             _hud.FadeTo(0f, 3f);
@@ -920,18 +920,18 @@ namespace MiniGames.NightmareStable
 
             if (!_hasLantern && LookingAt(_lanternLookPos, interactDistance, 0.72f))
             {
-                prompt = "[F / X] Feneri al";
+                prompt = "[E / X] Feneri al";
                 if (fDown) PickLantern();
             }
             else if (!_hasPitchfork && LookingAt(_pitchforkLookPos, interactDistance, 0.72f))
             {
-                prompt = "[F / X] Yabayı al";
+                prompt = "[E / X] Yabayı al";
                 if (fDown) PickPitchfork();
             }
             else if (_motherSeen && !_motherBusy && _mother != null
                      && LookingAt(_mother.position + Vector3.up * 1.2f, 3.2f, 0.8f))
             {
-                prompt = "[F / X] İpi çöz";
+                prompt = "[E / X] İpi çöz";
                 if (fDown) TryRope();
             }
             else
@@ -945,7 +945,7 @@ namespace MiniGames.NightmareStable
                     }
                     else
                     {
-                        prompt = "[F / X] Temizle (basılı tut)";
+                        prompt = "[E / X] Temizle (basılı tut)";
                         if (fHeld)
                         {
                             cleaning = true;
@@ -1360,7 +1360,7 @@ namespace MiniGames.NightmareStable
 
         private string BuildObjectiveDetail()
         {
-            string interact = GameInput.Hint("F", "X");
+            string interact = GameInput.Hint("E", "X");
             string poke = GameInput.Hint("Sol Tık", "RT");
 
             if (!_hasLantern || !_hasPitchfork)

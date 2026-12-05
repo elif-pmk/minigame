@@ -60,7 +60,7 @@ namespace Game.Core
             }
         }
 
-        /// <summary>Aktif aygıta göre ipucu metni seçer: Hint("[F] Al", "[X] Al").</summary>
+        /// <summary>Aktif aygıta göre ipucu metni seçer: Hint("[E] Al", "[X] Al").</summary>
         public static string Hint(string keyboardText, string gamepadText)
         {
             return UsingGamepad ? gamepadText : keyboardText;
@@ -144,7 +144,7 @@ namespace Game.Core
             {
                 Keyboard kb = Keyboard.current;
                 Gamepad pad = Gamepad.current;
-                return (kb != null && kb.fKey.wasPressedThisFrame)
+                return (kb != null && kb.eKey.wasPressedThisFrame)
                     || (pad != null && pad.buttonWest.wasPressedThisFrame);
             }
         }
@@ -155,7 +155,7 @@ namespace Game.Core
             {
                 Keyboard kb = Keyboard.current;
                 Gamepad pad = Gamepad.current;
-                return (kb != null && kb.fKey.isPressed)
+                return (kb != null && kb.eKey.isPressed)
                     || (pad != null && pad.buttonWest.isPressed);
             }
         }

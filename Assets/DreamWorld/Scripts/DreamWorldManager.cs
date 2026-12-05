@@ -173,7 +173,7 @@ namespace Game.DreamWorld
         {
             _hud = TrainingHUDBuilder.BuildHUD(
                 "RÜYA ALEMİ (FPS)",
-                "WASD / Sol Çubuk: Yürü  •  Fare (Ekrana Tıkla) / Sağ Çubuk: Bak  •  Space / A: Hafif Zıpla  •  F / X: Rüya Mini-Game'ine Gir  •  Tab / View: Uyan (Ana Dünya)",
+                "WASD / Sol Çubuk: Yürü  •  Fare (Ekrana Tıkla) / Sağ Çubuk: Bak  •  Space / A: Hafif Zıpla  •  E / X: Rüya Mini-Game'ine Gir  •  Tab / View: Uyan (Ana Dünya)",
                 "Uyan — Ana Dünya [Tab]",
                 () => _player.Initialize(mainCamera, Vector3.zero, 0f),
                 () => MiniGameSession.TravelToRealm(MiniGameSession.MainWorldSceneName));
@@ -230,7 +230,7 @@ namespace Game.DreamWorld
             _interactPromptText = TrainingHUDBuilder.CreateText(
                 "InteractTitle",
                 banner,
-                "[F / X] Rüya Sahnesine Gir",
+                "[E / X] Rüya Sahnesine Gir",
                 26f,
                 FontStyles.Bold,
                 new Color(0.88f, 0.72f, 1f, 1f),
@@ -321,7 +321,7 @@ namespace Game.DreamWorld
         {
             if (_nearestInteractable != null)
             {
-                ObjectiveHUD.Set(GameInput.Hint("[F] ", "[X] ") + _nearestInteractable.DisplayName
+                ObjectiveHUD.Set(GameInput.Hint("[E] ", "[X] ") + _nearestInteractable.DisplayName
                                  + (_nearestInteractable.IsRealmTransition ? "" : " — gir"),
                     _nearestInteractable.Description);
                 return;
@@ -343,7 +343,7 @@ namespace Game.DreamWorld
             }
             if (dreamMiniGameCount == 0 || closest == null)
             {
-                ObjectiveHUD.Set("Uyanmak için geçide git", "Geçide yaklaşıp " + GameInput.Hint("F", "X") + " tuşuna bas.");
+                ObjectiveHUD.Set("Uyanmak için geçide git", "Geçide yaklaşıp " + GameInput.Hint("E", "X") + " tuşuna bas.");
             }
             else
             {
@@ -389,7 +389,7 @@ namespace Game.DreamWorld
                 _interactBanner.SetActive(show);
                 if (show)
                 {
-                    _interactPromptText.text = "[F / X] " + _nearestInteractable.DisplayName;
+                    _interactPromptText.text = "[E / X] " + _nearestInteractable.DisplayName;
                     _interactDescText.text = _nearestInteractable.Description + "  (" + _nearestInteractable.OwnerName + ")";
                 }
             }
