@@ -84,8 +84,10 @@ namespace MiniGames.BoarChase
             public float Life;
             public float MaxLife;
             public bool Gravity;
-            public bool Ring;
         }
+
+        /// <summary>Altyazıda ağabeyin konuşma etiketi (Okçuluk / Kılıç hikâyesiyle aynı).</summary>
+        public const string Speaker = "<color=#F2CF7A><b>Ağabeyin:</b></color> ";
 
         private BoarChaseManager _manager;
         private ForestChaseTrack _track;
@@ -112,6 +114,8 @@ namespace MiniGames.BoarChase
         // Altyazı
         private GameObject _subtitlePanel;
         private TextMeshProUGUI _subtitleText;
+        private CanvasGroup _subtitleGroup;
+        private float _subtitleTarget;
 
         private AudioSource _audio;
 
@@ -192,6 +196,8 @@ namespace MiniGames.BoarChase
             if (_figureRoot != null) _figureRoot.gameObject.SetActive(false);
             if (_moundRoot != null) _moundRoot.gameObject.SetActive(false);
             HideSubtitle();
+            if (_subtitleGroup != null) _subtitleGroup.alpha = 0f;
+            if (_subtitlePanel != null) _subtitlePanel.SetActive(false);
         }
 
         /// <summary>Kovalamaca sürerken her kare çağrılır: belirme eşiğini kontrol eder.</summary>
@@ -429,6 +435,7 @@ namespace MiniGames.BoarChase
             UpdatePose(dt);
             UpdateArrows(dt);
             UpdateFx(dt);
+            UpdateSubtitleFade(dt);
         }
 
         private void TrackBoarVelocity(float dt)
@@ -690,12 +697,12 @@ namespace MiniGames.BoarChase
             if (_outroStep == 0 && _outroTimer >= t1)
             {
                 _outroStep = 1;
-                ShowSubtitle("<color=#F2CF7A><b>Ağabey:</b></color> Kalk. Bitti.", false);
+                ShowSubtitle(Speaker + "“Kalk. Bitti.”", false);
             }
             if (_outroStep == 1 && _outroTimer >= t2)
             {
                 _outroStep = 2;
-                ShowSubtitle("<color=#F2CF7A><b>Ağabey:</b></color> Bir domuzdan kaçan şehzade... Babam duymasın.", false);
+                ShowSubtitle(Speaker + "“Bir domuzdan kaçan şehzade… Babam duymasın.”", false);
             }
             if (_outroStep == 2 && _outroTimer >= t3)
             {
@@ -715,6 +722,21 @@ namespace MiniGames.BoarChase
             }
         }
 
+        /// <summary>
+        /// Alttaki sıcak, koyu altyazı şeridinde bir satır gösterir (Yalın'ın oyunlarıyla aynı şerit). Yönetici de
+        /// kovalamaca sonundaki ağabey / atlı ulak satırları için kullanır. innerVoice: iç ses (italik, soluk).
+        /// </summary>
+        public void SayLine(string richText, bool innerVoice)
+        {
+            ShowSubtitle(richText, innerVoice);
+        }
+
+        /// <summary>Altyazı şeridini yumuşakça kapatır.</summary>
+        public void ClearLine()
+        {
+            HideSubtitle();
+        }
+
         private void ShowSubtitle(string text, bool innerVoice)
         {
             if (_subtitleText == null) return;
@@ -722,13 +744,23 @@ namespace MiniGames.BoarChase
             _subtitleText.text = text;
             _subtitleText.fontStyle = innerVoice ? FontStyles.Italic : FontStyles.Normal;
             _subtitleText.color = innerVoice
-                ? new Color(0.68f, 0.80f, 0.98f, 1f)
-                : new Color(0.96f, 0.94f, 0.88f, 1f);
+                ? new Color(0.88f, 0.86f, 0.80f, 1f)
+                : new Color(0.97f, 0.95f, 0.90f, 1f);
+            _subtitleTarget = 1f;
         }
 
         private void HideSubtitle()
         {
-            if (_subtitlePanel != null) _subtitlePanel.SetActive(false);
+            _subtitleTarget = 0f;
+            if (_subtitleGroup == null && _subtitlePanel != null) _subtitlePanel.SetActive(false);
+        }
+
+        private void UpdateSubtitleFade(float dt)
+        {
+            if (_subtitleGroup == null) return;
+            float a = Mathf.MoveTowards(_subtitleGroup.alpha, _subtitleTarget, dt * 4f);
+            _subtitleGroup.alpha = a;
+            if (a <= 0f && _subtitleTarget <= 0f && _subtitlePanel.activeSelf) _subtitlePanel.SetActive(false);
         }
 
         // ------------------------------------------------------------------
@@ -813,16 +845,14 @@ namespace MiniGames.BoarChase
             {
                 Vector3 vel = new Vector3(Random.Range(-2.2f, 2.2f), Random.Range(1.2f, 3.4f), Random.Range(-2.2f, 2.2f));
                 float s = Random.Range(0.18f, 0.34f);
-                GameObject puff = TrainingVisualUtils.CreatePart("HitDust", PrimitiveType.Sphere, null,
-                    new Vector3(pos.x, 0.25f, pos.z), Vector3.zero, Vector3.one * s, _dustMat);
+                GameObject puff = ForestLowPoly.Part("HitDust", ForestLowPoly.Shape.Blob, i, null,
+                    new Vector3(pos.x, 0.25f, pos.z), new Vector3(0f, i * 41f, 0f), Vector3.one * s, _dustMat);
+                puff.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _fx.Add(new FxBit { Go = puff, Velocity = vel, BaseScale = Vector3.one * s, Life = 0f, MaxLife = Random.Range(0.5f, 0.9f), Gravity = false });
             }
 
+            // (Eski genişleyen yer halkası kaldırıldı: arcade bir efektti; toz ve yaprak kırıntısı yeterli.)
             SpawnDebris(pos, 6, _debrisMat, 2.6f);
-
-            GameObject ring = TrainingVisualUtils.CreatePart("HitRing", PrimitiveType.Cylinder, null,
-                new Vector3(pos.x, 0.03f, pos.z), Vector3.zero, new Vector3(0.3f, 0.01f, 0.3f), _dustMat);
-            _fx.Add(new FxBit { Go = ring, Velocity = Vector3.zero, BaseScale = new Vector3(0.3f, 0.01f, 0.3f), Life = 0f, MaxLife = 0.55f, Ring = true });
         }
 
         private void SpawnDebris(Vector3 pos, int count, Material mat, float power)
@@ -851,24 +881,16 @@ namespace MiniGames.BoarChase
                 }
 
                 float t = f.Life / f.MaxLife;
-                if (f.Ring)
+                if (f.Gravity) f.Velocity += Vector3.down * 12f * dt;
+                else f.Velocity *= Mathf.Max(0f, 1f - dt * 2.5f);
+                Vector3 p = f.Go.transform.position + f.Velocity * dt;
+                if (p.y < 0.02f)
                 {
-                    float r = Mathf.Lerp(0.3f, 3.2f, Mathf.Sqrt(t));
-                    f.Go.transform.localScale = new Vector3(r, Mathf.Lerp(0.03f, 0.002f, t), r);
+                    p.y = 0.02f;
+                    f.Velocity = new Vector3(f.Velocity.x * 0.4f, 0f, f.Velocity.z * 0.4f);
                 }
-                else
-                {
-                    if (f.Gravity) f.Velocity += Vector3.down * 12f * dt;
-                    else f.Velocity *= Mathf.Max(0f, 1f - dt * 2.5f);
-                    Vector3 p = f.Go.transform.position + f.Velocity * dt;
-                    if (p.y < 0.02f)
-                    {
-                        p.y = 0.02f;
-                        f.Velocity = new Vector3(f.Velocity.x * 0.4f, 0f, f.Velocity.z * 0.4f);
-                    }
-                    f.Go.transform.position = p;
-                    f.Go.transform.localScale = f.BaseScale * Mathf.Lerp(1f, 0.05f, t * t);
-                }
+                f.Go.transform.position = p;
+                f.Go.transform.localScale = f.BaseScale * Mathf.Lerp(1f, 0.05f, t * t);
                 _fx[i] = f;
             }
         }
@@ -889,32 +911,41 @@ namespace MiniGames.BoarChase
         {
             if (_subtitlePanel != null || hudRoot == null) return;
 
+            // Sıcak, koyu altyazı şeridi (Okçuluk / Kılıç hikâye altyazısıyla aynı): alt ortada, tuş satırının üstünde
             RectTransform panel = TrainingHUDBuilder.CreatePanel(
                 "BrotherSubtitlePanel",
                 hudRoot,
                 new Vector2(0.5f, 0f),
                 new Vector2(0.5f, 0f),
                 new Vector2(0.5f, 0f),
-                new Vector2(0f, 190f),
-                new Vector2(1060f, 72f),
-                new Color(0.02f, 0.03f, 0.03f, 0.66f));
+                new Vector2(0f, 96f),
+                new Vector2(1180f, 60f),
+                new Color(0.06f, 0.04f, 0.02f, 0.62f));
             Image bg = panel.GetComponent<Image>();
             if (bg != null) bg.raycastTarget = false;
+            _subtitleGroup = panel.gameObject.AddComponent<CanvasGroup>();
+            _subtitleGroup.alpha = 0f;
+            _subtitleGroup.blocksRaycasts = false;
+            _subtitleGroup.interactable = false;
 
             _subtitleText = TrainingHUDBuilder.CreateText(
                 "BrotherSubtitleText",
                 panel,
                 "",
-                28f,
+                25f,
                 FontStyles.Normal,
-                Color.white,
+                new Color(0.97f, 0.95f, 0.90f, 1f),
                 TextAlignmentOptions.Center,
                 Vector2.zero,
                 Vector2.one,
                 new Vector2(0.5f, 0.5f),
                 Vector2.zero,
-                new Vector2(-30f, -10f));
+                new Vector2(-30f, -8f));
+            TrainingVisualUtils.EnsureTurkishFontSupport(_subtitleText);
             _subtitleText.richText = true;
+            _subtitleText.enableAutoSizing = true;
+            _subtitleText.fontSizeMin = 16f;
+            _subtitleText.fontSizeMax = 25f;
 
             _subtitlePanel = panel.gameObject;
             _subtitlePanel.SetActive(false);
@@ -939,79 +970,84 @@ namespace MiniGames.BoarChase
         {
             if (_figureRoot != null) return;
 
-            Material robe = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.12f, 0.10f), 0.18f);
-            Material trim = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.62f, 0.28f), 0.40f, 0.3f);
-            Material skin = TrainingVisualUtils.CreateMaterial(new Color(0.80f, 0.62f, 0.48f), 0.30f);
-            Material turban = TrainingVisualUtils.CreateMaterial(new Color(0.93f, 0.91f, 0.85f), 0.20f);
-            Material boots = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.11f, 0.08f), 0.30f);
-            Material beard = TrainingVisualUtils.CreateMaterial(new Color(0.12f, 0.09f, 0.07f), 0.10f);
-            Material leather = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.18f, 0.10f), 0.22f);
-            Material bowWood = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.24f, 0.11f), 0.30f);
-            Material earth = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.24f, 0.16f), 0.08f);
-            Material moss = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.27f, 0.12f), 0.06f);
-            Material rock = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.44f, 0.43f), 0.16f);
+            // Renkler Kılıç'taki ağabeyle aynı (SwordBrotherOpponent): lacivert kaftan, krem iç entari, pirinç kuşak,
+            // kırmızı börk. Biçimler yüzlü low-poly (ForestLowPoly); pivotlar (kollar, yay, baş) değişmedi.
+            Material robe = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.22f, 0.45f), 0.08f);
+            Material inner = TrainingVisualUtils.CreateMaterial(new Color(0.85f, 0.75f, 0.50f), 0.08f);
+            Material trim = TrainingVisualUtils.CreateMaterial(new Color(0.72f, 0.60f, 0.34f), 0.3f, 0.2f);
+            Material skin = TrainingVisualUtils.CreateMaterial(new Color(0.74f, 0.56f, 0.44f), 0.15f);
+            Material bork = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.12f, 0.12f), 0.15f);
+            Material boots = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.10f, 0.07f), 0.2f);
+            Material beard = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.14f, 0.10f), 0.05f);
+            Material leather = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.22f, 0.12f), 0.15f);
+            Material bowWood = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.24f, 0.11f), 0.25f);
+            Material earth = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.27f, 0.17f), 0.04f);
+            Material moss = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.29f, 0.13f), 0.04f);
+            Material rock = TrainingVisualUtils.CreateMaterial(new Color(0.47f, 0.45f, 0.40f), 0.08f);
 
-            _arrowWoodMat = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.42f, 0.20f), 0.22f);
-            _arrowHeadMat = TrainingVisualUtils.CreateMaterial(new Color(0.72f, 0.74f, 0.78f), 0.60f, 0.8f);
-            _fletchMat = TrainingVisualUtils.CreateMaterial(new Color(0.88f, 0.86f, 0.80f), 0.20f);
-            _dustMat = TrainingVisualUtils.CreateMaterial(new Color(0.56f, 0.46f, 0.34f), 0.05f);
-            _debrisMat = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.30f, 0.14f), 0.08f);
+            _arrowWoodMat = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.42f, 0.20f), 0.2f);
+            _arrowHeadMat = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.56f, 0.6f), 0.5f, 0.6f);
+            _fletchMat = TrainingVisualUtils.CreateMaterial(new Color(0.88f, 0.86f, 0.80f), 0.15f);
+            _dustMat = TrainingVisualUtils.CreateMaterial(new Color(0.52f, 0.43f, 0.31f), 0.02f);
+            _debrisMat = TrainingVisualUtils.CreateMaterial(new Color(0.27f, 0.33f, 0.15f), 0.04f);
 
             // --- Yükselti (toprak tümsek + kayalar) ---
             GameObject moundGo = new GameObject("BrotherLookoutMound");
             moundGo.transform.SetParent(transform, false);
             _moundRoot = moundGo.transform;
             float mr = moundRadius + 0.2f;
-            TrainingVisualUtils.CreatePart("MoundEarth", PrimitiveType.Sphere, _moundRoot,
-                Vector3.zero, Vector3.zero, new Vector3(mr * 2f, moundHeight * 2f, mr * 2f), earth);
-            TrainingVisualUtils.CreatePart("MoundMoss", PrimitiveType.Sphere, _moundRoot,
-                new Vector3(0.2f, moundHeight * 0.35f, -0.3f), Vector3.zero, new Vector3(mr * 1.7f, moundHeight * 1.4f, mr * 1.6f), moss);
-            TrainingVisualUtils.CreatePart("MoundRock_A", PrimitiveType.Sphere, _moundRoot,
+            ForestLowPoly.Part("MoundEarth", ForestLowPoly.Shape.Rock, 2, _moundRoot,
+                new Vector3(0f, 0.25f, 0f), Vector3.zero, new Vector3(mr * 2f, moundHeight * 2.4f, mr * 2f), earth);
+            ForestLowPoly.Part("MoundMoss", ForestLowPoly.Shape.Blob, 1, _moundRoot,
+                new Vector3(0.2f, moundHeight * 0.45f, -0.3f), Vector3.zero, new Vector3(mr * 1.7f, moundHeight * 1.3f, mr * 1.6f), moss);
+            ForestLowPoly.Part("MoundRock_A", ForestLowPoly.Shape.Rock, 0, _moundRoot,
                 new Vector3(mr * 0.75f, 0.3f, mr * 0.4f), new Vector3(10f, 30f, 6f), new Vector3(0.9f, 0.7f, 0.8f), rock);
-            TrainingVisualUtils.CreatePart("MoundRock_B", PrimitiveType.Sphere, _moundRoot,
+            ForestLowPoly.Part("MoundRock_B", ForestLowPoly.Shape.Rock, 3, _moundRoot,
                 new Vector3(-mr * 0.7f, 0.22f, -mr * 0.5f), new Vector3(-8f, 70f, 4f), new Vector3(0.7f, 0.5f, 0.65f), rock);
             moundGo.SetActive(false);
 
-            // --- Ağabey figürü (~1.85 m + kavuk) ---
+            // --- Ağabey figürü (~1.85 m + börk) ---
             GameObject figGo = new GameObject("BrotherArcherFigure");
             figGo.transform.SetParent(transform, false);
             _figureRoot = figGo.transform;
             Transform f = _figureRoot;
 
-            TrainingVisualUtils.CreatePart("Leg_L", PrimitiveType.Capsule, f,
+            ForestLowPoly.Part("Leg_L", ForestLowPoly.Shape.Capsule, 0, f,
                 new Vector3(-0.10f, 0.45f, 0f), Vector3.zero, new Vector3(0.16f, 0.45f, 0.16f), boots);
-            TrainingVisualUtils.CreatePart("Leg_R", PrimitiveType.Capsule, f,
+            ForestLowPoly.Part("Leg_R", ForestLowPoly.Shape.Capsule, 0, f,
                 new Vector3(0.10f, 0.45f, 0f), Vector3.zero, new Vector3(0.16f, 0.45f, 0.16f), boots);
             TrainingVisualUtils.CreatePart("Boot_L", PrimitiveType.Cube, f,
-                new Vector3(-0.10f, 0.06f, 0.04f), Vector3.zero, new Vector3(0.15f, 0.12f, 0.24f), boots);
+                new Vector3(-0.10f, 0.06f, 0.04f), Vector3.zero, new Vector3(0.14f, 0.12f, 0.26f), boots);
             TrainingVisualUtils.CreatePart("Boot_R", PrimitiveType.Cube, f,
-                new Vector3(0.10f, 0.06f, 0.04f), Vector3.zero, new Vector3(0.15f, 0.12f, 0.24f), boots);
+                new Vector3(0.10f, 0.06f, 0.04f), Vector3.zero, new Vector3(0.14f, 0.12f, 0.26f), boots);
 
-            TrainingVisualUtils.CreatePart("KaftanSkirt", PrimitiveType.Cylinder, f,
-                new Vector3(0f, 0.80f, 0f), Vector3.zero, new Vector3(0.46f, 0.32f, 0.40f), robe);
-            TrainingVisualUtils.CreatePart("Torso", PrimitiveType.Capsule, f,
-                new Vector3(0f, 1.30f, 0f), Vector3.zero, new Vector3(0.40f, 0.40f, 0.28f), robe);
-            TrainingVisualUtils.CreatePart("Sash", PrimitiveType.Cylinder, f,
-                new Vector3(0f, 1.08f, 0f), Vector3.zero, new Vector3(0.42f, 0.04f, 0.31f), trim);
+            ForestLowPoly.Part("KaftanSkirt", ForestLowPoly.Shape.Trunk, 0, f,
+                new Vector3(0f, 0.72f, 0f), Vector3.zero, new Vector3(0.56f, 0.40f, 0.46f), robe);
+            ForestLowPoly.Part("Torso", ForestLowPoly.Shape.Capsule, 1, f,
+                new Vector3(0f, 1.30f, 0f), Vector3.zero, new Vector3(0.42f, 0.40f, 0.30f), robe);
+            TrainingVisualUtils.CreatePart("InnerFront", PrimitiveType.Cube, f,
+                new Vector3(0f, 1.0f, 0.15f), Vector3.zero, new Vector3(0.13f, 0.9f, 0.05f), inner);
+            ForestLowPoly.Part("Sash", ForestLowPoly.Shape.Prism, 0, f,
+                new Vector3(0f, 1.08f, 0f), Vector3.zero, new Vector3(0.44f, 0.05f, 0.33f), trim);
 
             GameObject headAnchor = new GameObject("HeadAnchor");
             headAnchor.transform.SetParent(f, false);
             headAnchor.transform.localPosition = new Vector3(0f, 1.72f, 0f);
             _headAnchor = headAnchor.transform;
 
-            TrainingVisualUtils.CreatePart("Head", PrimitiveType.Sphere, f,
-                new Vector3(0f, 1.72f, 0.01f), Vector3.zero, new Vector3(0.23f, 0.25f, 0.23f), skin);
-            TrainingVisualUtils.CreatePart("Beard", PrimitiveType.Sphere, f,
-                new Vector3(0f, 1.64f, 0.08f), Vector3.zero, new Vector3(0.17f, 0.12f, 0.12f), beard);
-            TrainingVisualUtils.CreatePart("Kavuk", PrimitiveType.Sphere, f,
-                new Vector3(0f, 1.84f, 0f), Vector3.zero, new Vector3(0.30f, 0.20f, 0.30f), turban);
-            TrainingVisualUtils.CreatePart("KavukTop", PrimitiveType.Cylinder, f,
-                new Vector3(0f, 1.93f, 0f), Vector3.zero, new Vector3(0.16f, 0.04f, 0.16f), trim);
-            TrainingVisualUtils.CreatePart("Sorguc", PrimitiveType.Cube, f,
-                new Vector3(0f, 1.98f, 0.07f), new Vector3(-12f, 0f, 0f), new Vector3(0.03f, 0.12f, 0.03f), trim);
+            ForestLowPoly.Part("Head", ForestLowPoly.Shape.Blob, 0, f,
+                new Vector3(0f, 1.72f, 0.01f), Vector3.zero, new Vector3(0.22f, 0.26f, 0.23f), skin);
+            ForestLowPoly.Part("Beard", ForestLowPoly.Shape.Blob, 2, f,
+                new Vector3(0f, 1.63f, 0.08f), new Vector3(10f, 0f, 0f), new Vector3(0.17f, 0.12f, 0.12f), beard);
+            TrainingVisualUtils.CreatePart("Mustache", PrimitiveType.Cube, f,
+                new Vector3(0f, 1.68f, 0.12f), Vector3.zero, new Vector3(0.12f, 0.022f, 0.03f), beard);
+            ForestLowPoly.Part("Bork", ForestLowPoly.Shape.Prism, 0, f,
+                new Vector3(0f, 1.87f, -0.01f), new Vector3(-6f, 0f, 0f), new Vector3(0.24f, 0.09f, 0.24f), bork);
+            ForestLowPoly.Part("BorkBand", ForestLowPoly.Shape.Prism, 0, f,
+                new Vector3(0f, 1.795f, 0f), Vector3.zero, new Vector3(0.25f, 0.02f, 0.25f), trim);
 
             // Sırtta sadak + oklar
-            TrainingVisualUtils.CreatePart("Quiver", PrimitiveType.Cylinder, f,
+            ForestLowPoly.Part("Quiver", ForestLowPoly.Shape.Prism, 1, f,
                 new Vector3(0.12f, 1.38f, -0.20f), new Vector3(0f, 0f, -22f), new Vector3(0.13f, 0.28f, 0.13f), leather);
             for (int i = 0; i < 3; i++)
             {
@@ -1025,9 +1061,9 @@ namespace MiniGames.BoarChase
             armLGo.transform.SetParent(f, false);
             armLGo.transform.localPosition = new Vector3(-0.24f, 1.52f, 0.02f);
             _armL = armLGo.transform;
-            TrainingVisualUtils.CreatePart("ArmL", PrimitiveType.Capsule, _armL,
-                new Vector3(0f, 0f, 0.30f), new Vector3(90f, 0f, 0f), new Vector3(0.11f, 0.30f, 0.11f), robe);
-            TrainingVisualUtils.CreatePart("HandL", PrimitiveType.Sphere, _armL,
+            ForestLowPoly.Part("ArmL", ForestLowPoly.Shape.Capsule, 2, _armL,
+                new Vector3(0f, 0f, 0.30f), new Vector3(90f, 0f, 0f), new Vector3(0.12f, 0.30f, 0.12f), robe);
+            ForestLowPoly.Part("HandL", ForestLowPoly.Shape.Blob, 1, _armL,
                 new Vector3(0f, 0f, 0.62f), Vector3.zero, new Vector3(0.10f, 0.10f, 0.10f), skin);
 
             // Sağ kol (kirişi çeken)
@@ -1035,9 +1071,9 @@ namespace MiniGames.BoarChase
             armRGo.transform.SetParent(f, false);
             armRGo.transform.localPosition = new Vector3(0.24f, 1.52f, 0.02f);
             _armR = armRGo.transform;
-            TrainingVisualUtils.CreatePart("ArmR", PrimitiveType.Capsule, _armR,
-                new Vector3(0f, 0f, 0.25f), new Vector3(90f, 0f, 0f), new Vector3(0.11f, 0.25f, 0.11f), robe);
-            TrainingVisualUtils.CreatePart("HandR", PrimitiveType.Sphere, _armR,
+            ForestLowPoly.Part("ArmR", ForestLowPoly.Shape.Capsule, 3, _armR,
+                new Vector3(0f, 0f, 0.25f), new Vector3(90f, 0f, 0f), new Vector3(0.12f, 0.25f, 0.12f), robe);
+            ForestLowPoly.Part("HandR", ForestLowPoly.Shape.Blob, 2, _armR,
                 new Vector3(0f, 0f, 0.50f), Vector3.zero, new Vector3(0.10f, 0.10f, 0.10f), skin);
 
             BuildBow(bowWood, leather);

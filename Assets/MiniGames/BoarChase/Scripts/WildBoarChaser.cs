@@ -95,14 +95,19 @@ namespace MiniGames.BoarChase
                 return;
             }
 
-            Material furDark = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.14f, 0.10f), 0.14f);
-            Material furBristle = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.08f, 0.06f), 0.10f);
-            Material snoutMat = TrainingVisualUtils.CreateMaterial(new Color(0.38f, 0.27f, 0.23f), 0.25f);
-            Material tuskMat = TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.92f, 0.80f), 0.55f);
-            Material hoofMat = TrainingVisualUtils.CreateMaterial(new Color(0.10f, 0.09f, 0.09f), 0.35f);
-            Material eyeMat = TrainingVisualUtils.CreateMaterial(new Color(0.18f, 0.06f, 0.03f), 0.85f);
+            // Düz, dönem renkleri: kahve-boz post, koyu sırt yelesi, soluk pembe-kahve burun, fildişi azı dişleri.
+            // Biçimler yüzlü low-poly (ForestLowPoly); pivot adları ve hiyerarşi aynı (animasyon ve ok saplanması buna bağlı).
+            Material furBody = TrainingVisualUtils.CreateMaterial(new Color(0.29f, 0.21f, 0.15f), 0.06f);
+            Material furDark = TrainingVisualUtils.CreateMaterial(new Color(0.19f, 0.14f, 0.10f), 0.05f);
+            Material furBristle = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.08f, 0.06f), 0.04f);
+            Material furBelly = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.29f, 0.21f), 0.05f);
+            Material snoutMat = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.31f, 0.26f), 0.12f);
+            Material noseMat = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.15f, 0.13f), 0.2f);
+            Material tuskMat = TrainingVisualUtils.CreateMaterial(new Color(0.90f, 0.86f, 0.74f), 0.3f);
+            Material hoofMat = TrainingVisualUtils.CreateMaterial(new Color(0.12f, 0.10f, 0.09f), 0.2f);
+            Material eyeMat = TrainingVisualUtils.CreateMaterial(new Color(0.07f, 0.04f, 0.03f), 0.6f);
 
-            _dustMat = TrainingVisualUtils.CreateMaterial(new Color(0.56f, 0.46f, 0.34f), 0.05f);
+            _dustMat = TrainingVisualUtils.CreateMaterial(new Color(0.52f, 0.43f, 0.31f), 0.02f);
 
             // Gövde Pivotu
             GameObject bodyGo = new GameObject("BoarBodyPivot");
@@ -110,19 +115,23 @@ namespace MiniGames.BoarChase
             bodyGo.transform.localPosition = new Vector3(0f, 0.72f, 0f);
             _bodyPivot = bodyGo.transform;
 
-            // Kalın Kaslı Gövde & Omuz Kamburu
-            TrainingVisualUtils.CreatePart("TorsoMain", PrimitiveType.Sphere, _bodyPivot,
-                new Vector3(0f, 0.04f, -0.04f), Vector3.zero, new Vector3(0.92f, 0.82f, 1.48f), furDark);
-            TrainingVisualUtils.CreatePart("ShoulderHump", PrimitiveType.Sphere, _bodyPivot,
-                new Vector3(0f, 0.16f, 0.34f), Vector3.zero, new Vector3(0.86f, 0.78f, 0.84f), furDark);
+            // Kalın gövde, öne doğru yükselen omuz kamburu, açık tonlu karın
+            ForestLowPoly.Part("TorsoMain", ForestLowPoly.Shape.Blob, 0, _bodyPivot,
+                new Vector3(0f, 0.04f, -0.06f), new Vector3(0f, 0f, 0f), new Vector3(0.88f, 0.80f, 1.46f), furBody);
+            ForestLowPoly.Part("ShoulderHump", ForestLowPoly.Shape.Blob, 1, _bodyPivot,
+                new Vector3(0f, 0.17f, 0.34f), new Vector3(-8f, 0f, 0f), new Vector3(0.86f, 0.82f, 0.86f), furDark);
+            ForestLowPoly.Part("Belly", ForestLowPoly.Shape.Blob, 2, _bodyPivot,
+                new Vector3(0f, -0.22f, -0.02f), Vector3.zero, new Vector3(0.66f, 0.36f, 1.1f), furBelly);
+            ForestLowPoly.Part("Rump", ForestLowPoly.Shape.Blob, 3, _bodyPivot,
+                new Vector3(0f, 0.06f, -0.52f), Vector3.zero, new Vector3(0.78f, 0.72f, 0.62f), furBody);
 
-            // Sırt Yelesi (Sert Kıllar)
-            for (int i = 0; i < 5; i++)
+            // Sırt yelesi: omuzdan sağrıya küçülen, geriye yatık sert kıl tutamları
+            for (int i = 0; i < 6; i++)
             {
-                float z = 0.46f - i * 0.22f;
-                float h = Mathf.Lerp(0.32f, 0.16f, i / 4f);
-                TrainingVisualUtils.CreatePart("Mane_" + i, PrimitiveType.Cube, _bodyPivot,
-                    new Vector3(0f, 0.44f - i * 0.025f, z), new Vector3(-18f, 0f, 0f), new Vector3(0.14f, h, 0.18f), furBristle);
+                float z = 0.50f - i * 0.2f;
+                float h = Mathf.Lerp(0.30f, 0.12f, i / 5f);
+                ForestLowPoly.Part("Mane_" + i, ForestLowPoly.Shape.Cone, i, _bodyPivot,
+                    new Vector3(0f, 0.48f - i * 0.035f, z), new Vector3(-38f, 0f, 0f), new Vector3(0.20f, h, 0.24f), furBristle);
             }
 
             // Kafa Pivotu (Toslama anında aşağı eğilir)
@@ -131,50 +140,51 @@ namespace MiniGames.BoarChase
             headGo.transform.localPosition = new Vector3(0f, 0.04f, 0.68f);
             _headPivot = headGo.transform;
 
-            // Baş & Uzun Burun
-            TrainingVisualUtils.CreatePart("Skull", PrimitiveType.Sphere, _headPivot,
-                new Vector3(0f, 0.02f, 0.16f), Vector3.zero, new Vector3(0.64f, 0.56f, 0.66f), furDark);
-            TrainingVisualUtils.CreatePart("Snout", PrimitiveType.Cylinder, _headPivot,
-                new Vector3(0f, -0.06f, 0.48f), new Vector3(96f, 0f, 0f), new Vector3(0.32f, 0.24f, 0.28f), snoutMat);
-            TrainingVisualUtils.CreatePart("SnoutDisc", PrimitiveType.Cylinder, _headPivot,
-                new Vector3(0f, -0.08f, 0.68f), new Vector3(90f, 0f, 0f), new Vector3(0.30f, 0.04f, 0.24f), snoutMat);
+            // Kama biçimli baş ve uzun burun
+            ForestLowPoly.Part("Skull", ForestLowPoly.Shape.Blob, 1, _headPivot,
+                new Vector3(0f, 0.03f, 0.14f), new Vector3(-10f, 0f, 0f), new Vector3(0.60f, 0.56f, 0.66f), furDark);
+            ForestLowPoly.Part("Snout", ForestLowPoly.Shape.Prism, 0, _headPivot,
+                new Vector3(0f, -0.07f, 0.48f), new Vector3(98f, 0f, 0f), new Vector3(0.30f, 0.20f, 0.26f), snoutMat);
+            ForestLowPoly.Part("SnoutDisc", ForestLowPoly.Shape.Prism, 0, _headPivot,
+                new Vector3(0f, -0.09f, 0.68f), new Vector3(90f, 0f, 0f), new Vector3(0.27f, 0.035f, 0.21f), noseMat);
 
-            // Kıvrık Fildişi Azı Dişleri (Sol & Sağ)
-            TrainingVisualUtils.CreatePart("Tusk_Left_Base", PrimitiveType.Cylinder, _headPivot,
-                new Vector3(-0.20f, -0.06f, 0.54f), new Vector3(42f, -26f, 24f), new Vector3(0.065f, 0.18f, 0.065f), tuskMat);
-            TrainingVisualUtils.CreatePart("Tusk_Left_Tip", PrimitiveType.Cube, _headPivot,
-                new Vector3(-0.26f, 0.08f, 0.63f), new Vector3(12f, -20f, 28f), new Vector3(0.048f, 0.16f, 0.048f), tuskMat);
+            // Kıvrık fildişi azı dişleri: dışa ve yukarı kıvrılan iki koni
+            for (int s = -1; s <= 1; s += 2)
+            {
+                string side = s < 0 ? "Left" : "Right";
+                ForestLowPoly.Part("Tusk_" + side + "_Base", ForestLowPoly.Shape.Cone, 0, _headPivot,
+                    new Vector3(0.12f * s, -0.12f, 0.56f), new Vector3(-20f, 0f, -40f * s), new Vector3(0.07f, 0.16f, 0.07f), tuskMat);
+                ForestLowPoly.Part("Tusk_" + side + "_Tip", ForestLowPoly.Shape.Cone, 1, _headPivot,
+                    new Vector3(0.20f * s, -0.01f, 0.57f), new Vector3(-50f, 0f, -12f * s), new Vector3(0.05f, 0.13f, 0.05f), tuskMat);
+            }
 
-            TrainingVisualUtils.CreatePart("Tusk_Right_Base", PrimitiveType.Cylinder, _headPivot,
-                new Vector3(0.20f, -0.06f, 0.54f), new Vector3(42f, 26f, -24f), new Vector3(0.065f, 0.18f, 0.065f), tuskMat);
-            TrainingVisualUtils.CreatePart("Tusk_Right_Tip", PrimitiveType.Cube, _headPivot,
-                new Vector3(0.26f, 0.08f, 0.63f), new Vector3(12f, 20f, -28f), new Vector3(0.048f, 0.16f, 0.048f), tuskMat);
+            // Küçük koyu gözler
+            ForestLowPoly.Part("Eye_Left", ForestLowPoly.Shape.Blob, 0, _headPivot,
+                new Vector3(-0.21f, 0.12f, 0.33f), Vector3.zero, new Vector3(0.07f, 0.06f, 0.06f), eyeMat);
+            ForestLowPoly.Part("Eye_Right", ForestLowPoly.Shape.Blob, 0, _headPivot,
+                new Vector3(0.21f, 0.12f, 0.33f), Vector3.zero, new Vector3(0.07f, 0.06f, 0.06f), eyeMat);
 
-            // Doğal koyu yaban domuzu gözleri (yapay ışık yok)
-            TrainingVisualUtils.CreatePart("Eye_Left", PrimitiveType.Sphere, _headPivot,
-                new Vector3(-0.22f, 0.10f, 0.34f), Vector3.zero, new Vector3(0.10f, 0.09f, 0.09f), eyeMat);
-            TrainingVisualUtils.CreatePart("Eye_Right", PrimitiveType.Sphere, _headPivot,
-                new Vector3(0.22f, 0.10f, 0.34f), Vector3.zero, new Vector3(0.10f, 0.09f, 0.09f), eyeMat);
+            // Sivri, yassı kulaklar
+            ForestLowPoly.Part("Ear_Left", ForestLowPoly.Shape.Cone, 2, _headPivot,
+                new Vector3(-0.22f, 0.24f, 0.06f), new Vector3(-20f, 0f, 30f), new Vector3(0.16f, 0.24f, 0.07f), furBristle);
+            ForestLowPoly.Part("Ear_Right", ForestLowPoly.Shape.Cone, 3, _headPivot,
+                new Vector3(0.22f, 0.24f, 0.06f), new Vector3(-20f, 0f, -30f), new Vector3(0.16f, 0.24f, 0.07f), furBristle);
 
-            // Sivri Kulaklar
-            TrainingVisualUtils.CreatePart("Ear_Left", PrimitiveType.Cube, _headPivot,
-                new Vector3(-0.24f, 0.28f, 0.08f), new Vector3(18f, -15f, 28f), new Vector3(0.14f, 0.24f, 0.07f), furBristle);
-            TrainingVisualUtils.CreatePart("Ear_Right", PrimitiveType.Cube, _headPivot,
-                new Vector3(0.24f, 0.28f, 0.08f), new Vector3(18f, 15f, -28f), new Vector3(0.14f, 0.24f, 0.07f), furBristle);
-
-            // Kısa Kuyruk
+            // Kısa, ucu püsküllü kuyruk
             GameObject tailGo = new GameObject("BoarTailPivot");
             tailGo.transform.SetParent(_bodyPivot, false);
-            tailGo.transform.localPosition = new Vector3(0f, 0.12f, -0.74f);
+            tailGo.transform.localPosition = new Vector3(0f, 0.14f, -0.80f);
             _tailPivot = tailGo.transform;
-            TrainingVisualUtils.CreatePart("Tail", PrimitiveType.Cylinder, _tailPivot,
-                new Vector3(0f, -0.10f, -0.10f), new Vector3(-45f, 0f, 0f), new Vector3(0.05f, 0.16f, 0.05f), furBristle);
+            ForestLowPoly.Part("Tail", ForestLowPoly.Shape.Prism, 0, _tailPivot,
+                new Vector3(0f, -0.10f, -0.08f), new Vector3(40f, 0f, 0f), new Vector3(0.045f, 0.13f, 0.045f), furDark);
+            ForestLowPoly.Part("TailTuft", ForestLowPoly.Shape.Cone, 0, _tailPivot,
+                new Vector3(0f, -0.21f, -0.17f), new Vector3(-140f, 0f, 0f), new Vector3(0.08f, 0.12f, 0.08f), furBristle);
 
-            // 4 Koşan Bacak
-            _legFL = CreateLeg("Leg_FL", new Vector3(-0.30f, -0.18f, 0.44f), furDark, hoofMat);
-            _legFR = CreateLeg("Leg_FR", new Vector3(0.30f, -0.18f, 0.44f), furDark, hoofMat);
-            _legBL = CreateLeg("Leg_BL", new Vector3(-0.30f, -0.18f, -0.44f), furDark, hoofMat);
-            _legBR = CreateLeg("Leg_BR", new Vector3(0.30f, -0.18f, -0.44f), furDark, hoofMat);
+            // 4 koşan bacak (kısa, kalın; ön bacaklar koyu)
+            _legFL = CreateLeg("Leg_FL", new Vector3(-0.26f, -0.18f, 0.44f), furDark, hoofMat);
+            _legFR = CreateLeg("Leg_FR", new Vector3(0.26f, -0.18f, 0.44f), furDark, hoofMat);
+            _legBL = CreateLeg("Leg_BL", new Vector3(-0.26f, -0.18f, -0.46f), furBody, hoofMat);
+            _legBR = CreateLeg("Leg_BR", new Vector3(0.26f, -0.18f, -0.46f), furBody, hoofMat);
         }
 
         private Transform CreateLeg(string legName, Vector3 localPos, Material legMat, Material hoofMat)
@@ -183,10 +193,12 @@ namespace MiniGames.BoarChase
             pivot.transform.SetParent(_bodyPivot, false);
             pivot.transform.localPosition = localPos;
 
-            TrainingVisualUtils.CreatePart("UpperLeg", PrimitiveType.Cylinder, pivot.transform,
-                new Vector3(0f, -0.24f, 0f), Vector3.zero, new Vector3(0.18f, 0.28f, 0.18f), legMat);
-            TrainingVisualUtils.CreatePart("Hoof", PrimitiveType.Cube, pivot.transform,
-                new Vector3(0f, -0.50f, 0.03f), Vector3.zero, new Vector3(0.16f, 0.12f, 0.20f), hoofMat);
+            ForestLowPoly.Part("UpperLeg", ForestLowPoly.Shape.Trunk, 0, pivot.transform,
+                new Vector3(0f, -0.2f, 0f), new Vector3(180f, 0f, 0f), new Vector3(0.24f, 0.2f, 0.26f), legMat);
+            ForestLowPoly.Part("LowerLeg", ForestLowPoly.Shape.Prism, 0, pivot.transform,
+                new Vector3(0f, -0.4f, 0.01f), Vector3.zero, new Vector3(0.11f, 0.1f, 0.12f), legMat);
+            ForestLowPoly.Part("Hoof", ForestLowPoly.Shape.Prism, 1, pivot.transform,
+                new Vector3(0f, -0.51f, 0.03f), Vector3.zero, new Vector3(0.13f, 0.05f, 0.16f), hoofMat);
             return pivot.transform;
         }
 
@@ -378,8 +390,9 @@ namespace MiniGames.BoarChase
             Vector3 backDir = -transform.forward;
             Vector3 rightDir = transform.right;
             Vector3 spawnPos = transform.position + backDir * 0.58f + rightDir * Random.Range(-0.40f, 0.40f) + Vector3.up * 0.14f;
-            GameObject puff = TrainingVisualUtils.CreatePart("BoarDust", PrimitiveType.Sphere, null,
-                spawnPos, Vector3.zero, Vector3.one * Random.Range(0.20f, 0.36f), _dustMat);
+            GameObject puff = ForestLowPoly.Part("BoarDust", ForestLowPoly.Shape.Blob, Random.Range(0, ForestLowPoly.Variants), null,
+                spawnPos, new Vector3(0f, Random.Range(0f, 360f), 0f), Vector3.one * Random.Range(0.20f, 0.36f), _dustMat);
+            puff.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             _dustPuffs.Add(new DustPuff
             {

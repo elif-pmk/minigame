@@ -2,7 +2,6 @@ using System.Collections;
 using Game.Core;
 using Game.Locations;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace MiniGames.FinalScenes
 {
@@ -84,6 +83,7 @@ namespace MiniGames.FinalScenes
             _audio = gameObject.GetComponent<FinalOfficeAudio>();
             if (_audio == null) _audio = gameObject.AddComponent<FinalOfficeAudio>();
             _audio.Initialize();
+            _audio.ConfigureSpatial(_env.TypingSoundPoints, _env.RingingPhonePos);
 
             SetupCamera();
             SetupPlayer();
@@ -118,15 +118,16 @@ namespace MiniGames.FinalScenes
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.fieldOfView = 66f;
 
+            // Floresan plaza: doygunluğu düşük, hafif yeşilimsi-soğuk; masa lambası ve ekranlar hafifçe parlar
             LocationAtmosphere.PostFx coldPlaza = new LocationAtmosphere.PostFx
             {
-                Bloom = 0.35f,
-                BloomThreshold = 1.05f,
-                Vignette = 0.18f,
-                Exposure = 0.08f,
-                Contrast = 10f,
-                Saturation = -10f,
-                Tint = new Color(0.94f, 0.97f, 1.0f, 1f)
+                Bloom = 0.3f,
+                BloomThreshold = 1.0f,
+                Vignette = 0.2f,
+                Exposure = 0.05f,
+                Contrast = 8f,
+                Saturation = -18f,
+                Tint = new Color(0.94f, 0.99f, 0.98f, 1f)
             };
             LocationAtmosphere.ApplyPostFx(mainCamera, coldPlaza);
         }
@@ -172,6 +173,16 @@ namespace MiniGames.FinalScenes
             _state = State.FreeExplore;
             LockPlayer(false);
             _hud.SetGameplayUiVisible(true);
+            MissionBriefing.Show(
+                "FİNAL — 600 YIL SONRA",
+                "Akşamüstü, bir plaza katı. Mesai bitti ama kimse kalkmıyor. Masan seni bekliyor.",
+                new[]
+                {
+                    "İstersen önce masandaki eşyalara bak: fok biblosu, tahta at, defter, fotoğraf, pano, kahve.",
+                    "Hazır olunca monitöre bak ve E / X ile otur.",
+                    "Ekrandaki soruları 1-4 tuşlarıyla, fareyle ya da yön tuşlarıyla yanıtla."
+                },
+                "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  E / X: Etkileşim  •  1-4 / Yön tuşları: Yanıt  •  Tab / View: Çıkış");
             ObjectiveHUD.Set(
                 "Masana geç",
                 "Bilgisayara bakıp " + GameInput.Hint("[E]", "[X]") + " ile otur.\nİstersen önce masandaki kişisel eşyalarına göz at.");
@@ -218,6 +229,7 @@ namespace MiniGames.FinalScenes
             ObjectiveHUD.Set("Müdürü dinle", "Masanın yanına yaklaşıyor.");
 
             _manager = OfficeManagerFigure.Create(transform, _env.ManagerSpawnPos, _env.ManagerWaypointPos);
+            _manager.Footstep = p => _audio.PlayFootstep(p);
 
             yield return _manager.WalkTo(_env.ManagerWaypointPos, 1.85f);
 
@@ -275,51 +287,40 @@ namespace MiniGames.FinalScenes
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            // Kurumsal pencerenin (880x540) solunda, sağında, üstünde ve altında rahat okunacak bildirim konumları
-            Vector2[] toastSlots =
-            {
-                new Vector2(695f, 345f),   // 0: Sevgilim (Soru 1 sonrası — sağ üst)
-                new Vector2(-695f, 240f),  // 1: Annem (Soru 2 sonrası — sol üst)
-                new Vector2(695f, 195f),   // 2: Müdür quick call (Soru 2 sonrası — sağ)
-                new Vector2(-695f, 90f),   // 3: Kardeşim okuldan al (Soru 3 sonrası — sol orta)
-                new Vector2(695f, 45f),    // 4: Sevgilim film başlıyor (Soru 3 sonrası — sağ orta)
-                new Vector2(-695f, -65f),  // 5: Annem cevapsız arama (Soru 4 sonrası — sol alt)
-                new Vector2(695f, -110f),  // 6: Kardeşim yağmur başladı (Soru 4 sonrası — sağ alt)
-                new Vector2(-695f, -220f), // 7: KPI/CC (Soru 4 sonrası — sol en alt)
-                new Vector2(695f, -265f),  // 8: Babam (Soru 5 sonrası — sağ en alt)
-                new Vector2(-235f, 395f),  // 9: Sevgilim bilet iptal (Soru 5 sonrası — üst sol)
-                new Vector2(235f, 395f),   // 10: Kardeşim gelmene gerek kalmadı (Final dalga — üst sağ)
-                new Vector2(-235f, -385f), // 11: Annem komşudan rica ettim (Final dalga — alt sol)
-                new Vector2(235f, -385f)   // 12: Müdür yarın 08:30 sync (Final dalga — alt sağ)
-            };
-            int slotIdx = 0;
-
+            // Bildirimler iki yığında birikir: solda telefon (aile), sağda masaüstü (iş). Konumları HUD belirler.
+            int pushed = 0;
             CorporateQuestion[] questions = FinalOfficeDialogueData.CorporateQuestions;
             for (int q = 0; q < questions.Length; q++)
             {
+                float k = (float)q / (questions.Length - 1);
                 _pendingChoice = -1;
                 bool shake = q >= 2;
-                _audio.PlayNotification(1f + q * 0.06f);
-                _hud.ShowCorporateQuestion(questions[q], idx => _pendingChoice = idx, shake);
+                _audio.PlayNotification(1f + q * 0.04f);
+                _hud.ShowCorporateQuestion(questions[q], idx => _pendingChoice = idx, shake, q);
 
-                _hud.SetVignette(Mathf.Lerp(0.28f, 0.74f, (float)q / (questions.Length - 1)), 0.7f);
+                _hud.SetVignette(Mathf.Lerp(0.25f, 0.7f, k), 0.9f);
+                // Ofisin öbür masalarından gelen uzak pingler her soruda sıklaşır
+                _audio.SetPressure(Mathf.Lerp(0.15f, 0.8f, k));
 
                 while (_pendingChoice < 0)
                 {
                     yield return null;
                 }
 
-                // İşaretlenen sorudan hemen sonra ailevi sıkıntılar + iş bildirimleri ekrana düşer!
+                // Gönderildi işaretini bir an görsün
+                yield return new WaitForSeconds(0.3f);
+
+                // İşaretlenen sorudan hemen sonra ailevi sıkıntılar + iş bildirimleri düşer; aralar giderek kısalır
                 NotificationToast[] toasts = questions[q].AfterAnswerToasts;
                 if (toasts != null && toasts.Length > 0)
                 {
+                    float gap = Mathf.Lerp(0.75f, 0.45f, k);
                     for (int t = 0; t < toasts.Length; t++)
                     {
-                        Vector2 pos = toastSlots[slotIdx % toastSlots.Length];
-                        slotIdx++;
-                        _hud.SpawnNotificationToast(toasts[t], pos);
-                        _audio.PlaySpamAlert(1.0f + slotIdx * 0.03f);
-                        yield return new WaitForSeconds(t < toasts.Length - 1 ? 0.55f : 0.95f);
+                        _hud.PushNotification(toasts[t]);
+                        _audio.PlayToast(toasts[t].Kind, 1f + (pushed % 4) * 0.03f);
+                        pushed++;
+                        yield return new WaitForSeconds(t < toasts.Length - 1 ? gap : gap + 0.5f);
                     }
                 }
                 else
@@ -328,20 +329,19 @@ namespace MiniGames.FinalScenes
                 }
             }
 
-            // Son taşma: sevgili, kardeş, anne vazgeçerken müdür yeni toplantı ekler...
-            _hud.SetVignette(0.92f, 0.9f);
+            // Son taşma: kardeş, anne vazgeçerken müdür yeni toplantı ekler... pingler artık neredeyse üst üste
+            _hud.SetVignette(0.9f, 1.0f);
+            _audio.SetPressure(1f);
             NotificationToast[] finalToasts = FinalOfficeDialogueData.FinalOverloadToasts;
             for (int i = 0; i < finalToasts.Length; i++)
             {
-                Vector2 pos = toastSlots[slotIdx % toastSlots.Length];
-                slotIdx++;
-                _hud.SpawnNotificationToast(finalToasts[i], pos);
-                _audio.PlaySpamAlert(1.22f + i * 0.05f);
-                yield return new WaitForSeconds(0.65f);
+                _hud.PushNotification(finalToasts[i]);
+                _audio.PlayToast(finalToasts[i].Kind, 1.04f + i * 0.03f);
+                yield return new WaitForSeconds(Mathf.Lerp(0.6f, 0.4f, (float)i / Mathf.Max(1, finalToasts.Length - 1)));
             }
 
-            // Oyuncunun ekrandaki son mesajları görebilmesi için kısa ama ağır bir an
-            yield return new WaitForSeconds(1.35f);
+            // Oyuncunun son mesajları okuyabilmesi için kısa ama ağır bir an (pingler sürüyor)
+            yield return new WaitForSeconds(2.2f);
         }
 
         private IEnumerator VoidFinaleRoutine()
@@ -356,10 +356,13 @@ namespace MiniGames.FinalScenes
             ObjectiveHUD.Hide();
 
             _env.SetLightsLevel(0f, 0f);
-            _hud.SetFadeImmediate(0.92f);
+            if (mainCamera != null) mainCamera.backgroundColor = Color.black;
+            _hud.SetFadeImmediate(0.94f);
             _audio.PlayBlackoutCut();
+            HideHelpButton();
 
-            yield return new WaitForSeconds(1.8f);
+            // Bir süre hiçbir şey: sessizlik ve karanlık
+            yield return new WaitForSeconds(2.4f);
 
             // Gayipten gelen soru: "Şu an ne yapıyorsun?"
             _audio.PlayVoidQuestion();
@@ -636,17 +639,24 @@ namespace MiniGames.FinalScenes
             }
         }
 
+        // Girdi yalnızca GameInput üzerinden (Space = JumpPressed; oyuncu bu sahnede zıplamıyor)
         private static bool WasSpaceOrClickPressed()
         {
-            Keyboard kb = Keyboard.current;
-            if (kb != null && kb.spaceKey.wasPressedThisFrame) return true;
-            return WasLeftClicked();
+            if (MissionBriefing.BlocksInput) return false;
+            return GameInput.JumpPressed || GameInput.AttackPressed;
         }
 
         private static bool WasLeftClicked()
         {
-            Mouse m = Mouse.current;
-            return m != null && m.leftButton.wasPressedThisFrame;
+            if (MissionBriefing.BlocksInput) return false;
+            return GameInput.AttackPressed;
+        }
+
+        /// <summary>Karanlıkta "Nasıl oynanır [H]" düğmesi görünmesin: kartın sürücüsünü kapatır (sahneyle birlikte yok olur).</summary>
+        private static void HideHelpButton()
+        {
+            MissionBriefing.MissionBriefingDriver driver = FindAnyObjectByType<MissionBriefing.MissionBriefingDriver>();
+            if (driver != null && !MissionBriefing.IsOpen) driver.gameObject.SetActive(false);
         }
 
         private IEnumerator MoveCamera(Vector3 fromPos, Quaternion fromRot, Vector3 toPos, Quaternion toRot, float seconds)

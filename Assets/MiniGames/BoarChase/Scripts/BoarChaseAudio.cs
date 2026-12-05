@@ -33,7 +33,8 @@ namespace MiniGames.BoarChase
                     clip = CreateImpactClip("SFX_Hoofbeat", 0.12f, 68f, 0.85f);
                     break;
                 case "jump":
-                    clip = CreateSweepClip("SFX_Jump", 0.18f, 150f, 290f);
+                    // Eskiden yükselen sinüs ("boing"); artık ayak altında yaprak/çalı hışırtısı
+                    clip = CreateLeafRustleClip("SFX_Jump", 0.22f, 404);
                     break;
                 case "stumble":
                     clip = CreateImpactClip("SFX_Stumble", 0.26f, 62f, 0.95f);
@@ -54,10 +55,12 @@ namespace MiniGames.BoarChase
                     clip = CreateTwigSnapClip("SFX_FlashlightClick", 0.06f);
                     break;
                 case "victory":
-                    clip = CreateSafeDoorSlamClip("SFX_SafeHaven", 0.90f);
+                    // Kuleye varış: kapı çarpması + akor yerine kulenin tahta döşemesine iki tok adım
+                    clip = CreateDeckStepsClip("SFX_SafeHaven", 0.7f);
                     break;
                 case "forest_wind":
-                    clip = CreateEerieForestDroneClip("AMB_EerieForest", 4.5f);
+                    // Gündüz ormanı: yapraklarda yumuşak rüzgâr + uzakta seyrek kuş (eski 55 Hz gerilim uğultusu kaldırıldı)
+                    clip = CreateDaytimeForestClip("AMB_Forest", 9f);
                     break;
                 case "arrow_thunk":
                     // Okun toprağa / ağaca saplandığı kısa, tok ses
@@ -211,27 +214,6 @@ namespace MiniGames.BoarChase
             return clip;
         }
 
-        private static AudioClip CreateSweepClip(string name, float duration, float f0, float f1)
-        {
-            int sr = 44100;
-            int n = Mathf.Max(1, Mathf.FloorToInt(sr * duration));
-            float[] data = new float[n];
-            float phase = 0f;
-
-            for (int i = 0; i < n; i++)
-            {
-                float t = (float)i / n;
-                float env = Mathf.Sin(t * Mathf.PI) * 0.35f;
-                float freq = Mathf.Lerp(f0, f1, t);
-                phase += (2f * Mathf.PI * freq) / sr;
-                data[i] = Mathf.Sin(phase) * env;
-            }
-
-            AudioClip clip = AudioClip.Create(name, n, 1, sr, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
         private static AudioClip CreateNoiseBurstClip(string name, float duration, float cutoff)
         {
             int sr = 44100;
@@ -254,31 +236,60 @@ namespace MiniGames.BoarChase
             return clip;
         }
 
-        private static AudioClip CreateSafeDoorSlamClip(string name, float duration)
+        private static AudioClip CreateLeafRustleClip(string name, float duration, int seed)
         {
             int sr = 44100;
             int n = Mathf.Max(1, Mathf.FloorToInt(sr * duration));
             float[] data = new float[n];
-            System.Random rng = new System.Random(88);
-
+            System.Random rng = new System.Random(seed);
+            float lp = 0f;
+            float hpPrev = 0f;
+            float hp = 0f;
             for (int i = 0; i < n; i++)
             {
-                float time = (float)i / sr;
                 float t = (float)i / n;
-                // Ağır ahşap kapı çarpması + huzurlu kısa akor
-                float slam = Mathf.Exp(-t * 14f) * (Mathf.Sin(2f * Mathf.PI * 58f * time) * 0.7f + ((float)rng.NextDouble() * 2f - 1f) * 0.35f);
-                float chord = t > 0.20f
-                    ? Mathf.Exp(-(t - 0.20f) * 3.2f) * (Mathf.Sin(2f * Mathf.PI * 293.66f * time) * 0.35f + Mathf.Sin(2f * Mathf.PI * 440f * time) * 0.25f)
-                    : 0f;
-                data[i] = Mathf.Clamp(slam * 0.8f + chord * 0.55f, -1f, 1f);
+                float env = t < 0.15f ? t / 0.15f : Mathf.Pow(1f - (t - 0.15f) / 0.85f, 2f);
+                // Kırık kırık hışırtı: gürültüye seyrek tıkırtılar
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                if (rng.NextDouble() < 0.004) raw *= 3f;
+                lp += 0.35f * (raw - lp);
+                hp = 0.9f * (hp + lp - hpPrev);
+                hpPrev = lp;
+                data[i] = Mathf.Clamp(hp * env * 0.55f, -1f, 1f);
             }
-
             AudioClip clip = AudioClip.Create(name, n, 1, sr, false);
             clip.SetData(data, 0);
             return clip;
         }
 
-        private static AudioClip CreateEerieForestDroneClip(string name, float duration)
+        private static AudioClip CreateDeckStepsClip(string name, float duration)
+        {
+            int sr = 44100;
+            int n = Mathf.Max(1, Mathf.FloorToInt(sr * duration));
+            float[] data = new float[n];
+            System.Random rng = new System.Random(88);
+            float[] starts = { 0f, 0.32f };
+            for (int i = 0; i < n; i++)
+            {
+                float time = (float)i / sr;
+                float v = 0f;
+                for (int s = 0; s < starts.Length; s++)
+                {
+                    float lt = time - starts[s];
+                    if (lt < 0f) continue;
+                    float e = Mathf.Exp(-lt * 26f);
+                    // Tahta döşemenin tok gümbürtüsü + kısa tahta tıkırtısı
+                    v += e * (Mathf.Sin(2f * Mathf.PI * 118f * lt) * 0.55f + Mathf.Sin(2f * Mathf.PI * 262f * lt) * 0.18f) * (s == 0 ? 1f : 0.8f);
+                    v += ((float)rng.NextDouble() * 2f - 1f) * Mathf.Exp(-lt * 90f) * 0.18f;
+                }
+                data[i] = Mathf.Clamp(v * 0.8f, -1f, 1f);
+            }
+            AudioClip clip = AudioClip.Create(name, n, 1, sr, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateDaytimeForestClip(string name, float duration)
         {
             int sr = 22050;
             int n = Mathf.Max(1, Mathf.FloorToInt(sr * duration));
@@ -286,20 +297,41 @@ namespace MiniGames.BoarChase
             System.Random rng = new System.Random(909);
             float lp1 = 0f;
             float lp2 = 0f;
+            float leafLp = 0f;
+            float leafPrev = 0f;
+            float leafHp = 0f;
+
+            // Uzakta seyrek kuş: iki kısa ötüş (konumlar sabit; döngü 9 sn, tekrar belli olmasın diye düzensiz)
+            float[] birdAt = { 1.3f, 1.55f, 5.2f, 6.9f, 7.08f };
+            float[] birdFreq = { 2950f, 3350f, 2500f, 3700f, 3500f };
 
             for (int i = 0; i < n; i++)
             {
                 float t = (float)i / n;
                 float time = (float)i / sr;
                 float raw = (float)rng.NextDouble() * 2f - 1f;
-                lp1 += 0.020f * (raw - lp1);
-                lp2 += 0.014f * (lp1 - lp2);
+                lp1 += 0.03f * (raw - lp1);
+                lp2 += 0.02f * (lp1 - lp2);
 
-                // Uğuldayan karanlık orman rüzgârı + derin gerilim alt frekansı
-                float windSwell = 0.65f + 0.35f * Mathf.Sin(t * Mathf.PI * 2f);
-                float eerieDrone = (Mathf.Sin(2f * Mathf.PI * 55f * time) * 0.12f
-                                  + Mathf.Sin(2f * Mathf.PI * 58.2f * time) * 0.10f) * (0.7f + 0.3f * Mathf.Cos(t * Mathf.PI * 2f));
-                data[i] = Mathf.Clamp(lp2 * windSwell * 0.75f + eerieDrone, -1f, 1f);
+                // Yapraklarda hışırdayan rüzgâr (yüksek geçirgen, yavaş kabaran); döngü uçlarında eşit
+                leafLp += 0.25f * (raw - leafLp);
+                leafHp = 0.97f * (leafHp + leafLp - leafPrev);
+                leafPrev = leafLp;
+                float swell = 0.55f + 0.30f * Mathf.Sin(t * Mathf.PI * 2f) + 0.15f * Mathf.Sin(t * Mathf.PI * 6f + 1.1f);
+
+                float birds = 0f;
+                for (int b = 0; b < birdAt.Length; b++)
+                {
+                    float bt = time - birdAt[b];
+                    if (bt < 0f || bt > 0.16f) continue;
+                    float be = Mathf.Sin(bt / 0.16f * Mathf.PI);
+                    float f = birdFreq[b] * (1f + 0.12f * Mathf.Sin(bt * 70f));
+                    birds += Mathf.Sin(2f * Mathf.PI * f * bt) * be * be * 0.06f;
+                }
+
+                // Döngü sınırında çıt olmasın: ilk/son 0.2 sn yumuşak geçiş
+                float edge = Mathf.Clamp01(Mathf.Min(time, duration - time) / 0.2f);
+                data[i] = Mathf.Clamp((lp2 * 0.9f + leafHp * 0.10f) * swell * (0.85f + 0.15f * edge) + birds, -1f, 1f);
             }
 
             AudioClip clip = AudioClip.Create(name, n, 1, sr, false);

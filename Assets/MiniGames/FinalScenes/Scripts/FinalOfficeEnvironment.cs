@@ -13,9 +13,16 @@ namespace MiniGames.FinalScenes
     /// </summary>
     public class FinalOfficeEnvironment : MonoBehaviour
     {
-        public static readonly Color SkyBackdropColor = new Color(0.06f, 0.08f, 0.13f, 1f);
-        private static readonly Color OfficeAmbientColor = new Color(0.24f, 0.27f, 0.33f, 1f);
-        private static readonly Color BlackoutAmbientColor = new Color(0.008f, 0.009f, 0.014f, 1f);
+        // Bulutlu akşamüstü: gök gri-mavi, ufukta soluk turuncu bir şerit. Kamera arka planı da aynı tonda.
+        public static readonly Color SkyBackdropColor = new Color(0.20f, 0.22f, 0.27f, 1f);
+        // Floresan altındaki ofis: hafif yeşilimsi-soğuk, doygunluğu düşük orta ton (üç tonlu ortam ışığına açılır)
+        private static readonly Color OfficeAmbientColor = new Color(0.25f, 0.28f, 0.30f, 1f);
+        private static readonly Color BlackoutAmbientColor = new Color(0.006f, 0.007f, 0.010f, 1f);
+
+        /// <summary>Uzak masalarda klavye sesinin geleceği noktalar (oturan iş arkadaşları).</summary>
+        public Vector3[] TypingSoundPoints { get; private set; }
+        /// <summary>Kimsenin açmadığı, çalan masa telefonu.</summary>
+        public Vector3 RingingPhonePos { get; private set; }
 
         public Vector3 PlayerSpawn { get; private set; }
         public Vector3 SeatedEyePos { get; private set; }
@@ -43,6 +50,16 @@ namespace MiniGames.FinalScenes
         private Color _monitorScreenBaseEmission;
         private Light _deskLampLight;
         private float _deskLampBaseIntensity;
+        private Light _duskLight;
+        private float _duskBaseIntensity;
+        private Light _flickerLight;
+        private float _flickerBaseIntensity;
+        private Material _flickerLens;
+        private Color _flickerLensBase;
+        private float _flickerTimer = 6f;
+        private float _flickerLeft;
+        private Material _phoneLedMat;
+        private static Texture2D _screenTex;
 
         private float _lightLevel = 1f;
         private float _lightTarget = 1f;
@@ -59,6 +76,7 @@ namespace MiniGames.FinalScenes
             BuildCitySkyline(root);
             BuildPlayerWorkstation(root);
             BuildSurroundingOffice(root);
+            BuildColleagues(root);
             BuildLights(root);
 
             PlayerSpawn = new Vector3(0.42f, 0f, -0.58f);
@@ -81,7 +99,8 @@ namespace MiniGames.FinalScenes
 
         private static void SetupAmbience()
         {
-            LocationAtmosphere.SetAmbient(OfficeAmbientColor, 1.35f, 0.45f);
+            // Tavan floresanından gelen ışık: yukarı bakan yüzler aydınlık, alt yüzler belirgin koyu (üç ton)
+            LocationAtmosphere.SetAmbient(OfficeAmbientColor, 1.4f, 0.42f);
             RenderSettings.fog = false;
             RenderSettings.skybox = null;
             RenderSettings.reflectionIntensity = 0.25f;
@@ -106,7 +125,7 @@ namespace MiniGames.FinalScenes
             Material wallPlaster = TrainingVisualUtils.CreateMaterial(new Color(0.76f, 0.78f, 0.81f), 0.08f);
             Material accentWall = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.28f, 0.34f), 0.14f);
             Material ceilingGrid = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.84f, 0.87f), 0.06f);
-            Material aluminum = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.24f, 0.27f), 0.55f, 0.72f);
+            Material aluminum = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.32f, 0.35f), 0.35f, 0.35f);
             Material pillarMat = TrainingVisualUtils.CreateMaterial(new Color(0.68f, 0.70f, 0.73f), 0.12f);
             Material ledLens = RegisterEmissive(
                 TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.96f, 1f), 0.2f, 0f, new Color(0.84f, 0.91f, 1f) * 1.9f),
@@ -157,24 +176,109 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Column_NW", PrimitiveType.Cube, root,
                 new Vector3(-2.6f, 1.58f, 3.8f), Vector3.zero, new Vector3(0.45f, 3.16f, 0.45f), pillarMat, false);
 
-            // Tavan LED floresan panelleri
-            float[] panelX = { -2.1f, 0.4f, 3.0f };
-            float[] panelZ = { -1.5f, 1.6f };
+            TrainingVisualUtils.CreatePart("Column_SW", PrimitiveType.Cube, root,
+                new Vector3(-3.9f, 1.58f, -3.55f), Vector3.zero, new Vector3(0.45f, 3.16f, 0.45f), pillarMat, false);
+
+            // Asma tavan ızgarası (60 cm karolar): ince açık gri profiller
+            Material gridMat = TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.72f, 0.75f), 0.1f);
+            for (int i = 0; i <= 17; i++)
+            {
+                float x = -5.1f + i * 0.6f;
+                TrainingVisualUtils.CreatePart("CeilGridX_" + i, PrimitiveType.Cube, root,
+                    new Vector3(x, 3.143f, 0.5f), Vector3.zero, new Vector3(0.025f, 0.012f, 10.2f), gridMat);
+            }
+            for (int i = 0; i <= 17; i++)
+            {
+                float z = -4.4f + i * 0.6f;
+                TrainingVisualUtils.CreatePart("CeilGridZ_" + i, PrimitiveType.Cube, root,
+                    new Vector3(0f, 3.143f, z), Vector3.zero, new Vector3(10.6f, 0.012f, 0.025f), gridMat);
+            }
+
+            // Tavan LED floresan panelleri (sıra sıra; açık ofisin bütün tavanı aynı soğuk ışıkla dolu)
+            float[] panelX = { -3.3f, -0.9f, 1.5f, 3.9f };
+            float[] panelZ = { -2.9f, -0.5f, 1.9f, 4.3f };
             for (int ix = 0; ix < panelX.Length; ix++)
             {
                 for (int iz = 0; iz < panelZ.Length; iz++)
                 {
-                    Vector3 pos = new Vector3(panelX[ix], 3.11f, panelZ[iz]);
+                    Vector3 pos = new Vector3(panelX[ix], 3.125f, panelZ[iz]);
                     TrainingVisualUtils.CreatePart("LedFrame_" + ix + "_" + iz, PrimitiveType.Cube, root,
-                        pos + Vector3.up * 0.02f, Vector3.zero, new Vector3(1.36f, 0.04f, 0.46f), aluminum);
+                        pos + Vector3.up * 0.01f, Vector3.zero, new Vector3(1.24f, 0.03f, 0.64f), aluminum);
+                    Material lens = ledLens;
+                    if (ix == 3 && iz == 0)
+                    {
+                        // Koridordaki bir panel ara ara titrer (bozuk balast)
+                        _flickerLensBase = new Color(0.84f, 0.91f, 1f) * 1.9f;
+                        _flickerLens = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.96f, 1f), 0.2f, 0f, _flickerLensBase);
+                        lens = RegisterEmissive(_flickerLens, _flickerLensBase);
+                    }
                     TrainingVisualUtils.CreatePart("LedLens_" + ix + "_" + iz, PrimitiveType.Cube, root,
-                        pos, Vector3.zero, new Vector3(1.26f, 0.02f, 0.36f), ledLens);
+                        pos, Vector3.zero, new Vector3(1.16f, 0.02f, 0.56f), lens);
                 }
+            }
+
+            // Havalandırma menfezleri
+            Material ventMat = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.64f, 0.67f), 0.15f);
+            Material ventSlot = TrainingVisualUtils.CreateMaterial(new Color(0.18f, 0.19f, 0.21f), 0.1f);
+            Vector3[] vents = { new Vector3(0.3f, 3.13f, 0.7f), new Vector3(-2.1f, 3.13f, 3.1f), new Vector3(2.7f, 3.13f, -1.7f) };
+            for (int i = 0; i < vents.Length; i++)
+            {
+                TrainingVisualUtils.CreatePart("Vent_" + i, PrimitiveType.Cube, root,
+                    vents[i], Vector3.zero, new Vector3(0.56f, 0.02f, 0.56f), ventMat);
+                TrainingVisualUtils.CreatePart("VentSlot_" + i, PrimitiveType.Cube, root,
+                    vents[i] + Vector3.down * 0.006f, Vector3.zero, new Vector3(0.40f, 0.02f, 0.40f), ventSlot);
             }
 
             BuildWallClock(root, new Vector3(0f, 2.38f, 5.36f));
             BuildCorporatePoster(root, new Vector3(-2.85f, 1.75f, 5.37f));
             BuildCorporatePoster(root, new Vector3(2.85f, 1.75f, 5.37f));
+            BuildWhiteboard(root, new Vector3(-5.08f, 1.52f, 1.55f));
+            BuildWindowBlinds(root, -4.2f, -2.3f, 1.05f, aluminum);
+            BuildWindowBlinds(root, 3.4f, 5.3f, 1.55f, aluminum);
+        }
+
+        /// <summary>Cam cepheye inmiş jaluziler (iki bölmede, farklı yüksekliklere kadar).</summary>
+        private static void BuildWindowBlinds(Transform root, float zFrom, float zTo, float bottomY, Material rail)
+        {
+            Material slatMat = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.79f, 0.80f), 0.12f);
+            float width = zTo - zFrom - 0.1f;
+            float zc = (zFrom + zTo) * 0.5f;
+            TrainingVisualUtils.CreatePart("BlindRail", PrimitiveType.Cube, root,
+                new Vector3(4.98f, 2.78f, zc), Vector3.zero, new Vector3(0.06f, 0.05f, width), rail);
+            int idx = 0;
+            for (float y = 2.72f; y >= bottomY; y -= 0.055f)
+            {
+                TrainingVisualUtils.CreatePart("Slat_" + idx++, PrimitiveType.Cube, root,
+                    new Vector3(4.98f, y, zc), new Vector3(0f, 0f, 35f), new Vector3(0.05f, 0.006f, width), slatMat);
+            }
+            TrainingVisualUtils.CreatePart("BlindBottom", PrimitiveType.Cube, root,
+                new Vector3(4.98f, bottomY - 0.02f, zc), Vector3.zero, new Vector3(0.05f, 0.02f, width), rail);
+        }
+
+        /// <summary>Batı duvarında yarısı silinmiş toplantı tahtası: kutular, oklar, bir "son tarih" daire içinde.</summary>
+        private static void BuildWhiteboard(Transform root, Vector3 pos)
+        {
+            Material frame = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.64f, 0.67f), 0.3f, 0.2f);
+            Material board = CreateWhiteboardMaterial();
+            Material tray = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.57f, 0.60f), 0.3f);
+            Material markerBlue = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.32f, 0.58f), 0.3f);
+            Material markerRed = TrainingVisualUtils.CreateMaterial(new Color(0.66f, 0.22f, 0.22f), 0.3f);
+
+            GameObject wb = new GameObject("Whiteboard");
+            wb.transform.SetParent(root, false);
+            wb.transform.localPosition = pos;
+            wb.transform.localEulerAngles = new Vector3(0f, 90f, 0f); // yüzü +X (ofise) dönük
+
+            TrainingVisualUtils.CreatePart("Frame", PrimitiveType.Cube, wb.transform,
+                Vector3.zero, Vector3.zero, new Vector3(1.86f, 1.06f, 0.03f), frame);
+            TrainingVisualUtils.CreatePart("Board", PrimitiveType.Quad, wb.transform,
+                new Vector3(0f, 0f, 0.017f), new Vector3(0f, 180f, 0f), new Vector3(1.80f, 1.00f, 1f), board);
+            TrainingVisualUtils.CreatePart("Tray", PrimitiveType.Cube, wb.transform,
+                new Vector3(0f, -0.55f, 0.04f), Vector3.zero, new Vector3(1.2f, 0.02f, 0.07f), tray);
+            TrainingVisualUtils.CreatePart("MarkerA", PrimitiveType.Cylinder, wb.transform,
+                new Vector3(-0.2f, -0.53f, 0.045f), new Vector3(0f, 0f, 90f), new Vector3(0.018f, 0.06f, 0.018f), markerBlue);
+            TrainingVisualUtils.CreatePart("MarkerB", PrimitiveType.Cylinder, wb.transform,
+                new Vector3(0.05f, -0.53f, 0.05f), new Vector3(0f, 0f, 90f), new Vector3(0.018f, 0.06f, 0.018f), markerRed);
         }
 
         private void BuildWallClock(Transform root, Vector3 pos)
@@ -243,21 +347,48 @@ namespace MiniGames.FinalScenes
             GameObject city = new GameObject("CitySkyline");
             city.transform.SetParent(root, false);
 
-            Material towerDark = TrainingVisualUtils.CreateMaterial(new Color(0.07f, 0.09f, 0.14f), 0.35f, 0.2f);
-            Material towerMid = TrainingVisualUtils.CreateMaterial(new Color(0.10f, 0.12f, 0.18f), 0.35f, 0.2f);
-            Material litCool = RegisterEmissive(
-                TrainingVisualUtils.CreateMaterial(new Color(0.65f, 0.78f, 0.95f), 0.1f, 0f, new Color(0.55f, 0.72f, 0.96f) * 1.15f),
-                new Color(0.55f, 0.72f, 0.96f) * 1.15f);
-            Material litWarm = RegisterEmissive(
-                TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.86f, 0.68f), 0.1f, 0f, new Color(0.92f, 0.78f, 0.52f) * 0.95f),
-                new Color(0.92f, 0.78f, 0.52f) * 0.95f);
+            // 1) Bulutlu akşamüstü gökyüzü: ışıktan etkilenmeyen (yalnız ışıyan) dev bir perde
+            Material skyMat = TrainingVisualUtils.CreateMaterial(Color.black, 0f, 0f, Color.white);
+            Texture2D skyTex = CreateDuskSkyTexture();
+            AssignTexture(skyMat, skyTex, Vector2.one);
+            if (skyMat.HasProperty("_EmissionMap")) skyMat.SetTexture("_EmissionMap", skyTex);
+            RegisterEmissive(skyMat, Color.white);
+            TrainingVisualUtils.CreatePart("DuskSkyBackdrop", PrimitiveType.Quad, city.transform,
+                new Vector3(95f, 10f, 0f), new Vector3(0f, 90f, 0f), new Vector3(260f, 100f, 1f), skyMat);
 
-            float[] xPos = { 16f, 21f, 18f, 25f, 17f, 23f, 28f };
-            float[] zPos = { -9f, -4.5f, -0.5f, 2.5f, 6.0f, 10.5f, -1.5f };
-            float[] widths = { 4.2f, 5.0f, 4.6f, 5.5f, 4.4f, 5.2f, 6.0f };
-            float[] heights = { 26f, 34f, 29f, 38f, 24f, 31f, 42f };
-
+            // 2) Pusun içindeki uzak kuleler: yalnızca düz, soluk mavi-gri siluet
+            Color hazeCol = new Color(0.25f, 0.27f, 0.32f);
+            Material hazeFar = RegisterEmissive(TrainingVisualUtils.CreateMaterial(Color.black, 0f, 0f, hazeCol), hazeCol);
+            Color hazeNearCol = new Color(0.17f, 0.18f, 0.22f);
+            Material hazeNear = RegisterEmissive(TrainingVisualUtils.CreateMaterial(Color.black, 0f, 0f, hazeNearCol), hazeNearCol);
             System.Random rng = new System.Random(600);
+            for (int i = 0; i < 22; i++)
+            {
+                float z = -60f + i * 5.6f + (float)rng.NextDouble() * 2.5f;
+                float h = 10f + (float)rng.NextDouble() * 26f;
+                float w = 3f + (float)rng.NextDouble() * 4f;
+                bool far = i % 2 == 0;
+                float x = far ? 70f : 52f;
+                TrainingVisualUtils.CreatePart("HazeTower_" + i, PrimitiveType.Cube, city.transform,
+                    new Vector3(x, h * 0.5f - 12f, z), Vector3.zero, new Vector3(w, h, w), far ? hazeFar : hazeNear);
+            }
+
+            // 3) Yakın plaza kuleleri: düz koyu renk (ışığa sırtı dönük cepheler siluet kalır)
+            Material towerDark = TrainingVisualUtils.CreateMaterial(new Color(0.11f, 0.12f, 0.15f), 0.15f);
+            Material towerMid = TrainingVisualUtils.CreateMaterial(new Color(0.14f, 0.15f, 0.19f), 0.15f);
+            Color coolEm = new Color(0.62f, 0.74f, 0.80f) * 0.95f;   // karşı ofislerin aynı floresanı
+            Color warmEm = new Color(0.90f, 0.74f, 0.50f) * 0.75f;
+            Color redEm = new Color(1f, 0.18f, 0.14f) * 1.6f;
+            Material litCool = RegisterEmissive(TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.62f, 0.66f), 0.1f, 0f, coolEm), coolEm);
+            Material litWarm = RegisterEmissive(TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.62f, 0.50f), 0.1f, 0f, warmEm), warmEm);
+            Material dark = TrainingVisualUtils.CreateMaterial(new Color(0.07f, 0.08f, 0.10f), 0.3f);
+            Material aviation = RegisterEmissive(TrainingVisualUtils.CreateMaterial(new Color(0.5f, 0.1f, 0.1f), 0.1f, 0f, redEm), redEm);
+
+            float[] xPos = { 16f, 21f, 18f, 25f, 17f, 23f, 28f, 33f };
+            float[] zPos = { -9f, -4.5f, -0.5f, 2.5f, 6.0f, 10.5f, -1.5f, 6f };
+            float[] widths = { 4.2f, 5.0f, 4.6f, 5.5f, 4.4f, 5.2f, 6.0f, 5.0f };
+            float[] heights = { 26f, 34f, 29f, 38f, 24f, 31f, 42f, 36f };
+
             for (int i = 0; i < xPos.Length; i++)
             {
                 float h = heights[i];
@@ -266,18 +397,30 @@ namespace MiniGames.FinalScenes
                 TrainingVisualUtils.CreatePart("Tower_" + i, PrimitiveType.Cube, city.transform,
                     bPos, Vector3.zero, new Vector3(w * 0.7f, h, w), i % 2 == 0 ? towerDark : towerMid);
 
+                // Kat şeritleri (ince koyu bantlar) ve pencereler: çoğu boş ofis floresanı, birkaç sıcak lamba
                 float faceX = bPos.x - w * 0.36f;
-                for (int row = 0; row < 10; row++)
+                float top = bPos.y + h * 0.5f;
+                int rows = Mathf.Min(14, Mathf.FloorToInt((top + 7f) / 0.95f));
+                for (int row = 0; row < rows; row++)
                 {
-                    float wy = -2.2f + row * 1.15f;
-                    for (int col = -1; col <= 1; col++)
+                    float wy = -6.5f + row * 0.95f;
+                    TrainingVisualUtils.CreatePart("Floor_" + i + "_" + row, PrimitiveType.Cube, city.transform,
+                        new Vector3(faceX - 0.01f, wy - 0.34f, zPos[i]), Vector3.zero, new Vector3(0.06f, 0.1f, w * 0.98f), dark);
+                    for (int col = -2; col <= 2; col++)
                     {
-                        if (rng.NextDouble() < 0.38) continue;
-                        float wz = zPos[i] + col * (w * 0.27f);
-                        Material wm = rng.NextDouble() < 0.72 ? litCool : litWarm;
+                        double r = rng.NextDouble();
+                        if (r < 0.30) continue;
+                        float wz = zPos[i] + col * (w * 0.19f);
+                        Material wm = r < 0.86 ? litCool : litWarm;
                         TrainingVisualUtils.CreatePart("Win_" + i + "_" + row + "_" + col, PrimitiveType.Cube, city.transform,
-                            new Vector3(faceX, wy, wz), Vector3.zero, new Vector3(0.08f, 0.42f, w * 0.20f), wm);
+                            new Vector3(faceX, wy, wz), Vector3.zero, new Vector3(0.06f, 0.46f, w * 0.15f), wm);
                     }
+                }
+
+                if (h > 30f)
+                {
+                    TrainingVisualUtils.CreatePart("AviationLight_" + i, PrimitiveType.Sphere, city.transform,
+                        new Vector3(bPos.x, top + 0.3f, bPos.z), Vector3.zero, Vector3.one * 0.5f, aviation);
                 }
             }
         }
@@ -645,12 +788,15 @@ namespace MiniGames.FinalScenes
             lightGo.transform.localPosition = new Vector3(0f, 0.33f, 0.15f);
             lightGo.transform.localEulerAngles = new Vector3(68f, 0f, 0f);
             _deskLampLight = lightGo.AddComponent<Light>();
+            // Soğuk floresan denizinin ortasında tek sıcak ışık havuzu: fok biblosunun ve şiir defterinin üstü
             _deskLampLight.type = LightType.Spot;
-            _deskLampLight.color = new Color(1f, 0.88f, 0.68f, 1f);
-            _deskLampLight.intensity = 1.75f;
-            _deskLampLight.range = 2.1f;
-            _deskLampLight.spotAngle = 86f;
-            _deskLampLight.shadows = LightShadows.None;
+            _deskLampLight.color = new Color(1f, 0.80f, 0.55f, 1f);
+            _deskLampLight.intensity = 2.8f;
+            _deskLampLight.range = 1.9f;
+            _deskLampLight.spotAngle = 78f;
+            _deskLampLight.innerSpotAngle = 34f;
+            _deskLampLight.shadows = LightShadows.Soft;
+            _deskLampLight.shadowStrength = 0.55f;
             _deskLampBaseIntensity = _deskLampLight.intensity;
         }
 
@@ -660,20 +806,66 @@ namespace MiniGames.FinalScenes
 
         private void BuildSurroundingOffice(Transform root)
         {
-            Material deskTop = TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.65f, 0.57f), 0.25f);
-            Material metal = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.22f, 0.25f), 0.5f, 0.65f);
-            Material fabric = TrainingVisualUtils.CreateMaterial(new Color(0.32f, 0.37f, 0.44f), 0.06f);
-            Material cabinetMat = TrainingVisualUtils.CreateMaterial(new Color(0.56f, 0.59f, 0.63f), 0.35f, 0.4f);
-            Material chairMat = TrainingVisualUtils.CreateMaterial(new Color(0.17f, 0.19f, 0.23f), 0.12f);
-            Material potMat = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.78f, 0.80f), 0.35f);
-            Material leafMat = TrainingVisualUtils.CreateMaterial(new Color(0.18f, 0.36f, 0.22f), 0.18f);
-            Material dimScreen = RegisterEmissive(
-                TrainingVisualUtils.CreateMaterial(new Color(0.26f, 0.38f, 0.52f), 0.2f, 0f, new Color(0.28f, 0.44f, 0.64f) * 0.85f),
-                new Color(0.28f, 0.44f, 0.64f) * 0.85f);
+            Material deskTop = TrainingVisualUtils.CreateMaterial(new Color(0.66f, 0.63f, 0.57f), 0.2f);
+            Material metal = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.25f, 0.28f), 0.3f, 0.3f);
+            Material fabric = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.38f, 0.42f), 0.06f);
+            Material cabinetMat = TrainingVisualUtils.CreateMaterial(new Color(0.58f, 0.60f, 0.63f), 0.25f, 0.2f);
+            Material chairMat = TrainingVisualUtils.CreateMaterial(new Color(0.17f, 0.19f, 0.22f), 0.12f);
+            Material potMat = TrainingVisualUtils.CreateMaterial(new Color(0.80f, 0.80f, 0.79f), 0.2f);
+            Material leafMat = TrainingVisualUtils.CreateMaterial(new Color(0.26f, 0.40f, 0.29f), 0.12f);
+            // Komşu ekranlar: aynı kurumsal uygulama, biraz daha sönük
+            Color dimEm = new Color(0.62f, 0.66f, 0.72f);
+            Material dimScreen = TrainingVisualUtils.CreateMaterial(Color.white, 0.2f, 0f, dimEm);
+            Texture2D screenTex = GetMonitorScreenTexture();
+            AssignTexture(dimScreen, screenTex, Vector2.one);
+            if (dimScreen.HasProperty("_EmissionMap")) dimScreen.SetTexture("_EmissionMap", screenTex);
+            RegisterEmissive(dimScreen, dimEm);
 
+            // Açık ofis masa sıraları (oyuncunun masası ortada; koridor sağda, pencere boyunca)
             BuildNeighborCubicle(root, new Vector3(-2.75f, 0f, 1.35f), 0f, deskTop, metal, fabric, chairMat, dimScreen);
             BuildNeighborCubicle(root, new Vector3(0f, 0f, 3.65f), 180f, deskTop, metal, fabric, chairMat, dimScreen);
             BuildNeighborCubicle(root, new Vector3(3.15f, 0f, 3.35f), 180f, deskTop, metal, fabric, chairMat, dimScreen);
+            BuildNeighborCubicle(root, new Vector3(-2.3f, 0f, -2.0f), 0f, deskTop, metal, fabric, chairMat, dimScreen);
+            BuildNeighborCubicle(root, new Vector3(-0.6f, 0f, -2.0f), 0f, deskTop, metal, fabric, chairMat, dimScreen);
+
+            // Sahibi çoktan gitmiş masada çalıp duran telefon (kimse açmıyor); kırmızı ışığı yanıp söner
+            Material phoneBody = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.17f, 0.19f), 0.25f);
+            Color ledEm = new Color(1f, 0.25f, 0.2f) * 1.8f;
+            _phoneLedMat = TrainingVisualUtils.CreateMaterial(new Color(0.6f, 0.1f, 0.1f), 0.3f, 0f, ledEm);
+            RegisterEmissive(_phoneLedMat, ledEm);
+            GameObject phoneGo = new GameObject("RingingDeskPhone");
+            phoneGo.transform.SetParent(root, false);
+            phoneGo.transform.localPosition = new Vector3(-0.5f, 0.76f, 3.5f);
+            phoneGo.transform.localEulerAngles = new Vector3(0f, 200f, 0f);
+            TrainingVisualUtils.CreatePart("Base", PrimitiveType.Cube, phoneGo.transform,
+                new Vector3(0f, 0.025f, 0f), new Vector3(-8f, 0f, 0f), new Vector3(0.20f, 0.05f, 0.18f), phoneBody);
+            TrainingVisualUtils.CreatePart("Handset", PrimitiveType.Capsule, phoneGo.transform,
+                new Vector3(-0.06f, 0.065f, 0f), new Vector3(90f, 0f, 0f), new Vector3(0.045f, 0.09f, 0.04f), phoneBody);
+            TrainingVisualUtils.CreatePart("Led", PrimitiveType.Cube, phoneGo.transform,
+                new Vector3(0.06f, 0.055f, -0.06f), Vector3.zero, new Vector3(0.025f, 0.01f, 0.012f), _phoneLedMat);
+            RingingPhonePos = new Vector3(-0.5f, 0.85f, 3.5f);
+
+            // Fotokopi / yazıcı köşesi (koridorun dibinde)
+            Material printerMat = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.82f, 0.80f), 0.2f);
+            Material printerDark = TrainingVisualUtils.CreateMaterial(new Color(0.26f, 0.27f, 0.29f), 0.2f);
+            GameObject printer = new GameObject("Printer");
+            printer.transform.SetParent(root, false);
+            printer.transform.localPosition = new Vector3(2.0f, 0f, -4.05f);
+            TrainingVisualUtils.CreatePart("Body", PrimitiveType.Cube, printer.transform,
+                new Vector3(0f, 0.48f, 0f), Vector3.zero, new Vector3(0.72f, 0.96f, 0.58f), printerMat, false);
+            TrainingVisualUtils.CreatePart("Lid", PrimitiveType.Cube, printer.transform,
+                new Vector3(0f, 0.98f, 0f), Vector3.zero, new Vector3(0.70f, 0.04f, 0.56f), printerDark);
+            TrainingVisualUtils.CreatePart("Tray", PrimitiveType.Cube, printer.transform,
+                new Vector3(0.40f, 0.72f, 0f), new Vector3(0f, 0f, -8f), new Vector3(0.16f, 0.02f, 0.34f), printerDark);
+            TrainingVisualUtils.CreatePart("Paper", PrimitiveType.Cube, printer.transform,
+                new Vector3(0.40f, 0.735f, 0f), new Vector3(0f, 0f, -8f), new Vector3(0.14f, 0.012f, 0.30f),
+                TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.95f, 0.93f), 0.1f));
+
+            // Saksı bitkileri (düz renkli, low-poly)
+            BuildPottedPlant(root, new Vector3(-4.55f, 0f, 4.85f), 1.25f, potMat, leafMat);
+            BuildPottedPlant(root, new Vector3(4.5f, 0f, -1.35f), 1.0f, potMat, leafMat);
+            BuildSnakePlant(root, new Vector3(-4.72f, 1.36f, -1.65f), potMat);
+            BuildSnakePlant(root, new Vector3(-2.12f, 0.76f, 1.58f), potMat);
 
             for (int i = 0; i < 3; i++)
             {
@@ -735,8 +927,100 @@ namespace MiniGames.FinalScenes
                 new Vector3(0f, 1.04f, 0.22f), Vector3.zero, new Vector3(0.60f, 0.35f, 0.03f), metal);
             TrainingVisualUtils.CreatePart("Screen", PrimitiveType.Quad, cub.transform,
                 new Vector3(0f, 1.04f, 0.20f), Vector3.zero, new Vector3(0.56f, 0.31f, 1f), dimScreen);
+            TrainingVisualUtils.CreatePart("MonitorNeck", PrimitiveType.Cube, cub.transform,
+                new Vector3(0f, 0.82f, 0.25f), Vector3.zero, new Vector3(0.05f, 0.14f, 0.03f), metal);
+            TrainingVisualUtils.CreatePart("DividerTrim", PrimitiveType.Cube, cub.transform,
+                new Vector3(0f, 1.36f, 0.44f), Vector3.zero, new Vector3(1.68f, 0.025f, 0.075f), metal);
+
+            // Sıradan masa kalabalığı: klavye, kupa, kâğıt yığını
+            Material plastic = TrainingVisualUtils.CreateMaterial(new Color(0.15f, 0.16f, 0.18f), 0.25f);
+            Material paper = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.92f, 0.90f), 0.08f);
+            Material mug = TrainingVisualUtils.CreateMaterial(new Color(0.84f, 0.84f, 0.82f), 0.25f);
+            TrainingVisualUtils.CreatePart("Keyboard", PrimitiveType.Cube, cub.transform,
+                new Vector3(0f, 0.772f, -0.10f), new Vector3(4f, 0f, 0f), new Vector3(0.42f, 0.018f, 0.14f), plastic);
+            TrainingVisualUtils.CreatePart("Papers", PrimitiveType.Cube, cub.transform,
+                new Vector3(-0.52f, 0.775f, 0.05f), new Vector3(0f, 7f, 0f), new Vector3(0.22f, 0.03f, 0.30f), paper);
+            TrainingVisualUtils.CreatePart("Mug", PrimitiveType.Cylinder, cub.transform,
+                new Vector3(0.48f, 0.81f, -0.05f), Vector3.zero, new Vector3(0.08f, 0.05f, 0.08f), mug);
 
             BuildOfficeChair(cub.transform, new Vector3(0.05f, 0f, -0.72f), 14f, chairMat, metal);
+        }
+
+        /// <summary>Düz renkli saksı bitkisi: konik saksı + birkaç yassı küre yaprak öbeği.</summary>
+        private static void BuildPottedPlant(Transform root, Vector3 pos, float height, Material potMat, Material leafMat)
+        {
+            Material leafLight = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.48f, 0.33f), 0.12f);
+            Material trunkMat = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.27f, 0.20f), 0.1f);
+            GameObject plant = new GameObject("PottedPlant");
+            plant.transform.SetParent(root, false);
+            plant.transform.localPosition = pos;
+            TrainingVisualUtils.CreatePart("Pot", PrimitiveType.Cylinder, plant.transform,
+                new Vector3(0f, 0.22f, 0f), Vector3.zero, new Vector3(0.40f, 0.22f, 0.40f), potMat, false);
+            TrainingVisualUtils.CreatePart("PotRim", PrimitiveType.Cylinder, plant.transform,
+                new Vector3(0f, 0.445f, 0f), Vector3.zero, new Vector3(0.43f, 0.02f, 0.43f), potMat);
+            TrainingVisualUtils.CreatePart("Trunk", PrimitiveType.Cylinder, plant.transform,
+                new Vector3(0f, 0.45f + height * 0.3f, 0f), Vector3.zero, new Vector3(0.05f, height * 0.3f, 0.05f), trunkMat);
+            Vector3[] clumps =
+            {
+                new Vector3(0f, 0.45f + height * 0.62f, 0f),
+                new Vector3(0.17f, 0.45f + height * 0.48f, 0.06f),
+                new Vector3(-0.15f, 0.45f + height * 0.52f, -0.08f),
+                new Vector3(0.04f, 0.45f + height * 0.82f, -0.05f)
+            };
+            for (int i = 0; i < clumps.Length; i++)
+            {
+                float s = (i == 0 ? 0.50f : 0.36f) * Mathf.Lerp(0.85f, 1.1f, height - 0.9f);
+                TrainingVisualUtils.CreatePart("Leaves_" + i, PrimitiveType.Sphere, plant.transform,
+                    clumps[i], new Vector3(0f, i * 37f, 0f), new Vector3(s, s * 0.78f, s), i % 2 == 0 ? leafMat : leafLight);
+            }
+        }
+
+        /// <summary>Masa/dolap üstüne küçük paşa kılıcı (dik, sivri yapraklar).</summary>
+        private static void BuildSnakePlant(Transform root, Vector3 pos, Material potMat)
+        {
+            Material leaf = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.44f, 0.30f), 0.12f);
+            Material leafEdge = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.62f, 0.38f), 0.12f);
+            GameObject plant = new GameObject("SnakePlant");
+            plant.transform.SetParent(root, false);
+            plant.transform.localPosition = pos;
+            TrainingVisualUtils.CreatePart("Pot", PrimitiveType.Cylinder, plant.transform,
+                new Vector3(0f, 0.06f, 0f), Vector3.zero, new Vector3(0.13f, 0.06f, 0.13f), potMat);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 60f + (i % 2) * 17f;
+                float h = 0.16f + (i % 3) * 0.05f;
+                float r = 0.025f;
+                Vector3 p = new Vector3(Mathf.Sin(a * Mathf.Deg2Rad) * r, 0.12f + h * 0.5f, Mathf.Cos(a * Mathf.Deg2Rad) * r);
+                TrainingVisualUtils.CreatePart("Leaf_" + i, PrimitiveType.Cube, plant.transform,
+                    p, new Vector3((i % 2 == 0 ? 8f : -6f), a, 0f), new Vector3(0.035f, h, 0.008f), i == 2 ? leafEdge : leaf);
+            }
+        }
+
+        /// <summary>Mesai bitmiş ama masalarından kalkmayan iş arkadaşları. Hiçbiri dönüp bakmaz.</summary>
+        private void BuildColleagues(Transform root)
+        {
+            Color skinA = new Color(0.82f, 0.66f, 0.54f);
+            Color skinB = new Color(0.66f, 0.50f, 0.38f);
+            Color skinC = new Color(0.88f, 0.74f, 0.62f);
+
+            // Sol komşu (yazıyor)
+            OfficeColleagueFigure.Create(root, new Vector3(-2.70f, 0f, 0.66f), 0f,
+                new Color(0.52f, 0.56f, 0.60f), new Color(0.18f, 0.15f, 0.13f), skinA, OfficeColleagueFigure.Activity.Typing);
+            // Kuzey-doğu masası (telefonda; sırtı pencereye)
+            OfficeColleagueFigure.Create(root, new Vector3(3.10f, 0f, 4.04f), 180f,
+                new Color(0.55f, 0.47f, 0.44f), new Color(0.30f, 0.24f, 0.18f), skinB, OfficeColleagueFigure.Activity.Phone);
+            // Güney-batı masası (sadece ekrana bakıyor)
+            OfficeColleagueFigure.Create(root, new Vector3(-2.25f, 0f, -2.69f), 0f,
+                new Color(0.38f, 0.44f, 0.50f), new Color(0.42f, 0.36f, 0.30f), skinC, OfficeColleagueFigure.Activity.Staring);
+            // Güney masası (yazıyor)
+            OfficeColleagueFigure.Create(root, new Vector3(-0.55f, 0f, -2.69f), 0f,
+                new Color(0.46f, 0.50f, 0.44f), new Color(0.12f, 0.11f, 0.11f), skinA, OfficeColleagueFigure.Activity.Typing);
+
+            TypingSoundPoints = new[]
+            {
+                new Vector3(-2.75f, 0.8f, 1.2f),
+                new Vector3(-0.6f, 0.8f, -2.2f)
+            };
         }
 
         private static void BuildOfficeChair(Transform parent, Vector3 localPos, float yaw, Material fabric, Material metal)
@@ -764,16 +1048,36 @@ namespace MiniGames.FinalScenes
 
         private void BuildLights(Transform root)
         {
-            Color fluorescent = new Color(0.86f, 0.92f, 1.0f, 1f);
-            Color coolFill = new Color(0.76f, 0.85f, 0.98f, 1f);
+            // Panellerin altında, eşit ve gölgesiz denebilecek soğuk floresan (hafif yeşilimsi). Tek tek zayıf,
+            // toplamda düz: plaza ışığı. Masa lambası bunun içinde tek sıcak nokta olarak kalır.
+            Color fluorescent = new Color(0.86f, 0.95f, 0.97f, 1f);
+            Color coolFill = new Color(0.80f, 0.89f, 0.95f, 1f);
 
-            AddOfficeLight(root, "Light_MainDesk", new Vector3(0.35f, 2.95f, 1.35f), fluorescent, 4.8f, 11f, true);
-            AddOfficeLight(root, "Light_Corridor", new Vector3(2.4f, 2.95f, -1.3f), fluorescent, 3.6f, 10f, false);
-            AddOfficeLight(root, "Light_WestFill", new Vector3(-2.6f, 2.95f, 1.5f), coolFill, 3.2f, 10f, false);
-            AddOfficeLight(root, "Light_NorthFill", new Vector3(1.2f, 2.95f, 3.8f), coolFill, 2.6f, 9f, false);
+            AddOfficeLight(root, "Light_DeskL", new Vector3(-0.9f, 2.95f, 1.9f), fluorescent, 2.3f, 6.5f, false);
+            AddOfficeLight(root, "Light_DeskR", new Vector3(1.5f, 2.95f, 1.9f), fluorescent, 2.5f, 6.5f, true);
+            AddOfficeLight(root, "Light_AisleL", new Vector3(-0.9f, 2.95f, -0.5f), fluorescent, 2.1f, 6.5f, false);
+            AddOfficeLight(root, "Light_AisleR", new Vector3(1.5f, 2.95f, -0.5f), fluorescent, 2.2f, 6.5f, false);
+            AddOfficeLight(root, "Light_West", new Vector3(-3.3f, 2.95f, 1.9f), coolFill, 2.0f, 6.5f, false);
+            AddOfficeLight(root, "Light_SouthWest", new Vector3(-3.3f, 2.95f, -2.9f), coolFill, 1.8f, 6f, false);
+            AddOfficeLight(root, "Light_North", new Vector3(1.5f, 2.95f, 4.3f), coolFill, 1.8f, 6f, false);
+            _flickerLight = AddOfficeLight(root, "Light_CorridorFlicker", new Vector3(3.9f, 2.95f, -2.9f), coolFill, 1.9f, 6f, false);
+            _flickerBaseIntensity = 1.9f;
+
+            // Cam cepheden giren bulutlu akşamüstü: soluk şeftali-gri, alçak açılı; doğramaların ve jaluzilerin
+            // gölgesini yere düşürür.
+            GameObject dusk = new GameObject("Light_DuskWindow");
+            dusk.transform.SetParent(root, false);
+            dusk.transform.localEulerAngles = new Vector3(14f, -100f, 0f);
+            _duskLight = dusk.AddComponent<Light>();
+            _duskLight.type = LightType.Directional;
+            _duskLight.color = new Color(0.88f, 0.74f, 0.64f, 1f);
+            _duskLight.intensity = 0.5f;
+            _duskLight.shadows = LightShadows.Soft;
+            _duskLight.shadowStrength = 0.6f;
+            _duskBaseIntensity = _duskLight.intensity;
         }
 
-        private void AddOfficeLight(Transform parent, string name, Vector3 pos, Color color, float intensity, float range, bool shadows)
+        private Light AddOfficeLight(Transform parent, string name, Vector3 pos, Color color, float intensity, float range, bool shadows)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -788,6 +1092,7 @@ namespace MiniGames.FinalScenes
 
             _officeLights.Add(l);
             _officeLightIntensities.Add(intensity);
+            return l;
         }
 
         private Material RegisterEmissive(Material mat, Color baseEmission)
@@ -818,10 +1123,49 @@ namespace MiniGames.FinalScenes
                 _lightLevel = Mathf.MoveTowards(_lightLevel, _lightTarget, _lightSpeed * Time.deltaTime);
                 ApplyLightLevel();
             }
+            if (_lightLevel <= 0.001f) return;
+
+            UpdateFlicker(Time.deltaTime);
+
+            // Çalan telefonun kırmızı ışığı: yavaşça yanıp söner
+            if (_phoneLedMat != null && _phoneLedMat.HasProperty("_EmissionColor"))
+            {
+                float blink = Mathf.Sin(Time.time * 3.2f) > 0.2f ? 1f : 0.12f;
+                _phoneLedMat.SetColor("_EmissionColor", new Color(1f, 0.25f, 0.2f) * 1.8f * blink * _lightLevel);
+            }
+        }
+
+        /// <summary>Koridordaki bozuk floresan: birkaç saniyede bir kısa, düzensiz titreme.</summary>
+        private void UpdateFlicker(float dt)
+        {
+            if (_flickerLight == null) return;
+            float k = 1f;
+            if (_flickerLeft > 0f)
+            {
+                _flickerLeft -= dt;
+                float n = Mathf.PerlinNoise(Time.time * 22f, 0.3f);
+                k = n > 0.45f ? 1f : 0.25f + n;
+                if (_flickerLeft <= 0f) k = 1f;
+            }
+            else
+            {
+                _flickerTimer -= dt;
+                if (_flickerTimer <= 0f)
+                {
+                    _flickerLeft = Random.Range(0.25f, 0.8f);
+                    _flickerTimer = Random.Range(5f, 12f);
+                }
+            }
+            _flickerLight.intensity = _flickerBaseIntensity * _lightLevel * k;
+            if (_flickerLens != null && _flickerLens.HasProperty("_EmissionColor"))
+            {
+                _flickerLens.SetColor("_EmissionColor", _flickerLensBase * _lightLevel * k);
+            }
         }
 
         private void ApplyLightLevel()
         {
+            if (_duskLight != null) _duskLight.intensity = _duskBaseIntensity * _lightLevel;
             for (int i = 0; i < _officeLights.Count; i++)
             {
                 if (_officeLights[i] != null)
@@ -843,8 +1187,8 @@ namespace MiniGames.FinalScenes
             }
             LocationAtmosphere.SetAmbient(
                 Color.Lerp(BlackoutAmbientColor, OfficeAmbientColor, _lightLevel),
-                1.35f,
-                0.45f);
+                1.4f,
+                0.42f);
         }
 
         // ------------------------------------------------------------------
@@ -889,66 +1233,318 @@ namespace MiniGames.FinalScenes
 
         private static Material CreateMonitorScreenMaterial()
         {
-            const int w = 256;
-            const int h = 144;
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            tex.filterMode = FilterMode.Point;
-            tex.wrapMode = TextureWrapMode.Clamp;
-
-            Color bg = new Color(0.92f, 0.94f, 0.97f, 1f);
-            Color topBar = new Color(0.11f, 0.22f, 0.38f, 1f);
-            Color sideBar = new Color(0.16f, 0.20f, 0.27f, 1f);
-            Color gridLine = new Color(0.78f, 0.82f, 0.88f, 1f);
-            Color cellTint = new Color(0.84f, 0.89f, 0.96f, 1f);
-            Color alertRed = new Color(0.86f, 0.22f, 0.22f, 1f);
-            Color chartBlue = new Color(0.20f, 0.45f, 0.74f, 1f);
-            Color wallSky = new Color(0.46f, 0.68f, 0.86f, 1f);
-            Color wallGrass = new Color(0.36f, 0.60f, 0.30f, 1f);
-
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    // Sol ve alt dar kenarda kahramanın kendi doğa/çayır duvar kağıdı kenardan sızar
-                    if (x < 10 || y < 8)
-                    {
-                        tex.SetPixel(x, y, y < 52 ? wallGrass : wallSky);
-                        continue;
-                    }
-
-                    Color c = bg;
-                    if (y >= h - 18)
-                    {
-                        c = topBar;
-                        if (x >= w - 18 && x <= w - 8 && y >= h - 13 && y <= h - 5) c = alertRed;
-                    }
-                    else if (x < 40)
-                    {
-                        c = sideBar;
-                        if (y % 18 > 6 && y % 18 < 12 && x > 14 && x < 34) c = new Color(0.32f, 0.39f, 0.50f, 1f);
-                    }
-                    else
-                    {
-                        if (y < 96 && (x % 36 == 0 || y % 12 == 0)) c = gridLine;
-                        else if (y >= 84 && y < 96) c = cellTint;
-
-                        if (y >= 100 && y < 122 && x >= 170 && x < 244)
-                        {
-                            int bx = (x - 170) % 14;
-                            int idx = (x - 170) / 14;
-                            int barH = 6 + ((idx * 5 + 3) % 14);
-                            if (bx >= 2 && bx <= 9 && (y - 100) < barH) c = chartBlue;
-                        }
-                    }
-                    tex.SetPixel(x, y, c);
-                }
-            }
-            tex.Apply();
-
+            Texture2D tex = GetMonitorScreenTexture();
             Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.22f, 0f, new Color(0.86f, 0.91f, 0.98f) * 1.15f);
             AssignTexture(mat, tex, Vector2.one);
             if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", tex);
             return mat;
+        }
+
+        /// <summary>
+        /// Gerçek ama markasız bir kurumsal uygulama ekranı: pencere başlığı, arama çubuğu, sol menü (seçili "Görevler"),
+        /// dört KPI kartı, gecikmiş satırı kırmızıya boyanmış bir görev tablosu, aşağı giden bir çizgi grafik ve
+        /// görev çubuğu. Pencerenin kenarından kahramanın çayır duvar kâğıdı görünür. Komşu ekranlar da aynı dokuyu kullanır.
+        /// </summary>
+        private static Texture2D GetMonitorScreenTexture()
+        {
+            if (_screenTex != null) return _screenTex;
+
+            const int w = 512;
+            const int h = 288;
+            Color[] px = new Color[w * h];
+            System.Random rng = new System.Random(47);
+
+            // Duvar kâğıdı: çayır, tepe, gök (kahramanın kendi seçimi)
+            Color skyTop = new Color(0.46f, 0.66f, 0.84f);
+            Color skyLow = new Color(0.74f, 0.85f, 0.92f);
+            Color grass = new Color(0.40f, 0.60f, 0.32f);
+            Color hill = new Color(0.33f, 0.53f, 0.30f);
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float hillY = 96f + Mathf.Sin(x * 0.018f) * 14f;
+                    Color c = y < hillY - 20f ? grass : (y < hillY ? hill : Color.Lerp(skyLow, skyTop, (y - hillY) / (h - hillY)));
+                    px[y * w + x] = c;
+                }
+            }
+
+            // Görev çubuğu
+            Fill(px, w, 0, 0, w, 16, new Color(0.14f, 0.16f, 0.19f));
+            Color[] iconCols =
+            {
+                new Color(0.40f, 0.56f, 0.74f), new Color(0.42f, 0.62f, 0.56f), new Color(0.80f, 0.66f, 0.40f),
+                new Color(0.58f, 0.60f, 0.64f), new Color(0.48f, 0.52f, 0.70f), new Color(0.70f, 0.48f, 0.46f)
+            };
+            for (int i = 0; i < iconCols.Length; i++)
+            {
+                int ix = 206 + i * 18;
+                Fill(px, w, ix, 3, ix + 10, 13, iconCols[i]);
+            }
+            Fill(px, w, 206, 1, 216, 2, new Color(0.62f, 0.72f, 0.84f)); // etkin uygulama çizgisi
+            Fill(px, w, 470, 9, 500, 11, new Color(0.78f, 0.80f, 0.84f));
+            Fill(px, w, 474, 4, 496, 6, new Color(0.56f, 0.58f, 0.62f));
+
+            // Pencere gölgesi + gövde
+            Fill(px, w, 19, 21, 503, 275, new Color(0.10f, 0.12f, 0.14f));
+            Fill(px, w, 16, 24, 500, 278, new Color(0.96f, 0.97f, 0.98f));
+
+            // Başlık çubuğu
+            Fill(px, w, 16, 262, 500, 278, new Color(0.22f, 0.29f, 0.38f));
+            Fill(px, w, 22, 266, 30, 274, new Color(0.52f, 0.70f, 0.86f));
+            Fill(px, w, 36, 268, 122, 272, new Color(0.76f, 0.81f, 0.87f));
+            Fill(px, w, 468, 269, 476, 271, new Color(0.80f, 0.84f, 0.88f));
+            Outline(px, w, 480, 266, 488, 274, new Color(0.80f, 0.84f, 0.88f));
+            Fill(px, w, 491, 266, 497, 274, new Color(0.74f, 0.42f, 0.42f));
+
+            // Araç çubuğu: arama kutusu, bildirim zili rozeti, avatar
+            Fill(px, w, 100, 244, 500, 262, new Color(0.92f, 0.93f, 0.95f));
+            Fill(px, w, 130, 247, 320, 259, Color.white);
+            Outline(px, w, 130, 247, 320, 259, new Color(0.80f, 0.83f, 0.87f));
+            Fill(px, w, 136, 252, 190, 254, new Color(0.78f, 0.80f, 0.84f));
+            Disc(px, w, h, 452, 253, 5, new Color(0.62f, 0.66f, 0.72f));
+            Disc(px, w, h, 458, 258, 3, new Color(0.84f, 0.30f, 0.30f));
+            Disc(px, w, h, 476, 253, 7, new Color(0.52f, 0.60f, 0.70f));
+
+            // Sol menü
+            Fill(px, w, 16, 24, 100, 262, new Color(0.18f, 0.22f, 0.29f));
+            Fill(px, w, 24, 246, 70, 252, new Color(0.70f, 0.76f, 0.84f));
+            for (int i = 0; i < 8; i++)
+            {
+                int y = 222 - i * 22;
+                if (i == 2)
+                {
+                    Fill(px, w, 16, y - 6, 100, y + 14, new Color(0.27f, 0.36f, 0.50f));
+                    Fill(px, w, 16, y - 6, 19, y + 14, new Color(0.46f, 0.68f, 0.88f));
+                }
+                Fill(px, w, 26, y, 34, y + 8, new Color(0.55f, 0.62f, 0.72f));
+                Fill(px, w, 40, y + 3, 84 - (i % 3) * 9, y + 5, new Color(0.64f, 0.70f, 0.78f));
+                if (i == 0 || i == 2) Disc(px, w, h, 91, y + 4, 4, new Color(0.84f, 0.30f, 0.30f));
+            }
+
+            // İçerik başlığı
+            Fill(px, w, 112, 228, 232, 235, new Color(0.24f, 0.27f, 0.32f));
+            Fill(px, w, 112, 219, 186, 222, new Color(0.66f, 0.69f, 0.74f));
+            Fill(px, w, 430, 222, 492, 236, new Color(0.30f, 0.46f, 0.66f));       // "Yeni" butonu
+            Fill(px, w, 444, 228, 478, 230, new Color(0.86f, 0.90f, 0.95f));
+
+            // KPI kartları
+            Color[] kpi =
+            {
+                new Color(0.32f, 0.50f, 0.70f), new Color(0.34f, 0.58f, 0.56f),
+                new Color(0.82f, 0.62f, 0.32f), new Color(0.78f, 0.36f, 0.36f)
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                int x0 = 112 + i * 96;
+                Fill(px, w, x0, 178, x0 + 88, 212, Color.white);
+                Outline(px, w, x0, 178, x0 + 88, 212, new Color(0.86f, 0.88f, 0.91f));
+                Fill(px, w, x0 + 6, 203, x0 + 46, 206, new Color(0.66f, 0.69f, 0.74f));
+                Fill(px, w, x0 + 6, 189, x0 + 40 + (i * 7) % 18, 197, new Color(0.22f, 0.25f, 0.30f));
+                Fill(px, w, x0 + 6, 182, x0 + 82, 184, new Color(0.92f, 0.93f, 0.95f));
+                Fill(px, w, x0 + 6, 182, x0 + 20 + (i * 23) % 60, 184, kpi[i]);
+            }
+
+            // Görev tablosu
+            Fill(px, w, 112, 32, 380, 172, Color.white);
+            Outline(px, w, 112, 32, 380, 172, new Color(0.86f, 0.88f, 0.91f));
+            Fill(px, w, 113, 160, 379, 171, new Color(0.91f, 0.93f, 0.95f));
+            int[] colX = { 120, 196, 268, 336 };
+            for (int c = 0; c < colX.Length; c++) Fill(px, w, colX[c], 164, colX[c] + 30, 167, new Color(0.46f, 0.50f, 0.56f));
+            Color[] pills = { new Color(0.56f, 0.74f, 0.60f), new Color(0.90f, 0.76f, 0.46f), new Color(0.88f, 0.52f, 0.52f) };
+            for (int r = 0; r < 10; r++)
+            {
+                int y0 = 148 - r * 12;
+                bool overdue = r == 2 || r == 6;
+                Color rowBg = overdue ? new Color(0.99f, 0.91f, 0.91f) : (r % 2 == 0 ? Color.white : new Color(0.975f, 0.98f, 0.985f));
+                Fill(px, w, 113, y0, 379, y0 + 12, rowBg);
+                Fill(px, w, 113, y0, 379, y0 + 1, new Color(0.92f, 0.93f, 0.95f));
+                Fill(px, w, colX[0], y0 + 5, colX[0] + 34 + rng.Next(0, 30), y0 + 7, new Color(0.30f, 0.33f, 0.38f));
+                Fill(px, w, colX[1], y0 + 5, colX[1] + 20 + rng.Next(0, 34), y0 + 7, new Color(0.60f, 0.63f, 0.68f));
+                Fill(px, w, colX[2], y0 + 5, colX[2] + 24 + rng.Next(0, 18), y0 + 7, new Color(0.60f, 0.63f, 0.68f));
+                Color pill = overdue ? pills[2] : pills[rng.Next(0, 2)];
+                Fill(px, w, colX[3], y0 + 3, colX[3] + 34, y0 + 9, pill);
+            }
+
+            // Sağ kart: aşağı giden verimlilik çizgisi, kesik hedef çizgisi, altında küçük çubuklar
+            Fill(px, w, 388, 32, 492, 172, Color.white);
+            Outline(px, w, 388, 32, 492, 172, new Color(0.86f, 0.88f, 0.91f));
+            Fill(px, w, 394, 162, 440, 165, new Color(0.46f, 0.50f, 0.56f));
+            for (int g = 0; g < 5; g++) Fill(px, w, 394, 70 + g * 20, 486, 71 + g * 20, new Color(0.93f, 0.94f, 0.95f));
+            for (int x = 394; x < 486; x += 6) Fill(px, w, x, 136, x + 3, 137, new Color(0.84f, 0.64f, 0.34f));
+            float[] pts = { 126f, 130f, 118f, 121f, 108f, 112f, 98f, 92f, 96f, 82f };
+            for (int i = 0; i < pts.Length - 1; i++)
+            {
+                int xa = 396 + i * 10;
+                DrawLine(px, w, h, xa, (int)pts[i], xa + 10, (int)pts[i + 1], new Color(0.30f, 0.48f, 0.70f), 1);
+            }
+            for (int b = 0; b < 8; b++)
+            {
+                int bx = 398 + b * 11;
+                Fill(px, w, bx, 38, bx + 7, 42 + (b * 5 + 3) % 18, new Color(0.62f, 0.72f, 0.84f));
+            }
+
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.SetPixels(px);
+            tex.Apply();
+            _screenTex = tex;
+            return tex;
+        }
+
+        /// <summary>Bulutlu akşamüstü göğü: üstte koyu gri-mavi, ufukta soluk turuncu bir şerit, aşağıda şehir pusu.</summary>
+        private static Texture2D CreateDuskSkyTexture()
+        {
+            const int w = 8;
+            const int h = 256;
+            Color top = new Color(0.17f, 0.19f, 0.25f);
+            Color upper = new Color(0.33f, 0.34f, 0.40f);
+            Color horizon = new Color(0.62f, 0.50f, 0.43f);
+            Color haze = new Color(0.30f, 0.28f, 0.31f);
+            Color[] px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = (float)y / (h - 1);
+                Color c;
+                if (v < 0.36f) c = Color.Lerp(haze * 0.8f, haze, v / 0.36f);
+                else if (v < 0.42f) c = Color.Lerp(haze, horizon, (v - 0.36f) / 0.06f);
+                else if (v < 0.56f) c = Color.Lerp(horizon, upper, (v - 0.42f) / 0.14f);
+                else c = Color.Lerp(upper, top, (v - 0.56f) / 0.44f);
+                if (v > 0.44f)
+                {
+                    // ağır bulut katmanları
+                    float band = Mathf.Sin(v * 47f) * 0.018f + Mathf.Sin(v * 13f + 1.2f) * 0.025f;
+                    c = new Color(c.r + band, c.g + band, c.b + band * 1.2f);
+                }
+                for (int x = 0; x < w; x++) px[y * w + x] = c;
+            }
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        /// <summary>Toplantı tahtası: yarım silinmiş izler, oklarla bağlı kutular, kırmızıyla çevrilmiş bir tarih.</summary>
+        private static Material CreateWhiteboardMaterial()
+        {
+            const int w = 256;
+            const int h = 144;
+            Color[] px = new Color[w * h];
+            Color board = new Color(0.94f, 0.95f, 0.95f);
+            for (int i = 0; i < px.Length; i++) px[i] = board;
+
+            Color ghost = new Color(0.86f, 0.87f, 0.88f);
+            Color blue = new Color(0.20f, 0.30f, 0.56f);
+            Color black = new Color(0.18f, 0.19f, 0.21f);
+            Color red = new Color(0.70f, 0.22f, 0.22f);
+
+            // Silinmiş eski toplantıların gölgeleri
+            for (int i = 0; i < 6; i++) DrawLine(px, w, h, 20 + i * 30, 30 + i * 9, 70 + i * 28, 40 + i * 7, ghost, 3);
+
+            // Akış: üç kutu, oklar
+            Outline2(px, w, 18, 92, 70, 120, blue);
+            Outline2(px, w, 98, 92, 150, 120, blue);
+            Outline2(px, w, 178, 92, 230, 120, blue);
+            DrawLine(px, w, h, 72, 106, 96, 106, black, 1);
+            DrawLine(px, w, h, 90, 111, 96, 106, black, 1);
+            DrawLine(px, w, h, 90, 101, 96, 106, black, 1);
+            DrawLine(px, w, h, 152, 106, 176, 106, black, 1);
+            DrawLine(px, w, h, 170, 111, 176, 106, black, 1);
+            DrawLine(px, w, h, 170, 101, 176, 106, black, 1);
+            for (int b = 0; b < 3; b++)
+            {
+                int bx = 26 + b * 80;
+                Fill(px, w, bx, 108, bx + 30, 110, black);
+                Fill(px, w, bx, 101, bx + 20, 103, black);
+            }
+
+            // Kırmızı daire (son tarih)
+            for (int a = 0; a < 360; a += 3)
+            {
+                float r = a * Mathf.Deg2Rad;
+                int cx = 204 + Mathf.RoundToInt(Mathf.Cos(r) * 30f);
+                int cy = 106 + Mathf.RoundToInt(Mathf.Sin(r) * 20f);
+                Fill(px, w, cx, cy, cx + 2, cy + 2, red);
+            }
+
+            // Madde işaretli satırlar
+            for (int l = 0; l < 5; l++)
+            {
+                int y = 66 - l * 11;
+                Fill(px, w, 22, y, 26, y + 4, black);
+                for (int x = 32; x < 32 + 60 + (l * 23) % 70; x += 4)
+                {
+                    int wob = (x / 4 + l) % 3 == 0 ? 1 : 0;
+                    Fill(px, w, x, y + wob, x + 3, y + 2 + wob, l == 1 ? red : blue);
+                }
+            }
+
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.SetPixels(px);
+            tex.Apply();
+            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.45f);
+            AssignTexture(mat, tex, Vector2.one);
+            return mat;
+        }
+
+        // ---- küçük piksel çizim yardımcıları ----
+
+        private static void Fill(Color[] px, int w, int x0, int y0, int x1, int y1, Color c)
+        {
+            int h = px.Length / w;
+            x0 = Mathf.Clamp(x0, 0, w); x1 = Mathf.Clamp(x1, 0, w);
+            y0 = Mathf.Clamp(y0, 0, h); y1 = Mathf.Clamp(y1, 0, h);
+            for (int y = y0; y < y1; y++)
+            {
+                int row = y * w;
+                for (int x = x0; x < x1; x++) px[row + x] = c;
+            }
+        }
+
+        private static void Outline(Color[] px, int w, int x0, int y0, int x1, int y1, Color c)
+        {
+            Fill(px, w, x0, y0, x1, y0 + 1, c);
+            Fill(px, w, x0, y1 - 1, x1, y1, c);
+            Fill(px, w, x0, y0, x0 + 1, y1, c);
+            Fill(px, w, x1 - 1, y0, x1, y1, c);
+        }
+
+        private static void Outline2(Color[] px, int w, int x0, int y0, int x1, int y1, Color c)
+        {
+            Fill(px, w, x0, y0, x1, y0 + 2, c);
+            Fill(px, w, x0, y1 - 2, x1, y1, c);
+            Fill(px, w, x0, y0, x0 + 2, y1, c);
+            Fill(px, w, x1 - 2, y0, x1, y1, c);
+        }
+
+        private static void Disc(Color[] px, int w, int h, int cx, int cy, int r, Color c)
+        {
+            for (int y = cy - r; y <= cy + r; y++)
+            {
+                for (int x = cx - r; x <= cx + r; x++)
+                {
+                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                    int dx = x - cx, dy = y - cy;
+                    if (dx * dx + dy * dy <= r * r) px[y * w + x] = c;
+                }
+            }
+        }
+
+        private static void DrawLine(Color[] px, int w, int h, int x0, int y0, int x1, int y1, Color c, int thick)
+        {
+            int steps = Mathf.Max(Mathf.Abs(x1 - x0), Mathf.Abs(y1 - y0), 1);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = (float)i / steps;
+                int x = Mathf.RoundToInt(Mathf.Lerp(x0, x1, t));
+                int y = Mathf.RoundToInt(Mathf.Lerp(y0, y1, t));
+                Fill(px, w, x - thick / 2, y - thick / 2, x - thick / 2 + Mathf.Max(1, thick), y - thick / 2 + Mathf.Max(1, thick), c);
+            }
         }
 
         private static Material CreateMeadowPhotoMaterial()
