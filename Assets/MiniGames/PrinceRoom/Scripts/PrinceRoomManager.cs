@@ -1,6 +1,7 @@
 using System.Collections;
 using Game.Core;
 using Game.Locations;
+using MiniGames.HaremWalk;
 using UnityEngine;
 
 namespace MiniGames.PrinceRoom
@@ -11,10 +12,27 @@ namespace MiniGames.PrinceRoom
     /// Oyuncu odada dolaşıp oyuncaklarına bakabilir; yatağa bakıp E / X ile yatınca kamera yatağa iner,
     /// kandiller kısılır, son bir düşünce, göz kapakları ağırlaşır ve Rüya Alemi'ne geçilir (ilk kâbusun öncesi).
     /// Her şey çalışma zamanında kurulur; sahnede sadece kamera ve bu bileşen vardır.
+    /// Chapter II modları ("prince_room_mode" PlayerPrefs, açılışta okunup silinir):
+    ///  - ch2_morning: "Altı yıl sonra" → ağabey kapıdan uyandırır → [E] Odadan çık → HaremWalk sabah rotası → Okçuluk.
+    ///  - ch2_night:   Lala "senden iyi lord olur" → yorgandaki ağabeyin eski yayı → [E] Yat → Kabus 2 (NightmarePalace).
     /// </summary>
     public class PrinceRoomManager : MonoBehaviour
     {
         public const string PrefsKey = "prince_room_slept";
+
+        /// <summary>
+        /// Sahneler arası mod: "ch2_morning" (Chapter II sabahı, NightmareStable bırakır) ya da "ch2_night"
+        /// (Chapter II gecesi, DivanCall bırakır). Açılışta okunur ve silinir; yoksa Chapter I gecesi.
+        /// </summary>
+        public const string ModeKey = "prince_room_mode";
+
+        private enum Mode
+        {
+            ChapterOne,
+            Ch2Morning,
+            Ch2Night,
+            Ch2Dawn
+        }
 
         private enum State
         {
@@ -30,8 +48,16 @@ namespace MiniGames.PrinceRoom
             Bed,
             Horse,
             Sword,
-            Window
+            Window,
+            Door,
+            Bow
         }
+
+        private Mode _mode = Mode.ChapterOne;
+        private bool Ch2 => _mode != Mode.ChapterOne;
+        private PrinceRoomLala _brother;   // Chapter II sabahı: kapıdaki büyük ağabey
+        private Transform _bow;            // Chapter II gecesi: ağabeyin yatağa bıraktığı eski yayı
+        private bool _bowTaken;
 
         [Header("Oyuncu (çocuk şehzade)")]
         public float eyeHeight = 1.38f;
@@ -67,22 +93,60 @@ namespace MiniGames.PrinceRoom
 
         private void Start()
         {
+            ReadMode();
+
             _env = gameObject.AddComponent<PrinceRoomEnvironment>();
             _env.Build();
+            if (_mode == Mode.Ch2Morning) _env.SetMorning();
+            if (_mode == Mode.Ch2Dawn) _env.SetDawn();
 
             SetupCamera();
             SetupPlayer();
 
             _audio = new PrinceRoomAudio();
             _audio.Build(transform, _env.WindowCenter, _env.CenterLampPos);
+            if (_mode == Mode.Ch2Morning || _mode == Mode.Ch2Dawn)
+            {
+                // Sabah / şafak: kandil çıtırtısı ve cırcır böcekleri yok.
+                _audio.SetCrackleLevel(0f);
+                _audio.SetCricketsVolume(0f);
+            }
 
             _hud = new PrinceRoomHud();
             _hud.Build();
             _hud.SetFadeImmediate(1f);
 
+            if (_mode == Mode.Ch2Dawn)
+            {
+                _audio.StartMehter(transform, _env.WindowCenter, 0f);
+                BuildBrotherBow();
+                StartCoroutine(DawnRoutine());
+                return;
+            }
+
+            if (_mode == Mode.Ch2Morning)
+            {
+                _brother = PrinceRoomLala.CreateBrother(transform, _env.LalaPos, _env.BedApproach);
+                StartCoroutine(MorningRoutine());
+                return;
+            }
+
             _lala = PrinceRoomLala.Create(transform, _env.LalaPos, _env.Spawn);
+            if (_mode == Mode.Ch2Night) BuildBrotherBow();
 
             StartCoroutine(FlowRoutine());
+        }
+
+        private void ReadMode()
+        {
+            string m = PlayerPrefs.GetString(ModeKey, string.Empty);
+            if (PlayerPrefs.HasKey(ModeKey))
+            {
+                PlayerPrefs.DeleteKey(ModeKey);
+                PlayerPrefs.Save();
+            }
+            _mode = m == "ch2_morning" ? Mode.Ch2Morning
+                : (m == "ch2_night" ? Mode.Ch2Night : (m == "ch2_dawn" ? Mode.Ch2Dawn : Mode.ChapterOne));
         }
 
         private void OnDisable()
@@ -102,7 +166,8 @@ namespace MiniGames.PrinceRoom
                 camGo.AddComponent<AudioListener>();
             }
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = PrinceRoomEnvironment.NightColor;
+            mainCamera.backgroundColor = _mode == Mode.Ch2Morning ? PrinceRoomEnvironment.MorningColor
+                : (_mode == Mode.Ch2Dawn ? PrinceRoomEnvironment.DawnColor : PrinceRoomEnvironment.NightColor);
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.fieldOfView = 68f;
             LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Warm);
@@ -112,6 +177,8 @@ namespace MiniGames.PrinceRoom
         {
             GameObject playerGo = new GameObject("PR_Player");
             _player = playerGo.AddComponent<FirstPersonController>();
+            // Chapter II: altı yıl geçti, şehzade artık delikanlı (göz hizası yükselir).
+            if (Ch2) eyeHeight = Mathf.Max(eyeHeight, 1.56f);
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
@@ -119,6 +186,24 @@ namespace MiniGames.PrinceRoom
             // Çocuk boyu: adımlar daha kısa ve sık hissettirsin.
             _player.headBobAmount = 0.035f;
             _player.headSwayAmount = 0.03f;
+
+            if (_mode == Mode.Ch2Morning)
+            {
+                // Sabah yataktan kalkılır: ayaklar yatağın önünde, yüz kapıya dönük (kamerayı MorningRoutine sürer).
+                _player.Initialize(mainCamera, _env.BedApproach, YawTowards(_env.BedApproach, _env.LalaPos));
+                _lastPlayerPos = _player.transform.position;
+                LockPlayer(true);
+                return;
+            }
+
+            if (_mode == Mode.Ch2Dawn)
+            {
+                // Şafak: yataktan kalkılır; yüz pencereye dönük (kamerayı DawnRoutine sürer).
+                _player.Initialize(mainCamera, _env.BedApproach, YawTowards(_env.BedApproach, _env.WindowCenter));
+                _lastPlayerPos = _player.transform.position;
+                LockPlayer(true);
+                return;
+            }
 
             Vector3 toBed = _env.BedApproach - _env.Spawn;
             toBed.y = 0f;
@@ -146,7 +231,14 @@ namespace MiniGames.PrinceRoom
             yield return LalaRoutine();
 
             _lalaDone = true;
-            ObjectiveHUD.Set("Uyku vakti — yatağına yat", "Yorgana bak ve E / X'e bas.\nİstersen önce odanda biraz dolaş.");
+            if (_mode == Mode.Ch2Night && !_bowTaken)
+            {
+                ObjectiveHUD.Set("Uyku vakti — yatağına yat", "Yorganın üstünde bir şey duruyor.");
+            }
+            else
+            {
+                ObjectiveHUD.Set("Uyku vakti — yatağına yat", "Yorgana bak ve E / X'e bas.\nİstersen önce odanda biraz dolaş.");
+            }
         }
 
         private IEnumerator LalaRoutine()
@@ -160,12 +252,25 @@ namespace MiniGames.PrinceRoom
             LockPlayer(false);
             _state = State.Free;
             yield return new WaitForSeconds(1.8f);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                "“Bugün bahçede kardeşlerini güzel yendin. Baban duysa memnun olur.”", 4.4f);
-            yield return new WaitForSeconds(4.6f);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                "“Kandili çok yakma, erkenden uyu. Ben kapının dışındayım.”", 3.8f);
-            yield return new WaitForSeconds(4.0f);
+            if (_mode == Mode.Ch2Night)
+            {
+                // Chapter II sonu: baba ve büyük ağabey şafakta sefere çıkıyor; Lala'nın övgüsü (senaryo: "senden iyi lord olur").
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
+                    "“Baban da ağabeyin de şafakta yola çıkıyor. Saray bu gece erken sustu.”", 4.4f);
+                yield return new WaitForSeconds(4.6f);
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
+                    "“Kim ne derse desin, şehzadem… senden iyi lord olur. Ben bilirim.”", 4.4f);
+                yield return new WaitForSeconds(4.6f);
+            }
+            else
+            {
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
+                    "“Bugün bahçede kardeşlerini güzel yendin. Baban duysa memnun olur.”", 4.4f);
+                yield return new WaitForSeconds(4.6f);
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
+                    "“Kandili çok yakma, erkenden uyu. Ben kapının dışındayım.”", 3.8f);
+                yield return new WaitForSeconds(4.0f);
+            }
             _lala.SetTalking(false);
             _lalaSpoken = true;
 
@@ -198,7 +303,9 @@ namespace MiniGames.PrinceRoom
             yield return new WaitForSeconds(0.8f);
             if (_state == State.Free)
             {
-                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Kapı kapanınca oda birden büyüdü sanki.</i>", 3.6f);
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + (_mode == Mode.Ch2Night
+                    ? "<i>Yarın bu saatte ağabeyim yollarda olacak. Neden içim rahatladı?</i>"
+                    : "<i>Kapı kapanınca oda birden büyüdü sanki.</i>"), 3.6f);
             }
         }
 
@@ -280,17 +387,51 @@ namespace MiniGames.PrinceRoom
                     StartCoroutine(LieDownRoutine());
                     break;
                 case Target.Horse:
-                    StartCoroutine(ToyRoutine(_env.ToyHorse, 10f, 0.05f,
-                        "Tahta atım… Ahırdaki taylar bundan çok daha güzel. Yarın yine onları görmeye gitsem keşke."));
+                    StartCoroutine(ToyRoutine(_env.ToyHorse, 10f, 0.05f, HorseThought()));
                     break;
                 case Target.Sword:
-                    StartCoroutine(ToyRoutine(_env.WoodenSword, 6f, 0.07f,
-                        "Ağabeylerimin kılıçları gibi değil. Babam bir gün bunu gerçeğiyle değiştirecek… istesem de, istemesem de."));
+                    StartCoroutine(ToyRoutine(_env.WoodenSword, 6f, 0.07f, SwordThought()));
                     break;
                 case Target.Window:
-                    StartCoroutine(ThoughtOnlyRoutine(
-                        "Ay ne kadar parlak. Ahırdaki o hasta at… şimdi uyuyabiliyor mudur?"));
+                    if (_mode == Mode.Ch2Dawn) StartCoroutine(DawnWindowRoutine());
+                    else StartCoroutine(ThoughtOnlyRoutine(WindowThought()));
                     break;
+                case Target.Door:
+                    StartCoroutine(LeaveRoomRoutine());
+                    break;
+                case Target.Bow:
+                    StartCoroutine(BowRoutine());
+                    break;
+            }
+        }
+
+        private string HorseThought()
+        {
+            switch (_mode)
+            {
+                case Mode.Ch2Morning: return "Ağabeyim kaldır diyor. Kaldırmayacağım; bu at benim.";
+                case Mode.Ch2Night: return "Tahta atım. Ağabeyim sabah kaldır dedi; şimdi kendisi gidiyor.";
+                default: return "Tahta atım… Ahırdaki taylar bundan çok daha güzel. Yarın yine onları görmeye gitsem keşke.";
+            }
+        }
+
+        private string SwordThought()
+        {
+            switch (_mode)
+            {
+                case Mode.Ch2Morning: return "Bugün gerçeğiyle talim var. Bu, onun yanında tüy gibi kalır.";
+                case Mode.Ch2Night: return "Bugün elime gerçeğini verdiler. Elim hâlâ titriyor.";
+                default: return "Ağabeylerimin kılıçları gibi değil. Babam bir gün bunu gerçeğiyle değiştirecek… istesem de, istemesem de.";
+            }
+        }
+
+        private string WindowThought()
+        {
+            switch (_mode)
+            {
+                case Mode.Ch2Morning: return "Ahırın damı buradan görünüyor. Oraya en son ne zaman gittim?";
+                case Mode.Ch2Night: return "Avluda meşaleler yanıyor, atlar eyerleniyor… Şafakta gidecekler.";
+                default: return "Ay ne kadar parlak. Ahırdaki o hasta at… şimdi uyuyabiliyor mudur?";
             }
         }
 
@@ -302,6 +443,8 @@ namespace MiniGames.PrinceRoom
                 case Target.Horse: return GameInput.Hint("[E] Tahta at", "[X] Tahta at");
                 case Target.Sword: return GameInput.Hint("[E] Tahta kılıç", "[X] Tahta kılıç");
                 case Target.Window: return GameInput.Hint("[E] Pencereden bak", "[X] Pencereden bak");
+                case Target.Door: return GameInput.Hint("[E] Odadan çık", "[X] Odadan çık");
+                case Target.Bow: return GameInput.Hint("[E] Yayı al", "[X] Yayı al");
                 default: return null;
             }
         }
@@ -316,7 +459,26 @@ namespace MiniGames.PrinceRoom
             Target best = Target.None;
             float bestScore = 0f;
 
-            if (_lalaDone) Consider(Target.Bed, _env.BedCenter, bedInteractDistance, 0.8f);
+            if (_mode == Mode.Ch2Dawn)
+            {
+                // Şafak: tek hedef pencere.
+                Consider(Target.Window, _env.WindowCenter, 2.6f, 0.82f);
+                return best;
+            }
+            if (_mode == Mode.Ch2Morning)
+            {
+                // Sabah yatak yok; ağabey konuşunca kapı (açık) çıkış olur.
+                Consider(Target.Door, _env.DoorClosedCenter, 2.2f, 0.6f);
+            }
+            else if (_mode == Mode.Ch2Night && !_bowTaken && _bow != null)
+            {
+                // Önce yorganın üstündeki yay (yatağa yatmadan görülsün).
+                Consider(Target.Bow, ObjectCenter(_bow), bedInteractDistance, 0.75f);
+            }
+            else if (_lalaDone)
+            {
+                Consider(Target.Bed, _env.BedCenter, bedInteractDistance, 0.8f);
+            }
             if (_env.ToyHorse != null) Consider(Target.Horse, ObjectCenter(_env.ToyHorse), interactDistance, 0.9f);
             if (_env.WoodenSword != null) Consider(Target.Sword, ObjectCenter(_env.WoodenSword), interactDistance, 0.9f);
             Consider(Target.Window, _env.WindowCenter, 2.4f, 0.86f);
@@ -391,6 +553,305 @@ namespace MiniGames.PrinceRoom
         }
 
         // ------------------------------------------------------------------
+        // Chapter II sabahı: ağabey uyandırır, oda kapısından talimhaneye
+        // ------------------------------------------------------------------
+
+        private IEnumerator MorningRoutine()
+        {
+            _state = State.Intro;
+            _hud.SetGameplayUiVisible(false);
+
+            // Yatakta, yastıkta uyanırken (PrinceRoom'un uyku pozunun aynısı).
+            Transform cam = mainCamera.transform;
+            Vector3 lieDir = (_env.BedLook - _env.BedEye).normalized;
+            Quaternion lieRot = Quaternion.LookRotation(lieDir, Vector3.up) * Quaternion.Euler(0f, 0f, -14f);
+            cam.position = _env.BedEye;
+            cam.rotation = lieRot;
+
+            // Gerçek bir zaman atlaması: karanlıkta tek, sade bir başlık.
+            yield return new WaitForSeconds(0.8f);
+            _hud.ShowCard("Altı yıl sonra", "", 1.4f);
+            yield return new WaitForSeconds(3.2f);
+            _hud.HideCard(1.2f);
+            yield return new WaitForSeconds(1.4f);
+
+            // Ağabey kapıdan seslenir; gözler aralanır, kapanır, açılır.
+            _brother.SetTalking(true);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerBrother + "“Kalk. Güneş çoktan doğdu.”", 3.0f);
+            _hud.FadeTo(0.45f, 0.9f);
+            yield return new WaitForSeconds(1.1f);
+            _hud.FadeTo(0.8f, 0.6f);
+            yield return new WaitForSeconds(0.7f);
+            _hud.FadeTo(0f, 1.2f);
+            yield return new WaitForSeconds(1.1f);
+            _brother.SetTalking(false);
+            _audio.Play("rustle", 0.9f);
+
+            // Doğrul, yatağın kenarına otur, ayağa kalk ve kapıdaki ağabeye dön.
+            Vector3 roomward = PrinceRoomEnvironment.Flat(_env.BedApproach - _env.BedCenter);
+            Vector3 sitPos = new Vector3(_env.BedCenter.x, 0f, _env.BedCenter.z) + roomward * 0.35f + Vector3.up * 1.15f;
+            Vector3 brotherHead = _brother.transform.position + Vector3.up * 1.7f;
+            Quaternion sitRot = Quaternion.LookRotation((brotherHead - sitPos).normalized, Vector3.up);
+            yield return MoveCamera(cam.position, cam.rotation, sitPos, sitRot, 1.6f);
+
+            Vector3 feet = _player.transform.position;
+            float yaw = YawTowards(feet, _brother.transform.position);
+            Vector3 standPos = feet + Vector3.up * eyeHeight;
+            Quaternion standRot = Quaternion.Euler(0f, yaw, 0f);
+            yield return MoveCamera(sitPos, sitRot, standPos, standRot, 1.1f);
+            _player.Initialize(mainCamera, feet, yaw);
+            _lastPlayerPos = _player.transform.position;
+
+            _hud.SetGameplayUiVisible(true);
+            LockPlayer(false);
+            _state = State.Free;
+            ObjectiveHUD.Set("Ağabeyini dinle", "Kapıda bekliyor.");
+
+            _brother.SetTalking(true);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerBrother +
+                "“Talimhanede bekliyorum. Geç kalırsan okları sen toplarsın.”", 3.8f);
+            yield return new WaitForSeconds(4.0f);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerBrother +
+                "“Bir de şu tahta atı artık kaldır. Çocuk değilsin.”", 3.4f);
+            yield return new WaitForSeconds(3.6f);
+            _brother.SetTalking(false);
+            _lalaSpoken = true;
+            _lalaDone = true;
+            ObjectiveHUD.Set("Talimhaneye git", "Odadan çık; ağabeyin bekliyor.\nİstersen önce odana bir göz at.");
+
+            // Ağabey koridora çıkar ve gözden kaybolur (kapı açık kalır).
+            yield return _brother.WalkTo(_env.LalaLeave, 1.5f);
+            Vector3 away = _env.LalaLeave + PrinceRoomEnvironment.Flat(_env.LalaLeave - _env.LalaPos) * 2.5f;
+            float t = 0f;
+            Coroutine walk = StartCoroutine(_brother.WalkTo(away, 1.5f));
+            while (t < 4f)
+            {
+                t += Time.deltaTime;
+                Vector3 to = _brother.transform.position + Vector3.up * 1.5f - cam.position;
+                if (Vector3.Dot(cam.forward, to.normalized) < 0.45f) break; // bakmıyorken kaybolsun
+                yield return null;
+            }
+            if (walk != null) StopCoroutine(walk);
+            if (_brother != null) Destroy(_brother.gameObject);
+            _brother = null;
+        }
+
+        // ------------------------------------------------------------------
+        // Chapter II kapanışı: şafak, ordu yola çıkıyor, pencereden son bakış
+        // ------------------------------------------------------------------
+
+        private IEnumerator DawnRoutine()
+        {
+            _state = State.Intro;
+            _hud.SetGameplayUiVisible(false);
+
+            Transform cam = mainCamera.transform;
+            Vector3 lieDir = (_env.BedLook - _env.BedEye).normalized;
+            Quaternion lieRot = Quaternion.LookRotation(lieDir, Vector3.up) * Quaternion.Euler(0f, 0f, -14f);
+            cam.position = _env.BedEye;
+            cam.rotation = lieRot;
+
+            // Karanlıkta ani bir davul darbesi; irkilerek uyanılır.
+            yield return new WaitForSeconds(0.6f);
+            _audio.SetMehterVolume(0.22f);
+            _hud.FadeTo(0.35f, 0.5f);
+            yield return new WaitForSeconds(0.5f);
+            _hud.FadeTo(0f, 1.0f);
+            yield return new WaitForSeconds(1.4f);
+            _audio.Play("rustle", 0.9f);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Davul sesi… Şafak sökmemiş bile.</i>", 3.4f);
+
+            // Doğrul, yatağın kenarına otur, ayağa kalk, yüzünü pencereye dön.
+            Vector3 roomward = PrinceRoomEnvironment.Flat(_env.BedApproach - _env.BedCenter);
+            Vector3 sitPos = new Vector3(_env.BedCenter.x, 0f, _env.BedCenter.z) + roomward * 0.35f + Vector3.up * 1.15f;
+            Quaternion sitRot = Quaternion.LookRotation((_env.WindowCenter - sitPos).normalized, Vector3.up);
+            yield return MoveCamera(cam.position, cam.rotation, sitPos, sitRot, 1.6f);
+
+            Vector3 feet = _player.transform.position;
+            float yaw = YawTowards(feet, _env.WindowCenter);
+            Vector3 standPos = feet + Vector3.up * eyeHeight;
+            Quaternion standRot = Quaternion.Euler(0f, yaw, 0f);
+            yield return MoveCamera(sitPos, sitRot, standPos, standRot, 1.1f);
+            _player.Initialize(mainCamera, feet, yaw);
+            _lastPlayerPos = _player.transform.position;
+
+            _hud.SetGameplayUiVisible(true);
+            LockPlayer(false);
+            _state = State.Free;
+            _lalaSpoken = true;
+            _lalaDone = true;
+            ObjectiveHUD.Set("Pencereye git", "Dışarıdan davul sesi geliyor.");
+        }
+
+        private IEnumerator DawnWindowRoutine()
+        {
+            if (_leaving || _state != State.Free) yield break;
+            _state = State.Leaving;
+            _toyBusy = true;
+            LockPlayer(true);
+            _hud.SetPrompt(null);
+            _hud.SetGameplayUiVisible(false);
+            ObjectiveHUD.Hide();
+
+            yield return TurnPlayerTowards(_env.WindowCenter, 0.9f);
+            _audio.SetMehterVolume(0.32f);
+
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Gidiyorlar.</i>", 2.8f);
+            yield return new WaitForSeconds(3.4f);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Babam önde. Ağabeyim… dönüp bakmadı.</i>", 4.4f);
+            yield return new WaitForSeconds(5.0f);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Bu ev artık bana emanet. Ben istemedim ki.</i>", 4.6f);
+            yield return new WaitForSeconds(5.2f);
+
+            // Yavaş kararma; davul uzaklaşıp söner.
+            _hud.HideSubtitle();
+            _hud.FadeTo(1f, 3.2f);
+            float t = 0f;
+            float v0 = _audio.MehterVolume;
+            while (t < 3.4f)
+            {
+                t += Time.deltaTime;
+                _audio.SetMehterVolume(Mathf.Lerp(v0, 0f, Mathf.Clamp01(t / 3.4f)));
+                yield return null;
+            }
+
+            _hud.ShowCard("II. Bölüm Sonu", "", 1.5f);
+            yield return new WaitForSeconds(4.2f);
+            _hud.HideCard(1.2f);
+            yield return new WaitForSeconds(1.6f);
+
+            _leaving = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            MiniGameSession.ReturnToHub();
+        }
+
+        private IEnumerator LeaveRoomRoutine()
+        {
+            if (_leaving || _state != State.Free) yield break;
+            _state = State.Leaving;
+            LockPlayer(true);
+            _hud.SetGameplayUiVisible(false);
+            _hud.HideSubtitle();
+            ObjectiveHUD.Set("Talimhaneye gidiyorsun", "");
+
+            // Kapıya doğru birkaç adım, ekran kısa sürede kararır.
+            Transform cam = mainCamera.transform;
+            Vector3 from = cam.position;
+            Quaternion fromRot = cam.rotation;
+            Vector3 doorway = _env.DoorClosedCenter;
+            doorway.y = from.y;
+            Vector3 to = Vector3.Lerp(from, doorway, 0.75f);
+            Vector3 dir = doorway - from;
+            dir.y = 0f;
+            Quaternion toRot = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(dir.normalized, Vector3.up) : fromRot;
+            _hud.FadeTo(1f, 1.0f);
+            yield return MoveCamera(from, fromRot, to, toRot, 1.1f);
+            yield return new WaitForSeconds(0.25f);
+
+            ObjectiveHUD.Hide();
+            _leaving = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            // Harem koridoru, sabah rotası: oda kapısı → avlu → bahçe kapısı → Okçuluk (talimhane).
+            string scene;
+            string id;
+            HaremWalkRoute.ResolveFromDefinition(HaremWalkRoute.TrainingFallbackId, HaremWalkRoute.TrainingFallbackScene,
+                out scene, out id);
+            HaremWalkRoute.Go(HaremWalkRoute.Route.ToTraining, scene, id);
+        }
+
+        // ------------------------------------------------------------------
+        // Chapter II gecesi: ağabeyin eski yayı (yorganın üstünde)
+        // ------------------------------------------------------------------
+
+        private void BuildBrotherBow()
+        {
+            // Yorganın üst yüzünü bul (yoksa yatak merkezinin biraz üstü).
+            Vector3 top = _env.BedCenter + Vector3.up * 0.15f;
+            RaycastHit hit;
+            if (Physics.Raycast(_env.BedCenter + Vector3.up * 1.2f, Vector3.down, out hit, 2f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                top = hit.point + Vector3.up * 0.03f;
+            }
+
+            Material wood = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.20f, 0.10f), 0.35f);
+            Material grip = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.12f, 0.10f), 0.15f);
+            Material cord = TrainingVisualUtils.CreateMaterial(new Color(0.88f, 0.84f, 0.74f), 0.05f);
+
+            GameObject root = new GameObject("PR_BrotherBow");
+            root.transform.SetParent(transform, false);
+            root.transform.position = top;
+            // Yorganın üstüne yatırılmış: boyu yatağın uzun kenarı boyunca, kolları duvara, kirişi odaya dönük.
+            Vector3 roomward = PrinceRoomEnvironment.Flat(_env.BedApproach - _env.BedCenter);
+            root.transform.rotation = Quaternion.LookRotation(-roomward, Vector3.up) * Quaternion.Euler(0f, 0f, 90f);
+
+            // Çift kıvrımlı (Türk yayı) gövde: ortada kabza, iki kol geriye kıvrılır.
+            TrainingVisualUtils.CreatePart("Grip", PrimitiveType.Cube, root.transform, Vector3.zero, Vector3.zero, new Vector3(0.05f, 0.14f, 0.045f), grip);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                TrainingVisualUtils.CreatePart("LimbIn", PrimitiveType.Cube, root.transform,
+                    new Vector3(0f, s * 0.2f, -0.03f), new Vector3(s * -18f, 0f, 0f), new Vector3(0.035f, 0.28f, 0.03f), wood);
+                TrainingVisualUtils.CreatePart("LimbOut", PrimitiveType.Cube, root.transform,
+                    new Vector3(0f, s * 0.44f, -0.05f), new Vector3(s * 12f, 0f, 0f), new Vector3(0.03f, 0.24f, 0.025f), wood);
+                TrainingVisualUtils.CreatePart("Tip", PrimitiveType.Cube, root.transform,
+                    new Vector3(0f, s * 0.58f, -0.01f), new Vector3(s * 40f, 0f, 0f), new Vector3(0.025f, 0.08f, 0.022f), wood);
+            }
+            TrainingVisualUtils.CreatePart("String", PrimitiveType.Cylinder, root.transform,
+                new Vector3(0f, 0f, -0.03f), Vector3.zero, new Vector3(0.006f, 0.6f, 0.006f), cord);
+
+            foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+            _bow = root.transform;
+        }
+
+        private IEnumerator BowRoutine()
+        {
+            if (_bow == null) yield break;
+            _toyBusy = true;
+            _bowTaken = true;
+            _hud.SetPrompt(null);
+            _audio.PlayAt("wood_toy", _bow.position, 0.6f);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
+                "<i>Ağabeyimin eski yayı. Yatağıma bırakmış. Ne bir not var, ne bir söz.</i>", 5.2f);
+
+            // Yay kalkar (eline alırsın) ve gözden çıkar.
+            Vector3 p0 = _bow.position;
+            Quaternion r0 = _bow.rotation;
+            Vector3 p1 = mainCamera.transform.position + mainCamera.transform.forward * 0.55f - Vector3.up * 0.25f;
+            Quaternion r1 = Quaternion.LookRotation(mainCamera.transform.forward, Vector3.up);
+            float t = 0f;
+            while (t < 0.8f)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.8f));
+                _bow.position = Vector3.Lerp(p0, p1, k);
+                _bow.rotation = Quaternion.Slerp(r0, r1, k);
+                yield return null;
+            }
+            yield return new WaitForSeconds(1.6f);
+            Destroy(_bow.gameObject);
+            _bow = null;
+
+            yield return new WaitForSeconds(3.0f);
+            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
+                "<i>Talimde ıskaladığım her oku saydı. Yine de bunu bana bıraktı.</i>", 4.4f);
+            yield return new WaitForSeconds(1.5f);
+            _toyBusy = false;
+            if (_lalaDone)
+            {
+                ObjectiveHUD.Set("Uyku vakti — yatağına yat", "Yorgana bak ve E / X'e bas.");
+            }
+        }
+
+        private static float YawTowards(Vector3 from, Vector3 to)
+        {
+            Vector3 d = to - from;
+            d.y = 0f;
+            return d.sqrMagnitude > 0.0001f ? Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg : 0f;
+        }
+
+        // ------------------------------------------------------------------
         // Yatma ve rüyaya geçiş
         // ------------------------------------------------------------------
 
@@ -425,13 +886,30 @@ namespace MiniGames.PrinceRoom
             StartCoroutine(FadeAmbience(5.5f));
             yield return new WaitForSeconds(1.2f);
 
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                "<i>Lala “Aferin şehzadem” dedi. Kardeşim ağlıyordu ama… Neden sevinemedim ki?</i>", 5f);
-            yield return new WaitForSeconds(5.3f);
-            _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                "<i>Ahırdaki o at… sabaha kadar dayanır mı acaba?</i>", 4f);
-            _audio.Play("breath", 0.6f);
-            yield return new WaitForSeconds(4.2f);
+            if (_mode == Mode.Ch2Night)
+            {
+                // Chapter I'deki iç sesin tekrarı (motif), ardından kardeş katli korkusu.
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
+                    "<i>Lala “senden iyi lord olur” dedi. Neden sevinemedim ki?</i>", 5f);
+                yield return new WaitForSeconds(5.3f);
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
+                    "<i>Bir gün babamın yerine ağabeyim geçecek. Geçince… bize ne yapacak?</i>", 4.6f);
+                yield return new WaitForSeconds(4.9f);
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
+                    "<i>Koridordaki çocuk: “Abin seni öldürecek.” Saçma. …Değil mi?</i>", 4.6f);
+                _audio.Play("breath", 0.6f);
+                yield return new WaitForSeconds(4.8f);
+            }
+            else
+            {
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
+                    "<i>Lala “Aferin şehzadem” dedi. Kardeşim ağlıyordu ama… Neden sevinemedim ki?</i>", 5f);
+                yield return new WaitForSeconds(5.3f);
+                _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
+                    "<i>Ahırdaki o at… sabaha kadar dayanır mı acaba?</i>", 4f);
+                _audio.Play("breath", 0.6f);
+                yield return new WaitForSeconds(4.2f);
+            }
             _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought + "<i>Gözlerim… kapanıyor…</i>", 3f);
 
             // Göz kapakları ağırlaşır: yarı kapan, aralan, kapan.
@@ -451,16 +929,53 @@ namespace MiniGames.PrinceRoom
             _audio.SetCricketsVolume(0f);
 
             ObjectiveHUD.Hide();
-            _hud.ShowCard("Ve o gece…", "…şehzade ilk kez o rüyayı gördü.", 1.4f);
-            yield return new WaitForSeconds(4.2f);
-            _hud.HideCard(1.2f);
-            yield return new WaitForSeconds(1.4f);
+            // Ara yazı yok: gözler kapandıktan sonra kısa bir sessiz karanlık, ardından doğrudan kâbus.
+            yield return new WaitForSeconds(1.2f);
 
             PlayerPrefs.SetInt(PrefsKey, 1);
             PlayerPrefs.Save();
             _state = State.Leaving;
             _leaving = true;
-            MiniGameSession.TravelToRealm(MiniGameSession.DreamWorldSceneName);
+            if (_mode == Mode.Ch2Night)
+            {
+                GoToNightmare(PalaceNightmareDefResource, PalaceNightmareSceneFallback, PalaceNightmareIdFallback);
+            }
+            else
+            {
+                GoToNightmare(NightmareDefResource, NightmareSceneFallback, NightmareIdFallback);
+            }
+        }
+
+        // Uyuyunca rüya alemine değil, doğrudan kâbusa geçilir:
+        // Chapter I → Kabus 1 (Ahırdaki Karabasan), Chapter II gecesi → Kabus 2 (Kardeşleri Topla).
+        private const string NightmareDefResource = "MiniGames/NightmareStable_Def";
+        private const string NightmareSceneFallback = "NightmareStable_Scene";
+        private const string NightmareIdFallback = "nightmare_stable";
+        private const string PalaceNightmareDefResource = "MiniGames/NightmarePalace_Def";
+        private const string PalaceNightmareSceneFallback = "NightmarePalace_Scene";
+        private const string PalaceNightmareIdFallback = "nightmare_palace";
+
+        private static void GoToNightmare(string defResource, string sceneFallback, string idFallback)
+        {
+            string scene = sceneFallback;
+            string id = idFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(defResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+
+            if (Application.CanStreamedLevelBeLoaded(scene))
+            {
+                MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+            }
+            else
+            {
+                Debug.LogWarning("[PrinceRoom] Kâbus sahnesi Build Settings'te yok: " + scene + " — Rüya Alemi'ne geçiliyor.");
+                MiniGameSession.TravelToRealm(MiniGameSession.DreamWorldSceneName);
+            }
         }
 
         private IEnumerator MoveCamera(Vector3 fromPos, Quaternion fromRot, Vector3 toPos, Quaternion toRot, float seconds)

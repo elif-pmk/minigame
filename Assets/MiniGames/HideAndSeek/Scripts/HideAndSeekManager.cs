@@ -94,6 +94,10 @@ namespace MiniGames.HideAndSeek
         // HaremCorridor.py HIDE_SPOTS sırasına göre kapalı yerler.
         private static readonly int[] DoorSpots = { 2, 10 };   // çamaşır dolabı gözü, yüklük gözü
         private static readonly int[] ClothSpots = { 6, 8 };   // sedir altı, örtülü sofra altı
+        // Ölçülü kapak (MK_HideCover_XX işaretçileri varsa) kurulunca kapatılan statik mekân nesneleri:
+        // dolapların modelde açık duran kanatları ve sedir / sofra altının saçaklı örtüsü (kapak onların yerini alır).
+        private static readonly string[] DoorReplaced = { "Cupboard_Doors_Laundry", "Cupboard_Doors_Concubine_3" };
+        private static readonly string[] ClothReplaced = { "NC_SedirSkirt_Concubine_2", "NC_TableCloth_Children" };
 
         // 15 saklanma noktasının oda grupları (HaremCorridor.py HIDE_SPOTS sırası).
         private static readonly int[] DefaultGroups = { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 7, 7 };
@@ -141,6 +145,7 @@ namespace MiniGames.HideAndSeek
             _loc = LocationLoader.Load(LocationName);
             // Mekân yoksa LocationLoader "_MISSING" boş kök döndürür; kararı işaretçiye bakarak veriyoruz.
             _hasLocation = _loc != null && _loc.Marker("PlayerSpawn") != null && _loc.Marker("Hide_01") != null;
+            Physics.SyncTransforms();   // aşağıdaki yüzey ışınları yeni kurulan mekânı görsün
 
             if (!_hasLocation)
             {
@@ -150,7 +155,7 @@ namespace MiniGames.HideAndSeek
 
             _spawn = _loc.MarkerPosition("PlayerSpawn");
             _spawn.y = 0f;
-            _siblingStart = _loc.MarkerPosition("NPC_Sibling_Start", _spawn + new Vector3(0f, 0f, 3f));
+            _siblingStart = GroundAtSpot(_loc.MarkerPosition("NPC_Sibling_Start", _spawn + new Vector3(0f, 0f, 3f)));
 
             List<Transform> hides = _loc.FindAllWithPrefix("MK_Hide_");
             _hideSpots.Clear();
@@ -172,6 +177,12 @@ namespace MiniGames.HideAndSeek
             for (int i = 0; i < 3; i++)
             {
                 Vector3 seat = _loc.MarkerPosition("NPC_Concubine_0" + (i + 1), _spawn + new Vector3(-4f + i * 4f, 0.45f, 6f));
+                // Minderin gerçek üst yüzüne otur (gövdenin altı yüzeyin 0.5 cm üstünde).
+                float top;
+                if (_loc.Marker("NPC_Concubine_0" + (i + 1)) != null && TryLocationSurface(seat, 0.4f, 0.15f, out top))
+                {
+                    seat.y = top + 0.005f;
+                }
                 _seatPos[i] = seat;
                 Vector3 center = _loc.MarkerPosition("Room_Concubine_" + (i + 1), seat);
                 _roomCenter[i] = center;
@@ -386,16 +397,138 @@ namespace MiniGames.HideAndSeek
             Physics.SyncTransforms();
             Transform root = new GameObject("HS_Covers").transform;
             root.SetParent(transform, false);
-            for (int i = 0; i < DoorSpots.Length; i++) AddCover(DoorSpots[i], HideAndSeekCover.Kind.Door, root);
-            for (int i = 0; i < ClothSpots.Length; i++) AddCover(ClothSpots[i], HideAndSeekCover.Kind.Cloth, root);
+            for (int i = 0; i < DoorSpots.Length; i++) AddCover(DoorSpots[i], HideAndSeekCover.Kind.Door, DoorReplaced[i], root);
+            for (int i = 0; i < ClothSpots.Length; i++) AddCover(ClothSpots[i], HideAndSeekCover.Kind.Cloth, ClothReplaced[i], root);
         }
 
-        private void AddCover(int spotIndex, HideAndSeekCover.Kind kind, Transform root)
+        private void AddCover(int spotIndex, HideAndSeekCover.Kind kind, string replacedName, Transform root)
         {
             if (spotIndex < 0 || spotIndex >= _hideSpots.Count) return;
             Vector3 spot = _hideSpots[spotIndex];
+            HideAndSeekCover.Mouth mouth;
+            if (TryGetMouth(spotIndex, spot, out mouth))
+            {
+                Transform replaced = _loc.Find(replacedName);
+                _covers[spotIndex] = HideAndSeekCover.CreateFitted(mouth, kind, root, _loc.Root.transform,
+                    replaced != null ? replaced.gameObject : null,
+                    FindLocationMaterial("wood_dark"), FindLocationMaterial("gold"));
+                // Kardeş kapağın tam arkasında saklansın: aynı derinlikte, ağzın ortasına kaydır.
+                float depth = Vector3.Dot(mouth.BottomCenter - spot, mouth.Outward);
+                Vector3 centered = mouth.BottomCenter - mouth.Outward * depth;
+                _hideSpots[spotIndex] = new Vector3(centered.x, spot.y, centered.z);
+                return;
+            }
+            // Eski mekân (işaretçi yok): eski davranış.
             Vector3 outward = ComputeOpenDirection(spot);
             _covers[spotIndex] = HideAndSeekCover.Create(spot, outward, kind, root);
+        }
+
+        /// <summary>
+        /// MK_HideCover_XX_L / _R (XX = MK_Hide_XX numarası) işaretçilerinden ağız: iki köşe aynı düzlemde; genişlik yatay
+        /// uzaklık, yükseklik dikey fark. Dışarı yönü, saklanma noktasının düzlemin arkasında kalacağı taraf seçilir
+        /// (eksen dönüşümünden / ayna olup olmamasından bağımsız).
+        /// </summary>
+        private bool TryGetMouth(int spotIndex, Vector3 spot, out HideAndSeekCover.Mouth mouth)
+        {
+            mouth = new HideAndSeekCover.Mouth();
+            string id = "HideCover_" + (spotIndex + 1).ToString("00");
+            Transform l = _loc.Marker(id + "_L");
+            Transform r = _loc.Marker(id + "_R");
+            if (l == null || r == null) return false;
+            Vector3 a = r.position - l.position;
+            a.y = 0f;
+            float width = a.magnitude;
+            float height = r.position.y - l.position.y;
+            if (width < 0.2f || height < 0.1f) return false;
+            Vector3 bottomCenter = (l.position + r.position) * 0.5f;
+            bottomCenter.y = l.position.y;
+            Vector3 outward = Vector3.Cross(a / width, Vector3.up).normalized;
+            Vector3 toMouth = bottomCenter - spot;
+            toMouth.y = 0f;
+            if (Vector3.Dot(outward, toMouth) < 0f) outward = -outward;
+            mouth.BottomCenter = bottomCenter;
+            mouth.Outward = outward;
+            mouth.Width = width;
+            mouth.Height = height;
+            return true;
+        }
+
+        private readonly Dictionary<string, Material> _locMats = new Dictionary<string, Material>();
+
+        /// <summary>Mekânın kendi malzemesi (adında key geçen; ör. "wood_dark"). Yoksa null (kapak kendi rengini kullanır).</summary>
+        private Material FindLocationMaterial(string key)
+        {
+            Material m;
+            if (_locMats.TryGetValue(key, out m)) return m;
+            m = null;
+            if (_hasLocation)
+            {
+                Renderer[] rends = _loc.Root.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < rends.Length && m == null; i++)
+                {
+                    Material[] mats = rends[i].sharedMaterials;
+                    for (int k = 0; k < mats.Length; k++)
+                    {
+                        if (mats[k] != null && mats[k].name.ToLowerInvariant().Contains(key))
+                        {
+                            m = mats[k];
+                            break;
+                        }
+                    }
+                }
+            }
+            _locMats[key] = m;
+            return m;
+        }
+
+        /// <summary>Sadece mekân collider'larına (figürler, kapaklar hariç) en yakın isabet.</summary>
+        private bool LocationRaycast(Vector3 origin, Vector3 dir, float maxDist, out RaycastHit best)
+        {
+            best = new RaycastHit();
+            if (!_hasLocation) return Physics.Raycast(origin, dir, out best, maxDist, ~0, QueryTriggerInteraction.Ignore);
+            RaycastHit[] hits = Physics.RaycastAll(origin, dir, maxDist, ~0, QueryTriggerInteraction.Ignore);
+            Transform root = _loc.Root.transform;
+            bool found = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].collider == null || !hits[i].collider.transform.IsChildOf(root)) continue;
+                if (!found || hits[i].distance < best.distance)
+                {
+                    best = hits[i];
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        /// <summary>Noktanın altındaki yüzey (p.y + up'tan aşağı); p.y'den en fazla ±tolerance farklıysa kabul.</summary>
+        private bool TryLocationSurface(Vector3 p, float up, float tolerance, out float y)
+        {
+            y = p.y;
+            RaycastHit hit;
+            if (!LocationRaycast(p + Vector3.up * up, Vector3.down, up + tolerance + 0.05f, out hit)) return false;
+            if (Mathf.Abs(hit.point.y - p.y) > tolerance) return false;
+            y = hit.point.y;
+            return true;
+        }
+
+        /// <summary>
+        /// Saklanma noktasının tam üstündeki tavan (sedir tahtası, sofra, raf) — noktadan yüksekliği; yoksa +sonsuz.
+        /// Tek ışın: kardeş hep altına saklandığı şeyin ortasında; yan ışınlar servinin tepesi gibi yakın nesnelere değiyordu.
+        /// </summary>
+        private float CeilingAbove(Vector3 p)
+        {
+            RaycastHit hit;
+            if (LocationRaycast(p + Vector3.up * 0.05f, Vector3.up, 1.3f, out hit)) return hit.point.y - p.y;
+            return float.PositiveInfinity;
+        }
+
+        /// <summary>Saklanma noktasındaki zemin (dolap gözü tahtası, taş yol vb.) — kardeşin ayakları gömülmesin.</summary>
+        private Vector3 GroundAtSpot(Vector3 p)
+        {
+            float y;
+            if (_hasLocation && TryLocationSurface(p, 0.35f, 0.15f, out y)) p.y = y + 0.003f;
+            return p;
         }
 
         /// <summary>Saklanma yerinin açık tarafı: alçak yükseklikte en uzun boş doğrultu (koridora doğru hafif tercihli).</summary>
@@ -514,8 +647,11 @@ namespace MiniGames.HideAndSeek
             foreach (HideAndSeekCover c in _covers.Values) c.SetOpen(false, true);
             _checkingSpot = false;
             _currentSpot = PickSpot();
-            Vector3 spot = _hideSpots[_currentSpot];
+            Vector3 spot = GroundAtSpot(_hideSpots[_currentSpot]);
             _sibling.transform.position = spot;
+            // Sedir / sofra altında başı tahtadan çıkmasın: tavanın 2 cm altına sığacak kadar çömelir.
+            float ceiling = _hasLocation ? CeilingAbove(spot) : float.PositiveInfinity;
+            _sibling.SetCrouchLimit(float.IsInfinity(ceiling) ? float.PositiveInfinity : ceiling - 0.02f);
             HideAndSeekCover hidingCover;
             if (_covers.TryGetValue(_currentSpot, out hidingCover))
             {
@@ -576,16 +712,33 @@ namespace MiniGames.HideAndSeek
         /// </summary>
         private IEnumerator RevealSiblingRoutine()
         {
-            Vector3 spot = _hideSpots[_currentSpot];
+            Vector3 spot = _sibling.transform.position;
             HideAndSeekCover cover;
             bool hasCover = _covers.TryGetValue(_currentSpot, out cover);
 
             Vector3 outward;
+            float distance;
+            float standAt;   // bu orandan sonra doğrulur (kapalı yerde: gövde ağızdan tamamen çıkınca)
             if (hasCover)
             {
                 cover.IsBusy = true;
                 yield return cover.OpenRoutine();
                 outward = cover.Outward;
+                if (cover.IsFitted)
+                {
+                    // Açık kapağın önünü (katlanmış örtü dahil) kollarıyla birlikte 3 cm geçecek kadar sürünür; daha ileri
+                    // gitmez (sedir önündeki yer minderine, sandığa girmesin).
+                    Vector3 toMouth = cover.MouthCenter - spot;
+                    toMouth.y = 0f;
+                    float clearOut = Mathf.Max(0f, Vector3.Dot(toMouth, outward)) + cover.FrontDepthOpen + _sibling.HalfWidth;
+                    distance = clearOut + 0.03f;
+                    standAt = Mathf.Clamp01(clearOut / distance);
+                }
+                else
+                {
+                    distance = 0.95f;
+                    standAt = 0.7f;
+                }
                 // Kapak açılınca içeride kıkırdayan kardeş bir an görünür.
                 PlayGiggle();
                 yield return new WaitForSeconds(0.45f);
@@ -595,27 +748,86 @@ namespace MiniGames.HideAndSeek
                 outward = _player.transform.position - spot;
                 outward.y = 0f;
                 outward = outward.sqrMagnitude > 0.01f ? outward.normalized : Vector3.forward;
+                distance = 0.55f;
+                standAt = 0.2f;
+                if (_hasLocation) FindFreeStep(spot, ref outward, ref distance);
             }
 
             _sibling.FacePoint(spot + outward);
-            Vector3 to = spot + outward * (hasCover ? 0.95f : 0.55f);
+            Vector3 to = spot + outward * distance;
+            if (_hasLocation) to = GroundAtSpot(to);
             float dur = hasCover ? 0.95f : 0.5f;
             float t = 0f;
             while (t < dur)
             {
                 t += Time.deltaTime;
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur));
-                // Sürünürken hafif inip kalkma.
-                float wobble = hasCover ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 3f)) * 0.04f : 0f;
+                // Sürünürken hafif inip kalkma (alçak tavan altındayken yok).
+                float wobble = hasCover && !_sibling.LowCrouch ? Mathf.Abs(Mathf.Sin(k * Mathf.PI * 3f)) * 0.04f : 0f;
                 _sibling.transform.position = Vector3.Lerp(spot, to, k) + Vector3.up * wobble;
-                if (k > (hasCover ? 0.7f : 0.2f) && _sibling.IsCrouched) _sibling.SetCrouch(false);
+                if (k >= standAt && _sibling.IsCrouched) _sibling.SetCrouch(false);
                 yield return null;
             }
             _sibling.transform.position = to;
             _sibling.SetCrouch(false);
             _sibling.FacePoint(_player.transform.position);
 
-            if (hasCover) StartCoroutine(CloseCoverLater(cover, 1.4f));
+            if (hasCover)
+            {
+                if (cover.IsFitted)
+                {
+                    // Ölçülü kapak (ağız genişliğinde kanatlar / yukarı katlanmış örtü) kapanırken önünde duran kardeşin
+                    // içinden geçerdi: açık kalır; bir sonraki turun sayımında (ekran kararmışken) hepsiyle birlikte kapanır.
+                    cover.IsBusy = false;
+                }
+                else
+                {
+                    StartCoroutine(CloseCoverLater(cover, 1.4f));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Açık saklanma yerinden çıkış adımı: oyuncuya doğru yön sandığa, küpe, şadırvana çarpıyorsa ±30°'lik adımlarla
+        /// boş bir yön arar (gövde yarıçapında üç yükseklikten ışın). Hiçbiri tam boş değilse en uzun boş olanı kısaltarak kullanır.
+        /// </summary>
+        private void FindFreeStep(Vector3 spot, ref Vector3 dir, ref float distance)
+        {
+            float r = _sibling.Radius + 0.02f;
+            float want = distance;
+            Vector3 bestDir = dir;
+            float bestFree = -1f;
+            int[] order = { 0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6 };
+            for (int i = 0; i < order.Length; i++)
+            {
+                Vector3 d = Quaternion.Euler(0f, order[i] * 30f, 0f) * dir;
+                Vector3 side = Vector3.Cross(Vector3.up, d).normalized * r;
+                float free = want;
+                float[] heights = { 0.15f, 0.5f, 0.9f };
+                for (int h = 0; h < heights.Length; h++)
+                {
+                    for (int sgn = -1; sgn <= 1; sgn++)
+                    {
+                        RaycastHit hit;
+                        if (LocationRaycast(spot + Vector3.up * heights[h] + side * sgn, d, want + r, out hit))
+                        {
+                            free = Mathf.Min(free, hit.distance - r - 0.01f);
+                        }
+                    }
+                }
+                if (free >= want - 0.001f)
+                {
+                    dir = d;
+                    return;
+                }
+                if (free > bestFree)
+                {
+                    bestFree = free;
+                    bestDir = d;
+                }
+            }
+            dir = bestDir;
+            distance = Mathf.Max(0f, bestFree);
         }
 
         private IEnumerator CloseCoverLater(HideAndSeekCover cover, float delay)
@@ -658,6 +870,14 @@ namespace MiniGames.HideAndSeek
             _hud.SetPromptVisible(false);
             ObjectiveHUD.Set("Oyun bitti — kardeşini dinle", "Bulunan: " + _foundCount + "/" + roundCount);
 
+            // Hikâye zinciri: Saklambaç -> Adaçayı (annenin odası). Mekân varsa oyuncu kardeşin ardından annenin kapısına YÜRÜR.
+            if (TryBuildRoute())
+            {
+                yield return WalkToMotherRoutine();
+                yield break;
+            }
+
+            // Mekân yoksa (yedek dünya): eski davranış — kardeş önüne gelir, ekran kararır, sahne değişir.
             // Kardeşi oyuncunun önüne getir (duvara girmeden).
             Vector3 p = _player.transform.position;
             Vector3 fwd = _player.ForwardFlat;
@@ -669,7 +889,8 @@ namespace MiniGames.HideAndSeek
                 dist = Mathf.Max(0.5f, hit.distance - 0.4f);
             }
             Vector3 pos = p + fwd * dist;
-            pos.y = _siblingStart.y;
+            pos.y = _spawn.y;
+            pos = GroundAtSpot(pos);   // koridor halısının üstünde dursun
             _sibling.transform.position = pos;
             _sibling.SetCrouch(false, true);
             _sibling.SetJoy(false);
@@ -687,6 +908,191 @@ namespace MiniGames.HideAndSeek
             _hud.FadeTo(1f, 1.1f);
             yield return new WaitForSeconds(1.3f);
 
+            LeaveGame(true);
+        }
+
+        // ------------------------------------------------------------------
+        // Annenin odasına yürüyüş (Saklambaç sonrası)
+        // ------------------------------------------------------------------
+
+        // Blender XY -> Unity dönüşümü (HaremWalk ile aynı yaklaşım: işaretçi konumlarından çözülür).
+        private Vector3 _frameOrigin, _frameEx, _frameEy;
+        private readonly List<Vector2> _route = new List<Vector2>();
+        private readonly List<float> _routeCum = new List<float>();
+        private Vector3 _doorPos;
+
+        // Koridor orta çizgisi (Blender): kol A (x = 0) -> köşe -> kol B (y = 25.5) -> annenin kapısının önü (Exit x = 18.9).
+        private static readonly Vector2[] RoutePoints = { new Vector2(0f, 2f), new Vector2(0f, 25.5f), new Vector2(17.6f, 25.5f) };
+        private const float SiblingWalkSpeed = 2.6f;
+
+        private Vector3 RouteWorld(Vector2 b)
+        {
+            return _frameOrigin + _frameEx * b.x + _frameEy * b.y;
+        }
+
+        private Vector2 RouteBlender(Vector3 p)
+        {
+            float dx = p.x - _frameOrigin.x, dz = p.z - _frameOrigin.z;
+            float det = _frameEx.x * _frameEy.z - _frameEx.z * _frameEy.x;
+            return new Vector2((dx * _frameEy.z - dz * _frameEy.x) / det, (_frameEx.x * dz - _frameEx.z * dx) / det);
+        }
+
+        private bool TryBuildRoute()
+        {
+            if (!_hasLocation) return false;
+            Transform s = _loc.Marker("PlayerSpawn");
+            Transform n = _loc.Marker("NPC_Sibling_Start");
+            Transform e = _loc.Marker("Exit");
+            if (s == null || n == null || e == null) return false;
+
+            // PlayerSpawn (0,1), NPC_Sibling_Start (0.7,5.6), Exit (18.9,25.5) — HaremCorridor.py MARKERS.
+            Vector3 d1 = n.position - s.position;
+            Vector3 d2 = e.position - s.position;
+            d1.y = 0f;
+            d2.y = 0f;
+            const float a = 0.7f, b = 4.6f, c = 18.9f, d = 24.5f;
+            float det = a * d - b * c;
+            Vector3 ex = (d1 * d - d2 * b) / det;
+            Vector3 ey = (d2 * a - d1 * c) / det;
+            if (ex.magnitude < 0.3f || ex.magnitude > 3f || ey.magnitude < 0.3f || ey.magnitude > 3f) return false;
+
+            _frameEx = ex;
+            _frameEy = ey;
+            _frameOrigin = s.position - ey;
+            _frameOrigin.y = _spawn.y;
+            _doorPos = e.position;
+
+            _route.Clear();
+            _routeCum.Clear();
+            float acc = 0f;
+            for (int i = 0; i < RoutePoints.Length; i++)
+            {
+                if (i > 0) acc += Vector2.Distance(RoutePoints[i - 1], RoutePoints[i]);
+                _route.Add(RoutePoints[i]);
+                _routeCum.Add(acc);
+            }
+            return true;
+        }
+
+        private float RouteLength { get { return _routeCum[_routeCum.Count - 1]; } }
+
+        private Vector3 RoutePoint(float s)
+        {
+            s = Mathf.Clamp(s, 0f, RouteLength);
+            int i = 0;
+            while (i < _route.Count - 2 && s > _routeCum[i + 1]) i++;
+            float len = _routeCum[i + 1] - _routeCum[i];
+            float t = len > 0.0001f ? (s - _routeCum[i]) / len : 0f;
+            return GroundAtSpot(RouteWorld(Vector2.Lerp(_route[i], _route[i + 1], t)));
+        }
+
+        /// <summary>Dünya konumunun rotaya en yakın noktasının rota boyunca uzaklığı.</summary>
+        private float ProjectOnRoute(Vector3 world)
+        {
+            Vector2 p = RouteBlender(world);
+            float bestDist = float.MaxValue, bestS = 0f;
+            for (int i = 0; i < _route.Count - 1; i++)
+            {
+                Vector2 ab = _route[i + 1] - _route[i];
+                float t = Mathf.Clamp01(Vector2.Dot(p - _route[i], ab) / ab.sqrMagnitude);
+                float dist = Vector2.Distance(p, _route[i] + ab * t);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    bestS = _routeCum[i] + t * ab.magnitude;
+                }
+            }
+            return bestS;
+        }
+
+        /// <summary>
+        /// Kardeş koridor orta çizgisinde annenin kapısına yürür (oyuncu serbest, uzakta kalırsa bekler); kapıya
+        /// yaklaşıp E'ye basınca ekran kararır ve Adaçayı başlar.
+        /// </summary>
+        private IEnumerator WalkToMotherRoutine()
+        {
+            float total = RouteLength;
+            float sSib = Mathf.Min(total, ProjectOnRoute(_player.transform.position) + 2.5f);
+            _sibling.transform.position = RoutePoint(sSib);
+            _sibling.SetCrouch(false, true);
+            _sibling.SetJoy(false);
+            _sibling.FacePoint(_player.transform.position);
+
+            _hud.ShowSubtitle(SpeakerSibling + "“Annem bizi çağırıyor, hadi ağabey!”", 3.8f);
+            yield return new WaitForSeconds(1.2f);
+
+            LockPlayer(false);
+            ObjectiveHUD.Set("Annenin odasına git", "Kardeşini takip et — annenin kapısı koridorun doğu ucunda.");
+
+            // Kapıdaki ışık ipucu (nabız gibi atan sıcak lamba).
+            GameObject hint = new GameObject("HS_DoorHint");
+            hint.transform.SetParent(transform, false);
+            hint.transform.position = RoutePoint(total) + Vector3.up * 2.3f;
+            Light hintLight = hint.AddComponent<Light>();
+            hintLight.type = LightType.Point;
+            hintLight.color = new Color(1f, 0.78f, 0.45f, 1f);
+            hintLight.range = 5f;
+            hintLight.shadows = LightShadows.None;
+
+            float waitTimer = 0f;
+            bool nagged = false;
+            bool arrived = false;
+            while (true)
+            {
+                float dt = Time.deltaTime;
+                Vector3 pp = _player.transform.position;
+                hintLight.intensity = 1.8f + Mathf.Sin(Time.time * 3f) * 0.9f;
+
+                if (!arrived)
+                {
+                    Vector3 sp = _sibling.transform.position;
+                    if (FlatDistance(pp, sp) > 5.5f)
+                    {
+                        // Oyuncu geride: kardeş durup bakar, uzun sürerse seslenir.
+                        _sibling.SetJoy(false);
+                        _sibling.FacePoint(pp);
+                        waitTimer += dt;
+                        if (waitTimer > 8f && !nagged)
+                        {
+                            nagged = true;
+                            _hud.ShowSubtitle(SpeakerSibling + "“Gelsene ağabey! Annem bekliyor!”", 3f);
+                        }
+                    }
+                    else
+                    {
+                        waitTimer = 0f;
+                        nagged = false;
+                        _sibling.SetJoy(true);
+                        sSib = Mathf.Min(total, sSib + SiblingWalkSpeed * dt);
+                        _sibling.transform.position = RoutePoint(sSib);
+                        _sibling.FacePoint(RoutePoint(Mathf.Min(total, sSib + 0.6f)));
+                    }
+                    if (sSib >= total)
+                    {
+                        arrived = true;
+                        _sibling.SetJoy(false);
+                        _sibling.FacePoint(_doorPos);
+                    }
+                }
+
+                bool near = FlatDistance(pp, _doorPos) < 2.8f;
+                if (near && mainCamera != null)
+                {
+                    Vector3 to = _doorPos + Vector3.up * 1.2f - mainCamera.transform.position;
+                    near = Vector3.Dot(mainCamera.transform.forward, to.normalized) > 0.3f;
+                }
+                _hud.SetPromptText(GameInput.Hint("[E] Kapıyı aç", "[X] Kapıyı aç"));
+                _hud.SetPromptVisible(near);
+                if (near && GameInput.InteractPressed && !MissionBriefing.BlocksInput) break;
+
+                yield return null;
+            }
+
+            _hud.SetPromptVisible(false);
+            LockPlayer(true);
+            ObjectiveHUD.Set("Annenin odasına giriyorsun", "");
+            _hud.FadeTo(1f, 1.0f);
+            yield return new WaitForSeconds(1.2f);
             LeaveGame(true);
         }
 

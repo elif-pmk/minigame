@@ -217,6 +217,11 @@ namespace MiniGames.HideAndSeek
             _heatLabel.color = color;
         }
 
+        public void SetPromptText(string text)
+        {
+            if (_promptText != null && _promptText.text != text) _promptText.text = text;
+        }
+
         public void SetPromptVisible(bool visible)
         {
             if (_promptText != null && _promptText.gameObject.activeSelf != visible)

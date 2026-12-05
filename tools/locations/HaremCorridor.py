@@ -121,6 +121,34 @@ def _compute_hides():
 
 HIDE_SPOTS = _compute_hides()
 
+
+def _hide_id(room_name, word):
+    """Odadaki, açıklamasında `word` geçen saklanma noktasının MK_Hide_XX numarası ("03" gibi)."""
+    for h in HIDE_SPOTS:
+        if h["room"] == room_name and word in h["desc"]:
+            return h["id"][-2:]
+    raise KeyError((room_name, word))
+
+
+# Kapalı saklanma yerlerinin ağızları (Saklambaç'taki HideAndSeekCover bunlara göre kurulur). build() doldurur.
+# Her ağız için üç işaretçi (XX = MK_Hide_XX ile aynı numara):
+#   MK_HideCover_XX    ağzın alt-orta noktası; kapağın ARKA yüzünün oturacağı düzlemde; rot_z dışarıya (odaya) bakar
+#   MK_HideCover_XX_L  aynı düzlemde sol-alt köşe (ağza dışarıdan bakana göre)
+#   MK_HideCover_XX_R  aynı düzlemde sağ-üst köşe  -> genişlik = yatay |R - L|, yükseklik = R.z - L.z
+# Dolap / yüklük: düzlem yan panellerin ön yüzünün 5 mm önü; genişlik yan panellerin dış kenarları arası (bindirme
+# kapak), yükseklik mekândaki açık kapak kanatlarıyla aynı. Örtü (sedir altı, sofra altı): düzlem mekândaki saçaklı
+# örtünün arka yüzü; Unity tarafı NC_ örtüyü gizleyip kapak dışında kalan kısmını aynı yerde yeniden kurar.
+HIDE_COVERS = []
+
+
+def _cover(F, hid, lx, ly, z0, z1, width, out_local):
+    """Oda yerel çerçevesinde ağız kaydı. (lx, ly) = alt-orta nokta, out_local = yerel dışarı yönü (dx, dy)."""
+    rx, ry = F.fy, -F.fx                      # yerel +lx'in dünya karşılığı
+    ox = out_local[0] * rx + out_local[1] * F.fx
+    oy = out_local[0] * ry + out_local[1] * F.fy
+    x, y, _ = F.p(lx, ly)
+    HIDE_COVERS.append({"id": hid, "pos": (x, y, z0), "out": (ox, oy), "width": width, "height": z1 - z0})
+
 # Oyuncu / NPC işaretçileri (dünya x, y, z, yön derece; 0 = +Y'ye bakar)
 CONCUBINE_SEATS = {"Concubine_1": "MK_NPC_Concubine_01", "Concubine_2": "MK_NPC_Concubine_02",
                    "Concubine_3": "MK_NPC_Concubine_03"}
@@ -346,9 +374,15 @@ def rug(F, lx, ly, sx, sy, col, border):
     F.box(lx, ly, 0.025, sx - 0.25, sy - 0.25, 0.02, col)   # kenar üstünden 1.5 cm yüksek
 
 
-def cupboard(F, ly0, ly1, H, shelf_z, door_out, depth=0.7, bedding=("cloth_cream", "cloth_red", "cloth_blue")):
-    """Sağ duvara (+lx) gömülü dolap / yüklük; alt göz boş (saklanma yeri), kapakları açık."""
+def cupboard(F, ly0, ly1, H, shelf_z, door_out, depth=0.7, bedding=("cloth_cream", "cloth_red", "cloth_blue"),
+             cover_id=None):
+    """Sağ duvara (+lx) gömülü dolap / yüklük; alt göz boş (saklanma yeri), kapakları açık.
+    cover_id verilirse alt gözün ağzı MK_HideCover_<id> olarak kaydedilir (Saklambaç kapağı)."""
     hw = F.hw
+    if cover_id:
+        # alt göz: yan panellerin ön yüzü lx = hw - depth; kapak kanatları z 0.05 .. shelf_z - 0.01 (aşağıdaki açık
+        # kanatlarla aynı), genişlik ly0..ly1 (yan panellerin dış kenarları)
+        _cover(F, cover_id, hw - depth - 0.005, (ly0 + ly1) / 2, 0.05, shelf_z - 0.01, ly1 - ly0, (-1, 0))
     cx = hw - depth / 2
     Ln = ly1 - ly0
     cy = (ly0 + ly1) / 2
@@ -381,6 +415,10 @@ def build_concubine(room, objs):
     rug(F, 0.2, -0.1, 3.4, 2.6, st["rug"], st["rug_border"])
     seat = sedir(F, 0, hd - 0.45, room["W"] - 0.1, 0.9, st["sedir"], 5, st["cushion"],
                  hollow=st.get("hollow", False), skirt_out=skirt, along="x")
+    if st.get("hollow"):
+        # sedir altı örtüsü: saçaklı örtünün arka yüzü ly = hd - 0.905, z 0.04..0.50. Kapak (1.15 m) lx 0.6 ortalı:
+        # sandığın (lx >= 1.6) ve yer minderinin (lx 0.85..1.55) önüne düşmez; çıkan kardeş onlara girmez.
+        _cover(F, _hide_id(room["name"], "sedir altı"), 0.6, hd - 0.905, 0.04, 0.50, 1.15, (0, -1))
     sedir(F, -hw + 0.45, hd / 2 - 0.9, 0.9, hd, st["sedir"], 2, st["cushion"], along="y")
     for lx, ly in ((-1.4, 0.9), (1.2, 1.1), (-0.4, -1.0)):
         F.box(lx, ly, 0.1, 0.7, 0.7, 0.14, st["cushion"] if lx < 0 else st["sedir"])
@@ -415,7 +453,7 @@ def build_concubine(room, objs):
             F.box(cl, cy + d, 0.31, 0.62, 0.06, 0.62, "gold", out=store)
         objs["Chest_" + room["name"]] = L.join("Chest_" + room["name"], store)
     else:
-        cupboard(F, -0.4, 1.6, 2.4, 1.05, doors)
+        cupboard(F, -0.4, 1.6, 2.4, 1.05, doors, cover_id=_hide_id(room["name"], "yüklü"))
         objs["Cupboard_Doors_" + room["name"]] = L.join("Cupboard_Doors_" + room["name"], doors)
     lamp = lantern(parts, *F.p(0, 0)[:2])
     objs["Room_" + room["name"]] = L.join("Room_" + room["name"], parts)
@@ -459,7 +497,8 @@ def build_laundry(room, objs):
         F.cyl(ux, uy, 0.23, 0.32, 0.46, "wood_light", seg=8, rt=0.38)
         F.box(ux, uy, 0.45, 0.5, 0.4, 0.08, "cloth_cream")
     # dolap (sağ duvar, ön)
-    cupboard(F, -2.4, -0.8, 1.9, 0.95, doors, depth=0.65, bedding=("cloth_cream", "cloth_blue", "cloth_cream"))
+    cupboard(F, -2.4, -0.8, 1.9, 0.95, doors, depth=0.65, bedding=("cloth_cream", "cloth_blue", "cloth_cream"),
+             cover_id=_hide_id("Laundry", "dolab"))
     # yıkama teknesi, kova
     F.cyl(-1.9, -1.6, 0.2, 0.5, 0.4, "wood_light", seg=10, rt=0.56)
     F.cyl(-1.9, -1.6, 0.39, 0.48, 0.03, "tile_turquoise", seg=10)
@@ -497,6 +536,8 @@ def build_children(room, objs):
     F.box(tx, ty - 0.46, 0.3, 1.3, 0.02, 0.48, "cloth_cream", out=cloth)
     F.box(tx - 0.66, ty, 0.3, 0.02, 0.9, 0.48, "cloth_cream", out=cloth)
     F.box(tx + 0.66, ty, 0.3, 0.02, 0.9, 0.48, "cloth_cream", out=cloth)
+    # sofra altı örtüsü: ön etek (arka yüzü ly = ty - 0.45, yan eteklerin iç yüzleri arası 1.3 m, z 0.06..0.54)
+    _cover(F, _hide_id(room["name"], "sofra"), tx, ty - 0.45, 0.06, 0.54, 1.3, (0, -1))
     for dx in (-0.3, 0.0, 0.3):
         F.cyl(tx + dx, ty, 0.62, 0.05, 0.1, "tile_cobalt", seg=6)
     # beşik (sağ-ön)
@@ -711,6 +752,7 @@ def build(mat_map=None):
     mat_map: {"plaster": "nm_pale", ...} — kâbus türevleri için materyal ikamesi."""
     global MAT_MAP
     MAT_MAP = dict(mat_map or {})
+    HIDE_COVERS.clear()
     L.mat("glow", (1.0, 0.72, 0.35), emission=4.0)
     L.mat("mirror", (0.82, 0.86, 0.9), roughness=0.15, metallic=0.9)
     objs = {"Harem_Structure": build_structure()}
@@ -729,6 +771,13 @@ def build(mat_map=None):
                  rot_z=math.degrees(math.atan2(-r["fwd"][0], r["fwd"][1])))
     for h in HIDE_SPOTS:
         L.marker(h["id"], h["pos"])
+    for c in HIDE_COVERS:
+        (x, y, z), (ox, oy) = c["pos"], c["out"]
+        rx, ry = -oy, ox                       # ağza dışarıdan bakanın sağı
+        hw = c["width"] / 2
+        L.marker("MK_HideCover_" + c["id"], (x, y, z), rot_z=math.degrees(math.atan2(-ox, oy)))
+        L.marker("MK_HideCover_%s_L" % c["id"], (x - rx * hw, y - ry * hw, z))
+        L.marker("MK_HideCover_%s_R" % c["id"], (x + rx * hw, y + ry * hw, z + c["height"]))
     objs["lamps"] = lamps
     return objs
 

@@ -49,6 +49,11 @@ namespace MiniGames.HaremWalk
         private bool _look;
         private Vector3 _lookPoint;
 
+        private float _tiltPivotY;        // diz çöken figürde gövde kalçadan (alt yarıküre merkezi) eğilir
+
+        /// <summary>Yürürken zemin yüksekliğini veren işlev (halı / taş yol geçişleri). Null ise yükseklik sabit kalır.</summary>
+        public System.Func<Vector3, float> GroundSampler;
+
         private readonly List<Vector3> _path = new List<Vector3>();
         private float _walkSpeed = 1.3f;
         private float _walkBlend;
@@ -88,6 +93,7 @@ namespace MiniGames.HaremWalk
             float w = _height * (low ? 0.26f : 0.28f);
             float headD = _height * 0.21f;
             float baseY = _pose == Pose.Kneeling ? 0.02f : 0f;
+            _tiltPivotY = _pose == Pose.Kneeling ? baseY + w * 0.5f : 0f;
 
             // Gövde (uzun entari) + bel kuşağı
             TrainingVisualUtils.CreatePart("Body", PrimitiveType.Capsule, _visual,
@@ -97,9 +103,10 @@ namespace MiniGames.HaremWalk
 
             if (_pose == Pose.Seated || _pose == Pose.Kneeling)
             {
-                // Öne uzanan uyluklar (oturan) ya da altına alınmış bacaklar (diz çöken)
+                // Öne uzanan uyluklar (oturan) ya da altına alınmış bacaklar (diz çöken). Diz çökende bacaklar gövdeyle
+                // birlikte eğilmez (dua eğiliminde zemine girmesin diye köke bağlı).
                 float thighLen = _pose == Pose.Seated ? _height * 0.21f : _height * 0.16f;
-                TrainingVisualUtils.CreatePart("Thighs", PrimitiveType.Capsule, _visual,
+                TrainingVisualUtils.CreatePart("Thighs", PrimitiveType.Capsule, _pose == Pose.Kneeling ? transform : _visual,
                     new Vector3(0f, _height * 0.07f, _height * (_pose == Pose.Seated ? 0.22f : 0.12f)), new Vector3(90f, 0f, 0f),
                     new Vector3(w * 0.95f, thighLen, w * 0.5f), clothMat);
             }
@@ -287,6 +294,13 @@ namespace MiniGames.HaremWalk
                     _restYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
                     moving = true;
                 }
+                if (GroundSampler != null)
+                {
+                    // Halı kenarlarında birden zıplamasın: yüksekliği yumuşakça izle.
+                    Vector3 p = transform.position;
+                    p.y = Mathf.MoveTowards(p.y, GroundSampler(p), dt * 0.5f);
+                    transform.position = p;
+                }
             }
             _walkBlend = Mathf.MoveTowards(_walkBlend, moving ? 1f : 0f, dt * 5f);
 
@@ -301,8 +315,11 @@ namespace MiniGames.HaremWalk
             // Gövde: yürürken hafif inip kalkma, selamda öne eğilme, duada yavaş secde benzeri eğilme
             float bob = Mathf.Abs(Mathf.Sin(_phase)) * 0.035f * _walkBlend;
             float prayTilt = _pray > 0f ? (0.5f - 0.5f * Mathf.Cos(Time.time * 0.55f + _phaseOffset)) * 22f * _pray : 0f;
-            _visual.localPosition = new Vector3(0f, bob, 0f);
-            _visual.localRotation = Quaternion.Euler(_bow * 10f + prayTilt, 0f, Mathf.Sin(_phase) * 1.6f * _walkBlend);
+            Quaternion bodyRot = Quaternion.Euler(_bow * 10f + prayTilt, 0f, Mathf.Sin(_phase) * 1.6f * _walkBlend);
+            // Eğilme pivotu: ayakta ayak tabanı, diz çökende kalça (gövdenin alt ucu yerinde kalır, zemine girmez).
+            Vector3 pivot = new Vector3(0f, _tiltPivotY, 0f);
+            _visual.localPosition = new Vector3(0f, bob, 0f) + pivot - bodyRot * pivot;
+            _visual.localRotation = bodyRot;
 
             if (_headPivot != null)
             {

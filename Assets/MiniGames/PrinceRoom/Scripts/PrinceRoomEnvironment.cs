@@ -312,6 +312,61 @@ namespace MiniGames.PrinceRoom
             light.range = range;
             light.spotAngle = angle;
             light.shadows = LightShadows.None;
+            _windowLights.Add(light);
+        }
+
+        private readonly List<Light> _windowLights = new List<Light>();
+
+        public static readonly Color MorningColor = new Color(0.62f, 0.74f, 0.88f, 1f);
+
+        /// <summary>
+        /// Chapter II sabahı: kandiller sönük, pencerelerden ay yerine sıcak gün ışığı, oda aydınlık.
+        /// Build()'den sonra çağrılır.
+        /// </summary>
+        public void SetMorning()
+        {
+            _dim = 0f;
+            _dimTarget = 0f;
+            for (int i = 0; i < _flames.Count; i++)
+            {
+                if (_flames[i].Light != null) _flames[i].Light.intensity = 0f;
+            }
+            for (int i = 0; i < _windowLights.Count; i++)
+            {
+                Light l = _windowLights[i];
+                if (l == null) continue;
+                l.color = new Color(1f, 0.88f, 0.68f, 1f);
+                l.intensity *= 2.4f;
+                l.range *= 1.5f;
+            }
+            LocationAtmosphere.SetAmbient(new Color(0.34f, 0.31f, 0.27f, 1f), 1.25f, 0.6f);
+            RenderSettings.reflectionIntensity = 0.5f;
+        }
+
+        public static readonly Color DawnColor = new Color(0.30f, 0.38f, 0.56f, 1f);
+
+        /// <summary>
+        /// Chapter II şafağı: kandiller sönük, pencerelerden soluk mavimsi ilk ışık, oda loş ve soğuk.
+        /// Build()'den sonra çağrılır.
+        /// </summary>
+        public void SetDawn()
+        {
+            _dim = 0f;
+            _dimTarget = 0f;
+            for (int i = 0; i < _flames.Count; i++)
+            {
+                if (_flames[i].Light != null) _flames[i].Light.intensity = 0f;
+            }
+            for (int i = 0; i < _windowLights.Count; i++)
+            {
+                Light l = _windowLights[i];
+                if (l == null) continue;
+                l.color = new Color(0.66f, 0.76f, 1f, 1f);
+                l.intensity *= 1.6f;
+                l.range *= 1.3f;
+            }
+            LocationAtmosphere.SetAmbient(new Color(0.20f, 0.24f, 0.34f, 1f), 0.9f, 0.5f);
+            RenderSettings.reflectionIntensity = 0.35f;
         }
 
         /// <summary>Kandilleri yavaşça kısar (1 = tam, 0 = sönük). Ay ışığı olduğu gibi kalır.</summary>

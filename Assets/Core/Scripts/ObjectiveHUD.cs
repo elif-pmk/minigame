@@ -86,9 +86,8 @@ namespace Game.Core
         internal static void RefreshHelp()
         {
             if (_helpText == null) return;
-            bool has = MissionBriefing.HasBriefing;
-            _helpText.gameObject.SetActive(has);
-            if (has) _helpText.text = GameInput.Hint("[H] Nasıl oynanır?", "[Menu] Nasıl oynanır?");
+            // "Nasıl oynanır [H]" artık MissionBriefing'in sol alt butonunda; görev panelinde tekrar gösterilmez.
+            _helpText.gameObject.SetActive(false);
         }
 
         private static void SetDetailInternal(string detail)

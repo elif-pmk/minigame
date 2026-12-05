@@ -690,7 +690,7 @@ namespace MiniGames.NightmarePalace
             _hud.HideCenterText(1.5f);
             yield return new WaitForSeconds(2f);
 
-            LeaveGame();
+            LeaveGame(true);
         }
 
         // ------------------------------------------------------------------
@@ -1359,13 +1359,48 @@ namespace MiniGames.NightmarePalace
             return b.center;
         }
 
-        private void LeaveGame()
+        private void LeaveGame(bool completed = false)
         {
             if (_leaving) return;
             _leaving = true;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            if (completed)
+            {
+                WakeIntoChapterTwoDawn();
+                return;
+            }
             MiniGameSession.ReturnToHub();
+        }
+
+        // Kâbus 2 normal bitince (Tab ile çıkılmadıysa): ordu yola çıkarken şafakta şehzadenin odası (PrinceRoom "ch2_dawn").
+        private const string PrinceRoomDefResource = "MiniGames/PrinceRoom_Def";
+        private const string PrinceRoomSceneFallback = "PrinceRoom_Scene";
+        private const string PrinceRoomIdFallback = "prince_room";
+        private const string PrinceRoomModeKey = "prince_room_mode";
+
+        private static void WakeIntoChapterTwoDawn()
+        {
+            string scene = PrinceRoomSceneFallback;
+            string id = PrinceRoomIdFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(PrinceRoomDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogWarning("[NightmarePalace] PrinceRoom sahnesi Build Settings'te yok: " + scene + " — hub'a dönülüyor.");
+                MiniGameSession.ReturnToHub();
+                return;
+            }
+
+            PlayerPrefs.SetString(PrinceRoomModeKey, "ch2_dawn");
+            PlayerPrefs.Save();
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
     }
 }

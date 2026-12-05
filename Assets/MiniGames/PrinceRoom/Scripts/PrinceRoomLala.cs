@@ -21,18 +21,34 @@ namespace MiniGames.PrinceRoom
             root.transform.SetParent(parent, false);
             root.transform.position = position;
             PrinceRoomLala lala = root.AddComponent<PrinceRoomLala>();
-            lala.BuildVisual();
+            lala.BuildVisual(false);
             lala.FacePoint(lookAt);
             return lala;
         }
 
-        private void BuildVisual()
+        /// <summary>
+        /// Chapter II sabahı kapıda duran büyük ağabey: aynı iskelet, genç (sakalsız, ince bıyık), koyu kırmızı kaftan,
+        /// kuşağında kılıç kabzası, biraz daha uzun.
+        /// </summary>
+        public static PrinceRoomLala CreateBrother(Transform parent, Vector3 position, Vector3 lookAt)
         {
-            Material robe = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.30f, 0.22f), 0.08f);
-            Material inner = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.70f, 0.52f), 0.08f);
-            Material sash = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.14f, 0.12f), 0.1f);
+            GameObject root = new GameObject("Agabey");
+            root.transform.SetParent(parent, false);
+            root.transform.position = position;
+            root.transform.localScale = Vector3.one * 1.07f;
+            PrinceRoomLala brother = root.AddComponent<PrinceRoomLala>();
+            brother.BuildVisual(true);
+            brother.FacePoint(lookAt);
+            return brother;
+        }
+
+        private void BuildVisual(bool brother)
+        {
+            Material robe = TrainingVisualUtils.CreateMaterial(brother ? new Color(0.42f, 0.08f, 0.09f) : new Color(0.20f, 0.30f, 0.22f), 0.08f);
+            Material inner = TrainingVisualUtils.CreateMaterial(brother ? new Color(0.80f, 0.62f, 0.28f) : new Color(0.78f, 0.70f, 0.52f), 0.08f);
+            Material sash = TrainingVisualUtils.CreateMaterial(brother ? new Color(0.12f, 0.10f, 0.10f) : new Color(0.55f, 0.14f, 0.12f), 0.1f);
             Material skin = TrainingVisualUtils.CreateMaterial(new Color(0.74f, 0.56f, 0.44f), 0.15f);
-            Material beard = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.76f, 0.72f), 0.05f);
+            Material beard = TrainingVisualUtils.CreateMaterial(brother ? new Color(0.16f, 0.11f, 0.08f) : new Color(0.78f, 0.76f, 0.72f), 0.05f);
             Material turban = TrainingVisualUtils.CreateMaterial(new Color(0.93f, 0.91f, 0.86f), 0.05f);
             Material shoe = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.10f, 0.08f), 0.2f);
 
@@ -58,9 +74,23 @@ namespace MiniGames.PrinceRoom
             headGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
             _head = headGo.transform;
             TrainingVisualUtils.CreatePart("Face", PrimitiveType.Sphere, _head, Vector3.zero, Vector3.zero, new Vector3(0.22f, 0.26f, 0.23f), skin);
-            TrainingVisualUtils.CreatePart("Beard", PrimitiveType.Sphere, _head, new Vector3(0f, -0.11f, 0.07f), new Vector3(15f, 0f, 0f), new Vector3(0.2f, 0.22f, 0.14f), beard);
-            TrainingVisualUtils.CreatePart("Turban", PrimitiveType.Sphere, _head, new Vector3(0f, 0.15f, -0.01f), Vector3.zero, new Vector3(0.34f, 0.22f, 0.34f), turban);
-            TrainingVisualUtils.CreatePart("TurbanTop", PrimitiveType.Cylinder, _head, new Vector3(0f, 0.26f, -0.01f), Vector3.zero, new Vector3(0.14f, 0.06f, 0.14f), sash);
+            if (brother)
+            {
+                // ince bıyık, küçük sarık + kırmızı tepe; kuşakta kılıç kabzası
+                TrainingVisualUtils.CreatePart("Mustache", PrimitiveType.Cube, _head, new Vector3(0f, -0.04f, 0.11f), Vector3.zero, new Vector3(0.12f, 0.022f, 0.03f), beard);
+                TrainingVisualUtils.CreatePart("Turban", PrimitiveType.Sphere, _head, new Vector3(0f, 0.14f, -0.01f), Vector3.zero, new Vector3(0.3f, 0.18f, 0.3f), turban);
+                TrainingVisualUtils.CreatePart("TurbanTop", PrimitiveType.Cylinder, _head, new Vector3(0f, 0.24f, -0.01f), Vector3.zero, new Vector3(0.12f, 0.07f, 0.12f), robe);
+                Material steel = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.56f, 0.6f), 0.6f, 0.7f);
+                TrainingVisualUtils.CreatePart("SwordGrip", PrimitiveType.Cylinder, _body, new Vector3(-0.27f, 1.0f, 0.12f), new Vector3(0f, 0f, 35f), new Vector3(0.035f, 0.1f, 0.035f), sash);
+                TrainingVisualUtils.CreatePart("SwordGuard", PrimitiveType.Cube, _body, new Vector3(-0.22f, 0.93f, 0.12f), new Vector3(0f, 0f, 35f), new Vector3(0.12f, 0.02f, 0.03f), steel);
+                TrainingVisualUtils.CreatePart("Scabbard", PrimitiveType.Cube, _body, new Vector3(-0.08f, 0.66f, 0.13f), new Vector3(0f, 0f, 35f), new Vector3(0.05f, 0.55f, 0.03f), sash);
+            }
+            else
+            {
+                TrainingVisualUtils.CreatePart("Beard", PrimitiveType.Sphere, _head, new Vector3(0f, -0.11f, 0.07f), new Vector3(15f, 0f, 0f), new Vector3(0.2f, 0.22f, 0.14f), beard);
+                TrainingVisualUtils.CreatePart("Turban", PrimitiveType.Sphere, _head, new Vector3(0f, 0.15f, -0.01f), Vector3.zero, new Vector3(0.34f, 0.22f, 0.34f), turban);
+                TrainingVisualUtils.CreatePart("TurbanTop", PrimitiveType.Cylinder, _head, new Vector3(0f, 0.26f, -0.01f), Vector3.zero, new Vector3(0.14f, 0.06f, 0.14f), sash);
+            }
         }
 
         public void FacePoint(Vector3 point)

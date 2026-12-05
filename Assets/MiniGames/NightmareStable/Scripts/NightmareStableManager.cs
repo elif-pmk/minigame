@@ -1594,7 +1594,42 @@ namespace MiniGames.NightmareStable
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            if (completed)
+            {
+                WakeIntoChapterTwo();
+                return;
+            }
             MiniGameSession.ReturnToHub();
+        }
+
+        // Kâbus bitince Chapter II başlar: altı yıl sonra, şehzadenin odasında sabah (PrinceRoom "ch2_morning").
+        private const string PrinceRoomDefResource = "MiniGames/PrinceRoom_Def";
+        private const string PrinceRoomSceneFallback = "PrinceRoom_Scene";
+        private const string PrinceRoomIdFallback = "prince_room";
+        private const string PrinceRoomModeKey = "prince_room_mode";
+
+        private static void WakeIntoChapterTwo()
+        {
+            string scene = PrinceRoomSceneFallback;
+            string id = PrinceRoomIdFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(PrinceRoomDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogWarning("[NightmareStable] Chapter II sahnesi Build Settings'te yok: " + scene + " — hub'a dönülüyor.");
+                MiniGameSession.ReturnToHub();
+                return;
+            }
+
+            PlayerPrefs.SetString(PrinceRoomModeKey, "ch2_morning");
+            PlayerPrefs.Save();
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
     }
 }

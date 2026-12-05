@@ -9,9 +9,10 @@ using UnityEngine.UI;
 namespace Game.Core
 {
     /// <summary>
-    /// Oyun başında ekranı kaplayan "Nasıl oynanır?" kartı. Oyun bu kart açıkken durur (Time.timeScale = 0);
-    /// oyuncu "Devam Et" butonuna (ya da Enter / oyun kolunda A) basınca kapanır.
-    /// Kart bir kez gösterildikten sonra oyun sırasında H (oyun kolunda Menu/Start) ile yeniden açılabilir.
+    /// "Nasıl oynanır?" kartı. Oyun başında kendiliğinden AÇILMAZ: <see cref="ShowAndWait"/> / <see cref="Show"/> içeriği
+    /// kaydeder ve ekranın sol altında "Nasıl oynanır [H]" butonu belirir. H (oyun kolunda Menu/Start) ya da butona
+    /// tıklamak kartı açar/kapatır. Kart açıkken oyun durur (Time.timeScale = 0); Enter / A ya da "Kapat" da kapatır.
+    /// (G tuşu Tambur ve Gazel'de "Gazeli Geç" olduğu için H kullanılıyor.)
     ///
     /// Kullanım (coroutine içinde):
     ///   yield return MissionBriefing.ShowAndWait(
@@ -44,23 +45,28 @@ namespace Game.Core
         /// <summary>Bu sahnede gösterilmiş bir kart var mı (H ile yeniden açılabilir mi)?</summary>
         public static bool HasBriefing => _driver != null && _last != null;
 
-        /// <summary>Kartı açar, kapanınca onClosed çağrılır.</summary>
+        /// <summary>Kartın içeriğini kaydeder ve "Nasıl oynanır [H]" butonunu gösterir; kartı açmaz.
+        /// onClosed (geriye uyumluluk için) hemen çağrılır.</summary>
         public static void Show(string title, string intro, string[] steps, string controls, Action onClosed = null)
         {
             _last = new Content { Title = title, Intro = intro, Steps = steps, Controls = controls };
             EnsureDriver();
-            _driver.Open(_last, onClosed);
+            _driver.SetHelpButtonVisible(true);
             ObjectiveHUD.RefreshHelp();
+            onClosed?.Invoke();
         }
 
-        /// <summary>Kartı açar ve oyuncu "Devam Et" diyene kadar bekler.</summary>
+        /// <summary>İçeriği kaydeder ve beklemeden döner (eski çağrılar değişmeden çalışsın diye coroutine).</summary>
         public static IEnumerator ShowAndWait(string title, string intro, string[] steps, string controls)
         {
-            bool done = false;
-            Show(title, intro, steps, controls, () => done = true);
-            while (!done) yield return null;
-            // Kapatan tuş basışı oyuna geçmesin.
-            yield return null;
+            Show(title, intro, steps, controls);
+            yield break;
+        }
+
+        /// <summary>Kartı kodla açar (ör. bir öğretici anında). İçerik yoksa bir şey yapmaz.</summary>
+        public static void OpenNow()
+        {
+            ReopenLast();
         }
 
         internal static void MarkClosed()
@@ -103,6 +109,8 @@ namespace Game.Core
             private TextMeshProUGUI _steps;
             private TextMeshProUGUI _controls;
             private TextMeshProUGUI _buttonLabel;
+            private GameObject _helpButton;
+            private TextMeshProUGUI _helpLabel;
             private CanvasGroup _group;
             private Action _onClosed;
             private float _prevTimeScale = 1f;
@@ -176,6 +184,30 @@ namespace Game.Core
                 _buttonLabel.fontSize = 26f;
 
                 _overlay.SetActive(false);
+
+                // Sol altta her zaman duran "Nasıl oynanır [H]" butonu (kart kapalıyken görünür)
+                Button help = TrainingHUDBuilder.CreateButton("HowToPlayBtn", root, "Nasıl oynanır",
+                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(28f, 28f),
+                    new Vector2(300f, 54f), new Color(0.10f, 0.09f, 0.08f, 0.82f), Toggle);
+                _helpButton = help.gameObject;
+                _helpLabel = help.GetComponentInChildren<TextMeshProUGUI>();
+                _helpLabel.fontSize = 22f;
+                _helpLabel.color = new Color(0.97f, 0.83f, 0.45f);
+                _helpButton.SetActive(false);
+            }
+
+            internal void SetHelpButtonVisible(bool visible)
+            {
+                if (_helpButton == null) return;
+                _helpButton.SetActive(visible && !IsOpen);
+                if (visible) _helpLabel.text = GameInput.Hint("Nasıl oynanır  [H]", "Nasıl oynanır  [Menu]");
+            }
+
+            /// <summary>Kart açıksa kapatır, kapalıysa açar.</summary>
+            public void Toggle()
+            {
+                if (IsOpen) Close();
+                else ReopenLast();
             }
 
             private static TextMeshProUGUI Line(Transform parent, string name, float size, FontStyles style, Color color,
@@ -203,7 +235,8 @@ namespace Game.Core
                 _steps.text = BuildSteps(c.Steps);
                 _controls.text = c.Controls ?? string.Empty;
                 _controls.gameObject.SetActive(!string.IsNullOrEmpty(c.Controls));
-                _buttonLabel.text = GameInput.Hint("Devam Et  [Enter]", "Devam Et  [A]");
+                _buttonLabel.text = GameInput.Hint("Kapat  [H]", "Kapat  [Menu]");
+                if (_helpButton != null) _helpButton.SetActive(false);
 
                 _onClosed = onClosed;
                 if (!IsOpen)
@@ -229,6 +262,7 @@ namespace Game.Core
                 Time.timeScale = _prevTimeScale <= 0f ? 1f : _prevTimeScale;
                 Cursor.lockState = _prevLock;
                 Cursor.visible = _prevVisible;
+                if (_helpButton != null) _helpButton.SetActive(_last != null);
                 MarkClosed();
                 Action cb = _onClosed;
                 _onClosed = null;
@@ -237,22 +271,23 @@ namespace Game.Core
 
             private void Update()
             {
+                Keyboard kb = Keyboard.current;
+                Gamepad pad = Gamepad.current;
+                bool toggle = (kb != null && kb.hKey.wasPressedThisFrame)
+                              || (pad != null && pad.startButton.wasPressedThisFrame);
+
                 if (IsOpen)
                 {
                     _group.alpha = Mathf.MoveTowards(_group.alpha, 1f, Time.unscaledDeltaTime * 5f);
                     // Açıldığı anki tuş basışıyla hemen kapanmasın.
-                    if (Time.unscaledTime - _openedAt > 0.35f && GameInput.ConfirmPressed)
+                    if (Time.unscaledTime - _openedAt > 0.2f && (toggle || GameInput.ConfirmPressed))
                     {
                         Close();
                     }
                     return;
                 }
 
-                Keyboard kb = Keyboard.current;
-                Gamepad pad = Gamepad.current;
-                bool reopen = (kb != null && kb.hKey.wasPressedThisFrame)
-                              || (pad != null && pad.startButton.wasPressedThisFrame);
-                if (reopen) ReopenLast();
+                if (toggle) ReopenLast();
             }
 
             private void OnDestroy()

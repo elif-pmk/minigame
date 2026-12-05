@@ -13,6 +13,8 @@ namespace MiniGames.HaremWalk
     ///    köşeden sola → avluya açılan kemer → şadırvan → avlunun doğu duvarındaki bahçe kapısı → Aşık Kemiği.
     ///  - Akşam (ToPrinceRoom, Aşık Kemiği'nden sonra): bahçe kapısı → avlu → kemer → koridor → kol A'nın kuzey ucundaki
     ///    şehzadenin odası kapısı → PrinceRoom.
+    ///  - Chapter II sabahı (ToTraining): şehzadenin odası kapısı → kol A (fısıldaşan üvey kardeşler) → kemer → avlu
+    ///    (şadırvanda öz kardeş) → bahçe kapısı → Okçuluk (talimhane; "story_chain"="ch2" bırakılır).
     /// Yolda oyuncuyu durdurmayan küçük anlar vardır (yanından geçince bir satır altyazı + basit animasyon).
     /// Bahçe kapısı ve şehzadenin odası kapısı mekânda yok; düz duvara çalışma zamanında kurulur (HaremWalkDoor).
     /// Mekândaki konumlar Blender koordinatlarıyla (tools/locations/HaremCorridor.py) yazılır ve üç işaretçiden
@@ -44,6 +46,11 @@ namespace MiniGames.HaremWalk
         private string _targetScene;
         private string _targetId;
         private bool Evening => _route == HaremWalkRoute.Route.ToPrinceRoom;
+        // Chapter II sabahı (gündüz ışığı; odadan talimhaneye). Evening false olduğu için ışık/ses gündüz dalından gelir.
+        private bool Morning => _route == HaremWalkRoute.Route.ToTraining;
+        // Chapter II akşamı (DivanCall'dan sonra): aynı akşam rotası, birkaç satır farklı.
+        private bool _ch2Evening;
+        private const string PrinceRoomModeKey = "prince_room_mode";
 
         private struct Leg
         {
@@ -170,6 +177,8 @@ namespace MiniGames.HaremWalk
         private void Start()
         {
             HaremWalkRoute.Consume(out _route, out _targetScene, out _targetId);
+            // Anahtarı yalnızca okuruz; PrinceRoom açılınca kendisi okuyup siler.
+            _ch2Evening = Evening && PlayerPrefs.GetString(PrinceRoomModeKey, string.Empty) == "ch2_night";
 
             LoadWorld();
             ConfigureAtmosphere();
@@ -180,6 +189,7 @@ namespace MiniGames.HaremWalk
             SetupAudio();
             BuildGuide();
             if (Evening) BuildEveningScene();
+            else if (Morning) BuildMorningScene();
             else BuildDayScene();
             BuildLegs();
 
@@ -284,6 +294,58 @@ namespace MiniGames.HaremWalk
         private static float YawOf(Vector3 dir)
         {
             return Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>
+        /// Noktanın altındaki mekân yüzeyi (koridor halısı, seccade, taş yol, çimen): zeminden -5..+12 cm arasındaki en
+        /// üstteki yüzey. Mobilyanın üstüne çıkarmaz. Mekân yoksa zemin.
+        /// </summary>
+        private float GroundAt(Vector3 p)
+        {
+            if (!_hasLocation) return _groundY;
+            RaycastHit[] hits = Physics.RaycastAll(new Vector3(p.x, _groundY + 0.6f, p.z), Vector3.down, 0.75f, ~0,
+                QueryTriggerInteraction.Ignore);
+            Transform root = _loc.Root.transform;
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].collider == null || !hits[i].collider.transform.IsChildOf(root)) continue;
+                float y = hits[i].point.y;
+                if (y > _groundY + 0.12f || y < _groundY - 0.05f) continue;
+                if (y > best) best = y;
+            }
+            return float.IsNegativeInfinity(best) ? _groundY : best + 0.003f;
+        }
+
+        private Vector3 OnGround(Vector3 p)
+        {
+            p.y = GroundAt(p);
+            return p;
+        }
+
+        /// <summary>Ayakta / diz çökmüş figürü zemine (halının üstüne) oturtur; yürürken de zemini izler.</summary>
+        private HaremWalkFigure Grounded(HaremWalkFigure f)
+        {
+            f.transform.position = OnGround(f.transform.position);
+            f.GroundSampler = GroundAt;
+            return f;
+        }
+
+        /// <summary>Oturma işaretçisini minderin gerçek üst yüzüne indirir/kaldırır (±15 cm içinde), 0.5 cm boşlukla.</summary>
+        private Vector3 SeatSurface(Vector3 seat)
+        {
+            if (!_hasLocation) return seat;
+            RaycastHit[] hits = Physics.RaycastAll(seat + Vector3.up * 0.4f, Vector3.down, 0.6f, ~0, QueryTriggerInteraction.Ignore);
+            Transform root = _loc.Root.transform;
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i].collider == null || !hits[i].collider.transform.IsChildOf(root)) continue;
+                float y = hits[i].point.y;
+                if (Mathf.Abs(y - seat.y) <= 0.15f && y > best) best = y;
+            }
+            if (!float.IsNegativeInfinity(best)) seat.y = best + 0.005f;
+            return seat;
         }
 
         private void BuildFallbackWorld()
@@ -530,6 +592,12 @@ namespace MiniGames.HaremWalk
                 spawn = _gardenDoor.FrontPoint(1.05f);
                 facing = _gardenDoor.transform.forward;
             }
+            else if (Morning)
+            {
+                // Kendi odandan yeni çıktın: oda kapısı arkanda, kol A önünde (güneye).
+                spawn = _princeDoor.FrontPoint(1.05f);
+                facing = _princeDoor.transform.forward;
+            }
             else
             {
                 // Annenin odasından yeni çıktın: kapı (Door_Exit) arkanda, koridor önünde.
@@ -657,16 +725,16 @@ namespace MiniGames.HaremWalk
 
             // 1) Harem ağası, kol B'de iki bekleme sedirinin arasında, kuzey duvarının önünde durur;
             //    yanından geçerken döner, eğilip selam verir (yolu kesmez).
-            _agha = HaremWalkFigure.Create("HaremAgasi", W(9.3f, 26.2f), 1.8f, new Color(0.42f, 0.16f, 0.14f),
+            _agha = Grounded(HaremWalkFigure.Create("HaremAgasi", W(9.3f, 26.2f), 1.8f, new Color(0.42f, 0.16f, 0.14f),
                 new Color(0.55f, 0.40f, 0.30f), new Color(0.93f, 0.91f, 0.86f), HaremWalkFigure.Pose.Standing,
-                HaremWalkFigure.Headwear.TallHat, root);
+                HaremWalkFigure.Headwear.TallHat, root));
             _agha.FacePoint(W(9.3f, 24.0f));
             AddMoment(new Vector2(9.3f, CorridorBY), 4.6f, AghaRoutine);
 
             // 2) Hardal giysili cariye kendi odasında oturur (Saklambaç'taki Concubine_3), kapısından geçerken bakar.
             if (_hasLocation && _loc.Marker("NPC_Concubine_03") != null)
             {
-                Vector3 seat = _loc.MarkerPosition("NPC_Concubine_03");
+                Vector3 seat = SeatSurface(_loc.MarkerPosition("NPC_Concubine_03"));
                 _concubineMustard = HaremWalkFigure.Create("Cariye_Hardal", seat, 1.6f, MustardCloth, Skin, MustardVeil,
                     HaremWalkFigure.Pose.Seated, HaremWalkFigure.Headwear.Veil, root);
                 _concubineMustard.FacePoint(W(10.5f, 30.15f));
@@ -676,13 +744,13 @@ namespace MiniGames.HaremWalk
             // 3) Avluda çamaşır seren iki cariye (gül ve petrol mavisi) — koridorun kemerlerinden görünür.
             Material wood = LocMaterial("wood_light", new Color(0.62f, 0.46f, 0.30f), 0.2f);
             Material rope = TrainingVisualUtils.CreateMaterial(new Color(0.75f, 0.70f, 0.58f), 0.1f);
-            HaremWalkProps.BuildLaundryLine(W(4.9f, 18.0f), W(8.9f, 18.0f), wood, rope, root);
-            _laundryRose = HaremWalkFigure.Create("Cariye_Gul", W(6.2f, 17.35f), 1.6f, RoseCloth, Skin, RoseVeil,
-                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            HaremWalkProps.BuildLaundryLine(OnGround(W(4.9f, 18.0f)), OnGround(W(8.9f, 18.0f)), wood, rope, root);
+            _laundryRose = Grounded(HaremWalkFigure.Create("Cariye_Gul", W(6.2f, 17.35f), 1.6f, RoseCloth, Skin, RoseVeil,
+                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root));
             _laundryRose.FacePoint(W(6.2f, 19f));
             _laundryRose.SetArmRaise(0.92f, 0.85f);
-            _laundryTeal = HaremWalkFigure.Create("Cariye_Petrol", W(7.95f, 16.95f), 1.6f, TealCloth, Skin, TealVeil,
-                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            _laundryTeal = Grounded(HaremWalkFigure.Create("Cariye_Petrol", W(7.95f, 16.95f), 1.6f, TealCloth, Skin, TealVeil,
+                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root));
             _laundryTeal.FacePoint(W(6.2f, 17.35f));
             _laundryTeal.Talk(4f);
             // Yarıçap 7 m: kol B'den değil, kol A'nın avluya bakan kemerlerinden geçerken tetiklenir.
@@ -772,6 +840,94 @@ namespace MiniGames.HaremWalk
         }
 
         // ------------------------------------------------------------------
+        // Chapter II sabah rotası (şehzadenin odası → talimhane)
+        // ------------------------------------------------------------------
+
+        private const string SpeakerHalfSibling = "<color=#C9A2D8><b>Üvey kardeşin</b></color> <size=26><i>(fısıltıyla)</i></size>\n";
+        private const string SpeakerHalfSiblingLoud = "<color=#C9A2D8><b>Üvey kardeşin</b></color>\n";
+        private const string SpeakerLittleSibling = "<color=#F2C46B><b>Kardeşin</b></color>\n";
+
+        private HaremWalkFigure _halfSibA;
+        private HaremWalkFigure _halfSibB;
+        private HaremWalkFigure _littleSibling;
+
+        private void BuildMorningScene()
+        {
+            Transform root = new GameObject("HW_MorningScene").transform;
+            root.SetParent(transform, false);
+
+            // 1) Babanın başka cariyelerinden olma iki oğlan, kol A'nın batı duvarının dibinde fısıldaşıyor.
+            //    Oyuncu yanlarından geçerken yan yan bakarlar; biri arkasından seslenir.
+            _halfSibA = Grounded(HaremWalkFigure.Create("UveyKardes_1", W(-0.95f, 18.9f), 1.5f, new Color(0.46f, 0.20f, 0.34f), Skin,
+                new Color(0.85f, 0.80f, 0.70f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
+            _halfSibB = Grounded(HaremWalkFigure.Create("UveyKardes_2", W(-1.0f, 18.0f), 1.42f, new Color(0.22f, 0.30f, 0.46f), Skin,
+                new Color(0.30f, 0.16f, 0.10f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
+            _halfSibA.FacePoint(W(-1.0f, 18.0f));
+            _halfSibB.FacePoint(W(-0.95f, 18.9f));
+            Moment whisper = AddMoment(Vector2.zero, 0f, HalfSiblingsRoutine);
+            whisper.Condition = p => Mathf.Abs(p.x) < LegAHalf && p.y < 22.5f && p.y > 14f;
+
+            // 2) Avluda, şadırvanın kenarında öz kardeşin (Saklambaç'taki kardeş, altı yıl büyümüş).
+            Vector2 sibB = new Vector2(FountainB.x - 1.9f, FountainB.y - 0.9f);
+            _littleSibling = Grounded(HaremWalkFigure.Create("Kardes", W(sibB), 1.3f, new Color(0.20f, 0.42f, 0.72f), Skin,
+                new Color(0.62f, 0.12f, 0.14f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
+            _littleSibling.FacePoint(W(FountainB));
+            AddMoment(sibB, 4.0f, LittleSiblingRoutine);
+
+            // 3) Şadırvanın kenarında kumrular.
+            _birds = HaremWalkBirds.Create(W(FountainB), 1.58f, 0.755f, 5, root);
+            AddMoment(FountainB, 3.6f, BirdsRoutine);
+        }
+
+        private IEnumerator HalfSiblingsRoutine()
+        {
+            _halfSibA.Talk(2.6f);
+            Say(SpeakerHalfSibling + "“…babam ölünce yerine o geçecek. O zaman ilk iş…”", 3.0f, _halfSibA);
+            yield return new WaitForSeconds(2.2f);
+            _halfSibB.SetLooking(true, _player.transform.position);
+            Say(SpeakerHalfSibling + "“Şşt. Geliyor.”", 1.8f, _halfSibB);
+            yield return new WaitForSeconds(0.6f);
+
+            float t = 0f;
+            bool called = false;
+            while (t < 9f && !_finishing)
+            {
+                t += Time.deltaTime;
+                Vector3 pp = _player.transform.position;
+                _halfSibA.SetLooking(true, pp);
+                _halfSibB.SetLooking(true, pp);
+                // Yanlarından geçip birkaç adım uzaklaşınca biri arkandan seslenir.
+                if (!called && (t > 4.5f || ToB(pp).y < 16.4f))
+                {
+                    called = true;
+                    Say(SpeakerHalfSiblingLoud + "“Abin seni öldürecek, biliyor musun?”", 3.4f, _halfSibA);
+                }
+                yield return null;
+            }
+            _halfSibA.SetLooking(false, Vector3.zero);
+            _halfSibB.SetLooking(false, Vector3.zero);
+            _halfSibB.Talk(1.4f);
+        }
+
+        private IEnumerator LittleSiblingRoutine()
+        {
+            _littleSibling.SetLooking(true, _player.transform.position);
+            Say(SpeakerLittleSibling + "“Ağabey! Yine mi talim?”", 2.6f, _littleSibling);
+            yield return new WaitForSeconds(2.2f);
+            Say(SpeakerLittleSibling + "“Büyük ağabey sana kızarsa bana gel. Saklambaçtaki yerim hâlâ duruyor, ikimiz de sığarız.”",
+                4.6f, _littleSibling);
+            float t = 0f;
+            while (t < 7f && !_finishing)
+            {
+                t += Time.deltaTime;
+                _littleSibling.SetLooking(FlatDistance(_littleSibling.transform.position, _player.transform.position) < 7f,
+                    _player.transform.position);
+                yield return null;
+            }
+            _littleSibling.SetLooking(false, Vector3.zero);
+        }
+
+        // ------------------------------------------------------------------
         // Akşam rotası
         // ------------------------------------------------------------------
 
@@ -788,15 +944,15 @@ namespace MiniGames.HaremWalk
             Transform gd = _gardenDoor.transform;
             Vector3 lalaPos = gd.position + gd.forward * 0.75f + gd.right * 0.85f;
             lalaPos.y = _groundY;
-            _lala = HaremWalkFigure.Create("Lala", lalaPos, 1.75f, new Color(0.36f, 0.13f, 0.24f), Skin,
-                new Color(0.93f, 0.88f, 0.76f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
+            _lala = Grounded(HaremWalkFigure.Create("Lala", lalaPos, 1.75f, new Color(0.36f, 0.13f, 0.24f), Skin,
+                new Color(0.93f, 0.88f, 0.76f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
             _lala.FacePoint(lalaPos + gd.forward);
 
             // 1) Kandilci: kol A'da ayaklı kandilleri birer birer yakar.
-            _lamp1 = HaremWalkLamp.Create("HW_StandLamp_1", W(Lamp1B), brass, root);
-            _lamp2 = HaremWalkLamp.Create("HW_StandLamp_2", W(Lamp2B), brass, root);
-            _lampLighter = HaremWalkFigure.Create("Kandilci", W(0.25f, Lamp1B.y), 1.7f, new Color(0.36f, 0.30f, 0.22f), Skin,
-                new Color(0.75f, 0.68f, 0.55f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
+            _lamp1 = HaremWalkLamp.Create("HW_StandLamp_1", OnGround(W(Lamp1B)), brass, root);
+            _lamp2 = HaremWalkLamp.Create("HW_StandLamp_2", OnGround(W(Lamp2B)), brass, root);
+            _lampLighter = Grounded(HaremWalkFigure.Create("Kandilci", W(0.25f, Lamp1B.y), 1.7f, new Color(0.36f, 0.30f, 0.22f), Skin,
+                new Color(0.75f, 0.68f, 0.55f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
             _lampLighter.FacePoint(W(Lamp1B));
             _lampLighter.AttachToRightHand(BuildTaper(brass), Vector3.zero, Vector3.zero);
             _lampLighter.SetArmRaise(0f, 0.68f);
@@ -805,25 +961,26 @@ namespace MiniGames.HaremWalk
             lampMoment.Condition = p => p.x < 5.5f && p.y > 7.5f && p.y < 14f;
 
             // 2) Petrol mavisi cariye (Saklambaç'taki Concubine_2) kendi odasının kapısında: "Hayırlı geceler".
-            _goodnightConcubine = HaremWalkFigure.Create("Cariye_Petrol", W(-1.0f, 15.5f), 1.6f, TealCloth, Skin, TealVeil,
-                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            _goodnightConcubine = Grounded(HaremWalkFigure.Create("Cariye_Petrol", W(-1.0f, 15.5f), 1.6f, TealCloth, Skin, TealVeil,
+                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root));
             _goodnightConcubine.FacePoint(W(1.0f, 15.5f));
             AddMoment(new Vector2(-0.3f, 15.5f), 2.4f, GoodnightRoutine);
 
             // 3) Dua köşesinde diz çökmüş yaşlı bir kalfa (sessiz).
-            HaremWalkFigure kalfa = HaremWalkFigure.Create("Kalfa_Dua", W(-2.55f, 21.5f), 1.5f, new Color(0.22f, 0.20f, 0.26f),
+            // Seccadenin üstünde (seccade zeminden 3.5 cm yüksek; eskiden diz çöken bacaklar ona gömülüyordu).
+            HaremWalkFigure kalfa = Grounded(HaremWalkFigure.Create("Kalfa_Dua", W(-2.55f, 21.5f), 1.5f, new Color(0.22f, 0.20f, 0.26f),
                 new Color(0.76f, 0.58f, 0.46f), new Color(0.92f, 0.90f, 0.86f), HaremWalkFigure.Pose.Kneeling,
-                HaremWalkFigure.Headwear.Veil, root);
+                HaremWalkFigure.Headwear.Veil, root));
             kalfa.FacePoint(W(-3.4f, 21.5f));
             kalfa.SetPraying(true);
 
             // 4) Dadı iki küçüğü çocuk odasına götürür (kol B -> çocuk odası kapısı, x = 4.5).
-            _childSibling = HaremWalkFigure.Create("Kardes", W(7.4f, 25.1f), 1.05f, new Color(0.20f, 0.42f, 0.72f), Skin,
-                new Color(0.62f, 0.12f, 0.14f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
-            _childOther = HaremWalkFigure.Create("Cocuk", W(8.1f, 25.9f), 1.1f, new Color(0.28f, 0.58f, 0.40f), Skin,
-                new Color(0.24f, 0.16f, 0.10f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
-            _nanny = HaremWalkFigure.Create("Dadi", W(9.0f, CorridorBY), 1.62f, new Color(0.45f, 0.18f, 0.20f), Skin,
-                new Color(0.93f, 0.88f, 0.78f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            _childSibling = Grounded(HaremWalkFigure.Create("Kardes", W(7.4f, 25.1f), 1.05f, new Color(0.20f, 0.42f, 0.72f), Skin,
+                new Color(0.62f, 0.12f, 0.14f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
+            _childOther = Grounded(HaremWalkFigure.Create("Cocuk", W(8.1f, 25.9f), 1.1f, new Color(0.28f, 0.58f, 0.40f), Skin,
+                new Color(0.24f, 0.16f, 0.10f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
+            _nanny = Grounded(HaremWalkFigure.Create("Dadi", W(9.0f, CorridorBY), 1.62f, new Color(0.45f, 0.18f, 0.20f), Skin,
+                new Color(0.93f, 0.88f, 0.78f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root));
             _childSibling.FacePoint(W(0f, CorridorBY));
             _childOther.FacePoint(W(0f, CorridorBY));
             _nanny.FacePoint(W(0f, CorridorBY));
@@ -890,7 +1047,9 @@ namespace MiniGames.HaremWalk
             _childSibling.WalkPath(1.15f, W(4.9f, 25.4f), W(4.6f, 27.6f), W(3.0f, 29.6f));
             _childOther.WalkPath(1.2f, W(5.2f, 25.75f), W(4.9f, 27.6f), W(4.3f, 29.7f));
             yield return new WaitForSeconds(1.4f);
-            Say(SpeakerSibling + "“Ağabey… yarın yine saklambaç oynar mıyız?”", 3.4f, _childSibling);
+            Say(SpeakerSibling + (_ch2Evening
+                    ? "“Ağabey… büyük ağabey sefere mi gidiyor? Döner, değil mi?”"
+                    : "“Ağabey… yarın yine saklambaç oynar mıyız?”"), 3.4f, _childSibling);
             yield return new WaitForSeconds(2.6f);
             _nanny.Talk(2.6f);
             Say(SpeakerNanny + "“Haydi kuzularım, doğru yatağa.”", 2.8f, _nanny);
@@ -909,7 +1068,26 @@ namespace MiniGames.HaremWalk
         {
             _legs.Clear();
             Vector2 goal = ToB(_goalStand);
-            if (!Evening)
+            if (Morning)
+            {
+                _legs.Add(new Leg
+                {
+                    Objective = "Talimhaneye git",
+                    Detail = "Ağabeyin bekliyor. Koridor boyunca yürü; avlu kemeri sol yanında, şadırvanın hizasında.",
+                    Hint = "(Avlu kemeri koridorun sol yanında, şadırvanın hizasında.)",
+                    Target = new Vector2(0.9f, CourtArchY),
+                    PassRule = 2
+                });
+                _legs.Add(new Leg
+                {
+                    Objective = "Talimhaneye git",
+                    Detail = "Talimhane bahçenin ardında. Şadırvanın ötesindeki kapıdan çık.",
+                    Hint = "(Bahçe kapısı avlunun öbür ucunda, şadırvanın ardında.)",
+                    Target = goal,
+                    PassRule = 0
+                });
+            }
+            else if (!Evening)
             {
                 _legs.Add(new Leg
                 {
@@ -999,7 +1177,20 @@ namespace MiniGames.HaremWalk
                 if (_sfx != null) _sfx.PlayOneShot(HaremWalkAudio.DistantCall, 0.7f);
                 _hud.ShowAmbient("(Uzaktan yatsı ezanı yükseliyor.)", 4.5f);
                 yield return new WaitForSeconds(0.9f);
-                Say(SpeakerLala + "“Haydi şehzadem, odana kadar ben de geliyorum. Oyalanmak yok.”", 3.4f, _lala);
+                Say(SpeakerLala + (_ch2Evening
+                        ? "“Haydi şehzadem. Baban da ağabeyin de şafakta yola çıkacak; sen de erken yat.”"
+                        : "“Haydi şehzadem, odana kadar ben de geliyorum. Oyalanmak yok.”"), 3.4f, _lala);
+            }
+            else if (Morning)
+            {
+                // Kendi odanın kapısı arkanda kapanır.
+                PlayAt(HaremWalkAudio.DoorThud, _princeDoor.Center, 0.9f);
+                _hud.FadeTo(0f, 1.0f);
+                yield return new WaitForSeconds(0.7f);
+                LockPlayer(false);
+                _started = true;
+                yield return new WaitForSeconds(0.6f);
+                _hud.ShowAmbient("(Uzaktan, talimhaneden tahta kılıç takırtısı geliyor.)", 3.6f);
             }
             else
             {
@@ -1105,7 +1296,9 @@ namespace MiniGames.HaremWalk
                 && FlatDistance(pp, _princeDoor.FrontPoint(0.85f)) < doorReach)
             {
                 _otherDoorLineTime = Time.time + 5f;
-                _hud.ShowAmbient("(Senin odan. Şimdi değil; kardeşlerin bahçede bekliyor.)", 3.0f);
+                _hud.ShowAmbient(Morning
+                    ? "(Geri dönmenin sırası değil; ağabeyin talimhanede bekliyor.)"
+                    : "(Senin odan. Şimdi değil; kardeşlerin bahçede bekliyor.)", 3.0f);
             }
         }
 
@@ -1124,7 +1317,7 @@ namespace MiniGames.HaremWalk
             _hud.SetCrosshairVisible(false);
             if (_guide != null) _guide.gameObject.SetActive(false);
             LockPlayer(true);
-            ObjectiveHUD.Set(Evening ? "Odana giriyorsun" : "Bahçeye çıkıyorsun", "");
+            ObjectiveHUD.Set(Evening ? "Odana giriyorsun" : (Morning ? "Talimhaneye çıkıyorsun" : "Bahçeye çıkıyorsun"), "");
 
             PlayAt(HaremWalkAudio.DoorCreak, _goalDoor.Center, 0.9f);
 
@@ -1189,6 +1382,12 @@ namespace MiniGames.HaremWalk
 
             if (!string.IsNullOrEmpty(_targetScene) && Application.CanStreamedLevelBeLoaded(_targetScene))
             {
+                if (Morning)
+                {
+                    // Okçuluk (Elif) hikâyeden açıldığını bilsin: bitince hub yerine Kılıç'a geçer.
+                    PlayerPrefs.SetString(HaremWalkRoute.StoryChainKey, HaremWalkRoute.StoryChainCh2);
+                    PlayerPrefs.Save();
+                }
                 MiniGameSession.EnterMiniGame(_targetScene, _targetId, MiniGameSession.ReturnSceneName,
                     MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
                 return;

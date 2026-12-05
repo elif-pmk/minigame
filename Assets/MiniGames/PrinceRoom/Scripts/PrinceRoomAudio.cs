@@ -46,6 +46,28 @@ namespace MiniGames.PrinceRoom
             if (_crickets != null) _crickets.volume = v;
         }
 
+        private AudioSource _mehter;
+
+        /// <summary>Şafak modu: pencereden uzaktan, yola çıkan ordunun mehteri (döngü).</summary>
+        public void StartMehter(Transform parent, Vector3 windowPos, float volume)
+        {
+            if (_mehter == null)
+            {
+                _mehter = CreateSource("AMB_DistantMehter", parent, windowPos, 0.6f, 5f, 60f);
+                _mehter.clip = GetClip("mehter");
+                _mehter.loop = true;
+                _mehter.Play();
+            }
+            _mehter.volume = volume;
+        }
+
+        public void SetMehterVolume(float v)
+        {
+            if (_mehter != null) _mehter.volume = v;
+        }
+
+        public float MehterVolume => _mehter != null ? _mehter.volume : 0f;
+
         public void Play(string key, float volume = 1f)
         {
             if (_oneShot2D == null) return;
@@ -91,6 +113,7 @@ namespace MiniGames.PrinceRoom
                 case "rustle": clip = CreateRustleClip("SFX_QuiltRustle", 1.4f); break;
                 case "wood_toy": clip = CreateKnockClip("SFX_WoodToy", 0.5f, 520f, 0.55f); break;
                 case "breath": clip = CreateBreathClip("SFX_SleepyBreath", 2.6f); break;
+                case "mehter": clip = CreateMehterClip("AMB_Mehter", 9f); break;
             }
 
             if (clip != null) Cache[key] = clip;
@@ -248,6 +271,72 @@ namespace MiniGames.PrinceRoom
                 data[i] = lp * env * 0.55f;
             }
             return Make(name, data);
+        }
+
+        /// <summary>Uzaktan mehter: davul (düm / tek), kös ve çok kısık zurna; güçlü alçak geçiren süzgeç + yankı.</summary>
+        private static AudioClip CreateMehterClip(string name, float duration)
+        {
+            int n = Mathf.FloorToInt(SampleRate * duration);
+            float[] data = new float[n];
+            System.Random rng = new System.Random(77);
+            float beat = 60f / 80f;
+            int beats = Mathf.FloorToInt(duration / beat);
+            for (int b = 0; b < beats; b++)
+            {
+                int bar = b / 4;
+                int inBar = b % 4;
+                float t0 = b * beat;
+                if (inBar == 0 || inBar == 2) AddDrum(data, t0, 62f, 0.85f, 0.35f, rng);
+                if (inBar == 1 || inBar == 3) AddDrum(data, t0 + beat * 0.5f, 140f, 0.35f, 0.12f, rng);
+                if (inBar == 0 && bar % 2 == 0) AddDrum(data, t0, 38f, 1f, 0.9f, rng);
+            }
+            float[] notes = { 440f, 494f, 523f, 494f, 440f, 392f, 440f, 440f };
+            float noteLen = duration / notes.Length;
+            float ph = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / SampleRate;
+                int ni = Mathf.Min(notes.Length - 1, (int)(t / noteLen));
+                float f = notes[ni] * (1f + 0.006f * Mathf.Sin(t * 2f * Mathf.PI * 5.5f));
+                ph += f / SampleRate;
+                float saw = (ph % 1f) * 2f - 1f;
+                float within = (t - ni * noteLen) / noteLen;
+                float env = Mathf.Clamp01(within * 12f) * Mathf.Clamp01((1f - within) * 8f);
+                data[i] += saw * env * 0.05f;
+            }
+            float a = 0f, bb = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                a += (data[i] - a) * 0.06f;
+                bb += (a - bb) * 0.12f;
+                data[i] = bb * 0.75f;
+            }
+            // yankı (döngüsel)
+            int delay = Mathf.FloorToInt(SampleRate * 0.21f);
+            float[] src = (float[])data.Clone();
+            for (int tap = 1; tap <= 4; tap++)
+            {
+                float g = Mathf.Pow(0.35f, tap);
+                for (int i = 0; i < n; i++) data[(i + delay * tap) % n] += src[i] * g;
+            }
+            return Make(name, data);
+        }
+
+        private static void AddDrum(float[] data, float t0, float freq, float amp, float decay, System.Random rng)
+        {
+            int start = Mathf.FloorToInt(t0 * SampleRate);
+            int len = Mathf.FloorToInt(SampleRate * (decay * 3f + 0.1f));
+            float ph = 0f;
+            for (int j = 0; j < len && start + j < data.Length; j++)
+            {
+                float t = (float)j / SampleRate;
+                float f = freq * (1f + 0.6f * Mathf.Exp(-t * 30f));
+                ph += f / SampleRate;
+                float e = Mathf.Exp(-t / Mathf.Max(0.02f, decay));
+                float v = Mathf.Sin(2f * Mathf.PI * ph) * e;
+                if (t < 0.012f) v += (float)(rng.NextDouble() * 2.0 - 1.0) * 0.5f * (1f - t / 0.012f);
+                data[start + j] += v * amp * 0.6f;
+            }
         }
 
         private static AudioClip Make(string name, float[] data)

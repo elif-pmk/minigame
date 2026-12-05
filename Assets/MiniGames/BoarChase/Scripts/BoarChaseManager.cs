@@ -124,6 +124,7 @@ namespace MiniGames.BoarChase
 
         private IEnumerator Start()
         {
+            _storyMode = ConsumeStoryFlag();
             ConfigureMorningForestAtmosphere();
             BuildSceneHierarchyIfNeeded();
             SetupFpsCamera();
@@ -524,6 +525,15 @@ namespace MiniGames.BoarChase
 
         private void HandleGlobalShortcutsAndCursor()
         {
+            if (_storyLeaving) return;
+            // Hikâyede (Chapter II) kovalamaca bitip sonuç paneli açılınca [E] ile saraya dönülür.
+            bool storyPanelUp = _storyMode && (_escapedToShelter || _brotherRescued) && _hud != null && _hud.SummaryPanel.activeSelf;
+            if (storyPanelUp && StoryContinuePressed())
+            {
+                StartCoroutine(StoryContinueRoutine());
+                return;
+            }
+            if (!storyPanelUp) _storyGateStart = -1f;
             // Ortak girdi düzeni (Game.Core.GameInput): R / Y yeniden, Tab / View çıkış
             if (GameInput.RetryPressed)
             {
@@ -888,6 +898,7 @@ namespace MiniGames.BoarChase
                 sb.Append("Kıl Payı Kurtuluş: ").Append(_nearMissCount).Append("\n\n")
                   .Append("Sığınağa sen ulaşamadın; domuzu onun oku durdurdu.\n")
                   .Append("Artık ona bir teşekkür borçlusun. Ve bunu söyleyemedin.");
+                if (_storyMode) { AppendStoryEnding(sb, true); ApplyStoryPanelFit(); }
                 _hud.SummaryDetailsText.text = sb.ToString();
                 _hud.SummaryPanel.SetActive(true);
             }
@@ -967,6 +978,7 @@ namespace MiniGames.BoarChase
                     StringBuilder sb = new StringBuilder();
                     sb.Append("Kıl Payı Kurtuluş: ").Append(_nearMissCount).Append("\n\n")
                       .Append("Yolsuz vahşi sabah ormanında ağaçların arasından kaçarak güvenli ahşap kuleye ulaştın!");
+                    if (_storyMode) { AppendStoryEnding(sb, false); ApplyStoryPanelFit(); }
                     _hud.SummaryDetailsText.text = sb.ToString();
                     _hud.SummaryPanel.SetActive(true);
                 }
@@ -1184,7 +1196,9 @@ namespace MiniGames.BoarChase
             else if (brotherArcher != null && brotherArcher.HasAppeared) state = 1;
             else state = 0;
 
-            string endHint = GameInput.Hint("[R] Tekrar dene  •  [Tab] Ana dünyaya dön", "[Y] Tekrar dene  •  [View] Ana dünyaya dön");
+            string endHint = _storyMode
+                ? GameInput.Hint("[E] Atına bin, saraya dön  •  [R] Tekrar dene", "[X] Atına bin, saraya dön  •  [Y] Tekrar dene")
+                : GameInput.Hint("[R] Tekrar dene  •  [Tab] Ana dünyaya dön", "[Y] Tekrar dene  •  [View] Ana dünyaya dön");
             string detail;
             switch (state)
             {
@@ -1216,8 +1230,8 @@ namespace MiniGames.BoarChase
                     case 0: objective = "Domuzdan kaç: ahşap kuleye koş!"; break;
                     case 1: objective = "Kaçmaya devam et!"; break;
                     case 2: objective = "Ağabeyin domuzu vurdu"; break;
-                    case 3: objective = "Kovalamaca bitti"; break;
-                    default: objective = "Kuleye sığındın!"; break;
+                    case 3: objective = _storyMode ? "Saraya dön: divana çağrıldınız" : "Kovalamaca bitti"; break;
+                    default: objective = _storyMode ? "Saraya dön: divana çağrıldınız" : "Kuleye sığındın!"; break;
                 }
                 ObjectiveHUD.Set(objective, detail);
             }
@@ -1264,6 +1278,104 @@ namespace MiniGames.BoarChase
         public void ReturnToMainWorld()
         {
             MiniGameSession.ReturnToHub();
+        }
+
+        // ------------------------------------------------------------------
+        // Hikâye zinciri (Yalın'ın Chapter II'si) — YALNIZCA hikâyeden gelindiyse
+        // Kılıç İdmanı (hikâyede) PlayerPrefs "story_chain" = "ch2" bırakır; açılışta okunur ve silinir.
+        // Hub portalından açılınca anahtar yoktur: oyun eskisi gibi ReturnToHub ile biter, ek satır çıkmaz.
+        // Hikâyede kovalamaca bitince sonuç paneline ağabeyin sözü ve saraydan gelen çağrı eklenir;
+        // [E] ile saraya dönülür (av yeri uzak: kısa kararma) → DivanCall (İmparator sefere çağırıyor).
+        // ------------------------------------------------------------------
+
+        private const string StoryChainKey = "story_chain";
+        private const string StoryChainCh2 = "ch2";
+        private const string StoryNextDefResource = "MiniGames/DivanCall_Def";
+        private const string StoryNextSceneFallback = "DivanCall_Scene";
+        private const string StoryNextIdFallback = "divan_call";
+
+        private bool _storyMode;
+        private bool _storyLeaving;
+        private float _storyGateStart = -1f;
+        private bool _storyGateReleased;
+
+        /// <summary>Panel açıldıktan ~1 sn sonra, tuş bırakılıp yeniden basılınca true (X ile yanlışlıkla atlanmasın).</summary>
+        private bool StoryContinuePressed()
+        {
+            if (_storyGateStart < 0f)
+            {
+                _storyGateStart = Time.unscaledTime;
+                _storyGateReleased = false;
+            }
+            if (!GameInput.InteractHeld) _storyGateReleased = true;
+            if (Time.unscaledTime - _storyGateStart < 1.0f) return false;
+            return _storyGateReleased && GameInput.InteractPressed;
+        }
+
+        private void ApplyStoryPanelFit()
+        {
+            TextMeshProUGUI t = _hud.SummaryDetailsText;
+            t.enableAutoSizing = true;
+            t.fontSizeMax = 22f;
+            t.fontSizeMin = 13f;
+            t.textWrappingMode = TextWrappingModes.Normal;
+            t.overflowMode = TextOverflowModes.Ellipsis;
+        }
+
+        private static bool ConsumeStoryFlag()
+        {
+            bool on = PlayerPrefs.GetString(StoryChainKey, string.Empty) == StoryChainCh2;
+            if (PlayerPrefs.HasKey(StoryChainKey))
+            {
+                PlayerPrefs.DeleteKey(StoryChainKey);
+                PlayerPrefs.Save();
+            }
+            return on;
+        }
+
+        private static void AppendStoryEnding(StringBuilder sb, bool rescued)
+        {
+            sb.Append("\n\n<color=#F2CF7A><b>Ağabeyin:</b></color> ")
+              .Append(rescued
+                  ? "“Bir dahaki sefere yanında olmayabilirim.”"
+                  : "“Kaçmayı iyi biliyorsun. Bir dahaki sefere yanında olmayabilirim.”")
+              .Append("\n<i>Ormanın kıyısından bir atlı sesleniyor: “Şehzadelerim! Babanız divana çağırıyor. İmparator gelmiş!”</i>");
+        }
+
+        private IEnumerator StoryContinueRoutine()
+        {
+            _storyLeaving = true;
+            ObjectiveHUD.Set("Saraya dönüyorsun", "");
+            RectTransform rt = TrainingHUDBuilder.CreatePanel("StoryFade", _hud.RootRect, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            rt.SetAsLastSibling();
+            Image fade = rt.GetComponent<Image>();
+            float t = 0f;
+            while (t < 1.4f)
+            {
+                t += Time.deltaTime;
+                fade.color = new Color(0f, 0f, 0f, Mathf.Clamp01(t / 1.4f));
+                if (_ambientSource != null) _ambientSource.volume = Mathf.MoveTowards(_ambientSource.volume, 0f, Time.deltaTime * 0.3f);
+                yield return null;
+            }
+
+            UnlockCursor();
+            string scene = StoryNextSceneFallback;
+            string id = StoryNextIdFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(StoryNextDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogWarning("[BoarChase] Hikâye: " + scene + " Build Settings'te yok — hub'a dönülüyor.");
+                MiniGameSession.ReturnToHub();
+                yield break;
+            }
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
     }
 }

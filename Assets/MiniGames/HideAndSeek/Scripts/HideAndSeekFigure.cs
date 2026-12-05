@@ -18,7 +18,9 @@ namespace MiniGames.HideAndSeek
         private float _joyTarget;
         private float _crouch;
         private float _crouchTarget;
+        private float _crouchY = DefaultCrouchY;
         private float _pulse;
+        private const float DefaultCrouchY = 0.62f;
         private float _phase;
         private float _phaseOffset;
 
@@ -28,6 +30,28 @@ namespace MiniGames.HideAndSeek
 
         public float Height => _height;
         public bool IsCrouched => _crouchTarget > 0.5f;
+
+        /// <summary>Ayaktayken şapkanın tepesi (kökten yukarı, metre).</summary>
+        public float TopHeight => _height * ((_seated ? 0.55f : 0.78f) * 0.97f + 0.21f * 1.04f);
+
+        /// <summary>Kollar dahil yatay yarı genişlik (ayakta).</summary>
+        public float HalfWidth => _height * (_seated ? 0.26f : 0.30f) * (0.58f + 0.13f);
+
+        /// <summary>Gövdenin yatay yarıçapı (ayakta).</summary>
+        public float Radius => _height * (_seated ? 0.26f : 0.30f) * 0.5f;
+
+        /// <summary>
+        /// Çömelince en fazla bu yüksekliğe sığsın (sedir / sofra altı). Varsayılan çömelme (%62) zaten sığıyorsa değişmez.
+        /// Alçak tavan altındayken kıkırdama zıplaması da kapanır (baş tahtadan / minderden çıkmasın).
+        /// float.PositiveInfinity = sınır yok.
+        /// </summary>
+        public bool LowCrouch => _crouchY < DefaultCrouchY - 0.001f;
+
+        public void SetCrouchLimit(float maxHeight)
+        {
+            float top = Mathf.Max(0.1f, TopHeight);
+            _crouchY = float.IsInfinity(maxHeight) ? DefaultCrouchY : Mathf.Clamp(maxHeight / top, 0.25f, DefaultCrouchY);
+        }
 
         public static HideAndSeekFigure Create(
             string objectName,
@@ -159,8 +183,9 @@ namespace MiniGames.HideAndSeek
                 hop += Mathf.Abs(Mathf.Sin(_phase + _phaseOffset)) * 0.18f * _joy;
             }
             hop += Mathf.Sin(_pulse * Mathf.PI) * 0.08f;
+            if (_crouchY < DefaultCrouchY - 0.001f) hop *= 1f - _crouch;
 
-            float sy = Mathf.Lerp(1f, 0.62f, _crouch);
+            float sy = Mathf.Lerp(1f, _crouchY, _crouch);
             float sxz = Mathf.Lerp(1f, 1.12f, _crouch);
             _visual.localScale = new Vector3(sxz, sy, sxz);
             _visual.localPosition = new Vector3(0f, hop, 0f);

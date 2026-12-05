@@ -92,12 +92,18 @@ namespace MiniGames.SwordTraining
 
         private IEnumerator Start()
         {
+            _storyMode = ConsumeStoryFlag();
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndSword();
             SetupAudio();
             BuildSwordHUD();
             ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
             StartNewRound();
+            if (_storyMode)
+            {
+                ShowFeedback("AĞABEYİN", "“Kuklayı ben tutuyorum. Ona vuramayan bana hiç vuramaz.”", new Color(0.96f, 0.82f, 0.48f));
+                _feedbackTimer = 5f;
+            }
 
             yield return MissionBriefing.ShowAndWait(
                 "KILIÇ İDMANI",
@@ -399,6 +405,7 @@ namespace MiniGames.SwordTraining
             _strikesRemaining = Mathf.Max(1, strikesPerRound);
             _strikeIndex = 0;
             _roundFinished = false;
+            _storyAwaitContinue = false;
             _strikeScores.Clear();
             _strikeSabotages.Clear();
 
@@ -550,6 +557,12 @@ namespace MiniGames.SwordTraining
 
         private void HandleGlobalShortcuts()
         {
+            if (_storyLeaving) return;
+            if (_storyAwaitContinue && _roundFinished && StoryContinuePressed())
+            {
+                StartCoroutine(StoryContinueRoutine());
+                return;
+            }
             // Y (buttonNorth) oyun sürerken üst vuruş; yalnızca tur bitince "yeniden".
             // Oyun sürerken klavye R her zaman yeniden başlatır.
             Keyboard kb = Keyboard.current;
@@ -853,6 +866,101 @@ namespace MiniGames.SwordTraining
                 retryLine += "\nYeni denemede imleç yavaşlayacak, bölgeler genişleyecek.";
             }
             ObjectiveHUD.Set("İdman bitti: tekrar dene ya da dön", "Toplam puan: " + _totalScore + "\n" + retryLine);
+
+            if (_storyMode)
+            {
+                _storyGateStart = -1f;
+                _hud.SummaryDetailsText.enableAutoSizing = true;
+                _hud.SummaryDetailsText.fontSizeMax = 22f;
+                _hud.SummaryDetailsText.fontSizeMin = 13f;
+                _hud.SummaryDetailsText.textWrappingMode = TextWrappingModes.Normal;
+                _hud.SummaryDetailsText.overflowMode = TextOverflowModes.Ellipsis;
+                _hud.SummaryDetailsText.text += "\n\n" + StorySpeakerBrother + "“Elin yine kaydı. Rahmetli de böyleydi; o da senin gibi bir haltı beceremezdi.”"
+                    + "\n" + StorySpeakerBrother + "“Senin iyiliğin için sertim. Atlar hazır, babam ava çağırıyor.”";
+                ObjectiveHUD.Set("Ava çık", "Toplam puan: " + _totalScore + "\n"
+                    + GameInput.Hint("[E] Atına bin, ağabeyinle ava çık  •  [R] Bir tur daha", "[X] Atına bin, ağabeyinle ava çık  •  [Y] Bir tur daha"));
+                _storyAwaitContinue = true;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Hikâye zinciri (Yalın'ın Chapter II'si) — YALNIZCA hikâyeden gelindiyse
+        // Okçuluk (hikâyede) PlayerPrefs "story_chain" = "ch2" bırakır; açılışta okunur ve silinir.
+        // Hub portalından açılınca anahtar yoktur: oyun eskisi gibi ReturnToHub ile biter, ağabey satırları çıkmaz.
+        // Hikâyede tur bitince [E] ile Domuz Kovalamacası'na (av) geçilir (anahtar yeniden bırakılır).
+        // ------------------------------------------------------------------
+
+        private const string StoryChainKey = "story_chain";
+        private const string StoryChainCh2 = "ch2";
+        private const string StoryNextDefResource = "MiniGames/BoarChase_Def";
+        private const string StoryNextSceneFallback = "BoarChase_Scene";
+        private const string StoryNextIdFallback = "boar_chase";
+        private const string StorySpeakerBrother = "<color=#F2CF7A><b>Ağabeyin:</b></color> ";
+
+        private bool _storyMode;
+        private bool _storyAwaitContinue;
+        private bool _storyLeaving;
+        private float _storyGateStart = -1f;
+        private bool _storyGateReleased;
+
+        /// <summary>Panel açıldıktan ~1 sn sonra, tuş bırakılıp yeniden basılınca true (X saldırı tuşu ile atlanmasın).</summary>
+        private bool StoryContinuePressed()
+        {
+            if (_storyGateStart < 0f)
+            {
+                _storyGateStart = Time.unscaledTime;
+                _storyGateReleased = false;
+            }
+            if (!GameInput.InteractHeld) _storyGateReleased = true;
+            if (Time.unscaledTime - _storyGateStart < 1.0f) return false;
+            return _storyGateReleased && GameInput.InteractPressed;
+        }
+
+        private static bool ConsumeStoryFlag()
+        {
+            bool on = PlayerPrefs.GetString(StoryChainKey, string.Empty) == StoryChainCh2;
+            if (PlayerPrefs.HasKey(StoryChainKey))
+            {
+                PlayerPrefs.DeleteKey(StoryChainKey);
+                PlayerPrefs.Save();
+            }
+            return on;
+        }
+
+        private IEnumerator StoryContinueRoutine()
+        {
+            _storyLeaving = true;
+            ObjectiveHUD.Set("Ava çıkıyorsun", "");
+            RectTransform rt = TrainingHUDBuilder.CreatePanel("StoryFade", _hud.RootRect, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            rt.SetAsLastSibling();
+            Image fade = rt.GetComponent<Image>();
+            float t = 0f;
+            while (t < 1.2f)
+            {
+                t += Time.deltaTime;
+                fade.color = new Color(0f, 0f, 0f, Mathf.Clamp01(t / 1.2f));
+                yield return null;
+            }
+
+            string scene = StoryNextSceneFallback;
+            string id = StoryNextIdFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(StoryNextDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogWarning("[SwordTraining] Hikâye: " + scene + " Build Settings'te yok — hub'a dönülüyor.");
+                MiniGameSession.ReturnToHub();
+                yield break;
+            }
+            PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
+            PlayerPrefs.Save();
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
 
         private void UpdateCursorVisual(float normalizedPos)

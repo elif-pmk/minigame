@@ -13,6 +13,7 @@ namespace MiniGames.PrinceRoom
     {
         public const string SpeakerLala = "<color=#A8D8B0><b>Lala</b></color>\n";
         public const string SpeakerThought = "<color=#B9C8FF><i>Şehzade (içinden)</i></color>\n";
+        public const string SpeakerBrother = "<color=#F2CF7A><b>Ağabeyin</b></color>\n";
 
         private TextMeshProUGUI _promptText;
         private TextMeshProUGUI _controlsText;
