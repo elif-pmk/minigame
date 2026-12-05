@@ -10,12 +10,13 @@ namespace MiniGames.FinalScenes
     /// Final Sahnesi ("600 yıl sonra...") yöneticisi.
     /// Akış:
     ///   1. "600 yıl sonra..." geçiş kartı.
-    ///   2. Modern plaza ofisi: oyuncu masasının etrafına bakabilir (fok biblosu, soğumuş kahve, pencere, saat)
-    ///      ve [E] ile masasına oturur.
+    ///   2. Modern plaza ofisi: kahramanın kişiselleştirilmiş masasını keşfet (fok biblosu, tahta at,
+    ///      şiir defteri, çiftlik fotoğrafı, kulaklık, kardeşin çizimi / pano, soğumuş kahve) ve [E] ile otur.
     ///   3. Müdür gelir, plaza jargonuyla angarya işi kitler ve gider.
-    ///   4. Monitörde bitmeyen plaza/angarya soruları ardı ardına tırmanır, bildirimler ekrana yığılır.
+    ///   4. Monitörde bitmeyen plaza soruları çıkar; her soruyu işaretledikten sonra ekranda sevgili
+    ///      ("sinemaya gidelim"), anne ("eczaneden ilaç"), kardeş ("okuldan al"), baba ve iş bildirimleri yığılır.
     ///   5. Tam dorukta her şey bıçak gibi kesilir; ofis kararır.
-    ///   6. Gayipten gelen soru: "Şu an ne yapıyorsun?" (4 şık: Oyun oynuyorum / Emin değilim / Çalışıyorum / Çalışmaya çalışıyorum).
+    ///   6. Gayipten gelen soru: "Şu an ne yapıyorsun?" (4 şık).
     ///   7. Hangi şık seçilirse seçilsin: "Peki bunu neden yapıyorsun?" ve sahne biter.
     /// </summary>
     public class FinalOfficeManager : MonoBehaviour
@@ -39,6 +40,11 @@ namespace MiniGames.FinalScenes
             None,
             Desk,
             Seal,
+            WoodenHorse,
+            Notebook,
+            PhotoFrame,
+            Headphones,
+            Pinboard,
             Coffee,
             Window,
             Clock
@@ -112,7 +118,6 @@ namespace MiniGames.FinalScenes
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.fieldOfView = 66f;
 
-            // Soğuk kurumsal plaza renk tonlaması (sarayın sıcak tonlarına tam zıt)
             LocationAtmosphere.PostFx coldPlaza = new LocationAtmosphere.PostFx
             {
                 Bloom = 0.35f,
@@ -169,9 +174,8 @@ namespace MiniGames.FinalScenes
             _hud.SetGameplayUiVisible(true);
             ObjectiveHUD.Set(
                 "Masana geç",
-                "Bilgisayara bakıp " + GameInput.Hint("[E]", "[X]") + " ile otur.\nİstersen önce masandaki fok biblosuna ve etrafa bak.");
+                "Bilgisayara bakıp " + GameInput.Hint("[E]", "[X]") + " ile otur.\nİstersen önce masandaki kişisel eşyalarına göz at.");
 
-            // Oyuncu masasına oturana kadar serbest gezinti
             while (!_seatedTriggered)
             {
                 yield return null;
@@ -183,7 +187,7 @@ namespace MiniGames.FinalScenes
             // 4) Müdür gelir ve angarya işi kitler
             yield return ManagerVisitRoutine();
 
-            // 5) Bitmeyen plaza / angarya soruları ve bildirim fırtınası
+            // 5) Bitmeyen plaza soruları + her sorudan sonra yağan ailevi sıkıntılar ve iş bildirimleri
             yield return CorporateQuestionsRoutine();
 
             // 6) Kesilme + Gayipten gelen soru + "Peki bunu neden yapıyorsun?" + Bitiş
@@ -202,7 +206,6 @@ namespace MiniGames.FinalScenes
             Vector3 fromPos = cam.position;
             Quaternion fromRot = cam.rotation;
 
-            // Otururken hem monitörü hem solundaki fok biblosunu kadrajda net görsün
             Vector3 lookTarget = _env.MonitorLookPoint + new Vector3(-0.08f, -0.02f, 0f);
             Quaternion toRot = Quaternion.LookRotation((lookTarget - _env.SeatedEyePos).normalized, Vector3.up);
             yield return MoveCamera(fromPos, fromRot, _env.SeatedEyePos, toRot, 1.15f);
@@ -216,10 +219,8 @@ namespace MiniGames.FinalScenes
 
             _manager = OfficeManagerFigure.Create(transform, _env.ManagerSpawnPos, _env.ManagerWaypointPos);
 
-            // Müdür koridordan yürüyüp kübiğin açık sağ tarafına gelir
             yield return _manager.WalkTo(_env.ManagerWaypointPos, 1.85f);
 
-            // Kamera yavaşça sağa, yaklaşan müdüre döner
             Vector3 managerHeadLook = _env.ManagerStopPos + Vector3.up * 1.56f;
             Quaternion lookMgr = Quaternion.LookRotation((managerHeadLook - _env.SeatedEyePos).normalized, Vector3.up);
             Coroutine camTurn = StartCoroutine(MoveCamera(
@@ -230,7 +231,6 @@ namespace MiniGames.FinalScenes
             yield return _manager.TurnToPoint(_env.SeatedEyePos, 0.4f);
             yield return camTurn;
 
-            // Müdür konuşur ve angarya işi kitler
             _manager.SetTalking(true);
             string skipHint = GameInput.Hint("[Enter / Tıkla] Devam", "[A] Devam");
 
@@ -251,7 +251,6 @@ namespace MiniGames.FinalScenes
             _hud.HideSubtitle();
             yield return new WaitForSeconds(0.35f);
 
-            // Müdür uzaklaşırken kamera tekrar monitöre (ve fok biblosuna) döner
             StartCoroutine(ManagerLeaveRoutine());
             Quaternion backToMonitor = Quaternion.LookRotation(
                 (_env.MonitorLookPoint - _env.SeatedEyePos).normalized, Vector3.up);
@@ -276,21 +275,24 @@ namespace MiniGames.FinalScenes
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            // Ekran kenarlarına yığılacak spam bildirim konumları
-            Vector2[] spamPositions =
+            // Kurumsal pencerenin (880x540) solunda, sağında, üstünde ve altında rahat okunacak bildirim konumları
+            Vector2[] toastSlots =
             {
-                new Vector2(-640f, 340f),
-                new Vector2(650f, 320f),
-                new Vector2(-670f, -260f),
-                new Vector2(660f, -290f),
-                new Vector2(-590f, 70f),
-                new Vector2(630f, 40f),
-                new Vector2(-420f, 410f),
-                new Vector2(430f, 400f),
-                new Vector2(-360f, -380f),
-                new Vector2(390f, -370f)
+                new Vector2(695f, 345f),   // 0: Sevgilim (Soru 1 sonrası — sağ üst)
+                new Vector2(-695f, 240f),  // 1: Annem (Soru 2 sonrası — sol üst)
+                new Vector2(695f, 195f),   // 2: Müdür quick call (Soru 2 sonrası — sağ)
+                new Vector2(-695f, 90f),   // 3: Kardeşim okuldan al (Soru 3 sonrası — sol orta)
+                new Vector2(695f, 45f),    // 4: Sevgilim film başlıyor (Soru 3 sonrası — sağ orta)
+                new Vector2(-695f, -65f),  // 5: Annem cevapsız arama (Soru 4 sonrası — sol alt)
+                new Vector2(695f, -110f),  // 6: Kardeşim yağmur başladı (Soru 4 sonrası — sağ alt)
+                new Vector2(-695f, -220f), // 7: KPI/CC (Soru 4 sonrası — sol en alt)
+                new Vector2(695f, -265f),  // 8: Babam (Soru 5 sonrası — sağ en alt)
+                new Vector2(-235f, 395f),  // 9: Sevgilim bilet iptal (Soru 5 sonrası — üst sol)
+                new Vector2(235f, 395f),   // 10: Kardeşim gelmene gerek kalmadı (Final dalga — üst sağ)
+                new Vector2(-235f, -385f), // 11: Annem komşudan rica ettim (Final dalga — alt sol)
+                new Vector2(235f, -385f)   // 12: Müdür yarın 08:30 sync (Final dalga — alt sağ)
             };
-            int spamIdx = 0;
+            int slotIdx = 0;
 
             CorporateQuestion[] questions = FinalOfficeDialogueData.CorporateQuestions;
             for (int q = 0; q < questions.Length; q++)
@@ -300,59 +302,53 @@ namespace MiniGames.FinalScenes
                 _audio.PlayNotification(1f + q * 0.06f);
                 _hud.ShowCorporateQuestion(questions[q], idx => _pendingChoice = idx, shake);
 
-                // Baskı ve stres vinyeti her soruda biraz daha koyulaşır
-                _hud.SetVignette(Mathf.Lerp(0.30f, 0.72f, (float)q / (questions.Length - 1)), 0.7f);
-
-                // 3. sorudan itibaren etrafta spam bildirimler patlamaya başlar
-                if (q >= 2 && spamIdx < spamPositions.Length)
-                {
-                    int burst = q >= 4 ? 3 : (q == 3 ? 2 : 1);
-                    for (int b = 0; b < burst && spamIdx < spamPositions.Length; b++)
-                    {
-                        int textIdx = spamIdx % FinalOfficeDialogueData.SpamToastTitles.Length;
-                        _hud.SpawnSpamToast(
-                            FinalOfficeDialogueData.SpamToastTitles[textIdx],
-                            FinalOfficeDialogueData.SpamToastBodies[textIdx],
-                            spamPositions[spamIdx],
-                            urgentColor: (spamIdx % 2 == 1));
-                        _audio.PlaySpamAlert(1.05f + spamIdx * 0.04f);
-                        spamIdx++;
-                    }
-                }
+                _hud.SetVignette(Mathf.Lerp(0.28f, 0.74f, (float)q / (questions.Length - 1)), 0.7f);
 
                 while (_pendingChoice < 0)
                 {
                     yield return null;
                 }
 
-                // Cevap verdikçe bekleme süresi kısalır — nefes aldırmayan döngü
-                float pause = Mathf.Lerp(0.36f, 0.12f, (float)q / (questions.Length - 1));
-                yield return new WaitForSeconds(pause);
+                // İşaretlenen sorudan hemen sonra ailevi sıkıntılar + iş bildirimleri ekrana düşer!
+                NotificationToast[] toasts = questions[q].AfterAnswerToasts;
+                if (toasts != null && toasts.Length > 0)
+                {
+                    for (int t = 0; t < toasts.Length; t++)
+                    {
+                        Vector2 pos = toastSlots[slotIdx % toastSlots.Length];
+                        slotIdx++;
+                        _hud.SpawnNotificationToast(toasts[t], pos);
+                        _audio.PlaySpamAlert(1.0f + slotIdx * 0.03f);
+                        yield return new WaitForSeconds(t < toasts.Length - 1 ? 0.55f : 0.95f);
+                    }
+                }
+                else
+                {
+                    yield return new WaitForSeconds(0.35f);
+                }
             }
 
-            // Son taşma anı: kalan tüm bildirimler art arda yağar...
-            _hud.SetVignette(0.92f, 0.6f);
-            while (spamIdx < spamPositions.Length)
+            // Son taşma: sevgili, kardeş, anne vazgeçerken müdür yeni toplantı ekler...
+            _hud.SetVignette(0.92f, 0.9f);
+            NotificationToast[] finalToasts = FinalOfficeDialogueData.FinalOverloadToasts;
+            for (int i = 0; i < finalToasts.Length; i++)
             {
-                int textIdx = spamIdx % FinalOfficeDialogueData.SpamToastTitles.Length;
-                _hud.SpawnSpamToast(
-                    FinalOfficeDialogueData.SpamToastTitles[textIdx],
-                    FinalOfficeDialogueData.SpamToastBodies[textIdx],
-                    spamPositions[spamIdx],
-                    urgentColor: true);
-                _audio.PlaySpamAlert(1.25f + spamIdx * 0.03f);
-                spamIdx++;
-                yield return new WaitForSeconds(0.16f);
+                Vector2 pos = toastSlots[slotIdx % toastSlots.Length];
+                slotIdx++;
+                _hud.SpawnNotificationToast(finalToasts[i], pos);
+                _audio.PlaySpamAlert(1.22f + i * 0.05f);
+                yield return new WaitForSeconds(0.65f);
             }
 
-            yield return new WaitForSeconds(0.45f);
+            // Oyuncunun ekrandaki son mesajları görebilmesi için kısa ama ağır bir an
+            yield return new WaitForSeconds(1.35f);
         }
 
         private IEnumerator VoidFinaleRoutine()
         {
             _state = State.VoidMoment;
 
-            // ANİ KESİLME — bütün kurumsal gürültü ve ışıklar bıçak gibi kesilir
+            // ANİ KESİLME — bütün kurumsal gürültü, bildirimler ve ışıklar bıçak gibi kesilir
             _hud.HideCorporateQuestion();
             _hud.ClearSpamToasts();
             _hud.HideSubtitle();
@@ -363,7 +359,6 @@ namespace MiniGames.FinalScenes
             _hud.SetFadeImmediate(0.92f);
             _audio.PlayBlackoutCut();
 
-            // Ağır sessizlik
             yield return new WaitForSeconds(1.8f);
 
             // Gayipten gelen soru: "Şu an ne yapıyorsun?"
@@ -387,7 +382,6 @@ namespace MiniGames.FinalScenes
                 ? FinalOfficeDialogueData.VoidOptions[_pendingChoice]
                 : "";
 
-            // Hangi şıkkı seçerse seçsin hepsi yavaşça silinir ve ekran tam siyaha çöker
             yield return new WaitForSeconds(0.35f);
             StartCoroutine(FadeAction(a => _hud.SetVoidOptionsAlpha(a), 1f, 0f, 0.85f));
             yield return FadeAction(a => _hud.SetVoidQuestionAlpha(a), 1f, 0f, 1.0f);
@@ -401,12 +395,10 @@ namespace MiniGames.FinalScenes
             yield return FadeAction(a => _hud.SetPunchlineAlpha(a), 1f, 0f, 1.8f);
             yield return new WaitForSeconds(1.1f);
 
-            // İlerlemeyi kaydet
             PlayerPrefs.SetInt(PrefsCompletedKey, 1);
             PlayerPrefs.SetString(PrefsAnswerKey, chosenText);
             PlayerPrefs.Save();
 
-            // Sakin kapanış ("— SON —")
             _state = State.Ended;
             yield return FadeAction(a => _hud.SetEndAlpha(a), 0f, 1f, 1.3f);
         }
@@ -490,14 +482,29 @@ namespace MiniGames.FinalScenes
                 case LookTarget.Seal:
                     StartCoroutine(InspectSealRoutine());
                     break;
+                case LookTarget.WoodenHorse:
+                    StartCoroutine(InspectWoodenHorseRoutine());
+                    break;
+                case LookTarget.Notebook:
+                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetNotebookThought(), 5.0f));
+                    break;
+                case LookTarget.PhotoFrame:
+                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetPhotoThought(), 5.0f));
+                    break;
+                case LookTarget.Headphones:
+                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetHeadphonesThought(), 4.8f));
+                    break;
+                case LookTarget.Pinboard:
+                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetPinboardThought(), 5.2f));
+                    break;
                 case LookTarget.Coffee:
-                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetCoffeeThought(), 4.6f));
+                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetCoffeeThought(), 4.8f));
                     break;
                 case LookTarget.Window:
                     StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetWindowThought(), 4.6f));
                     break;
                 case LookTarget.Clock:
-                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetClockThought(), 4.2f));
+                    StartCoroutine(ShowThoughtRoutine(FinalOfficeDialogueData.GetClockThought(), 4.6f));
                     break;
             }
         }
@@ -510,6 +517,35 @@ namespace MiniGames.FinalScenes
             if (_env.SealFigurine != null) _env.SealFigurine.PlayHappyWiggle();
             _hud.ShowSubtitle(FinalOfficeDialogueData.SpeakerThought + "<i>" + FinalOfficeDialogueData.GetSealThought() + "</i>", 5.2f);
             yield return new WaitForSeconds(1.2f);
+            _inspectBusy = false;
+        }
+
+        private IEnumerator InspectWoodenHorseRoutine()
+        {
+            _inspectBusy = true;
+            _hud.SetPrompt(null);
+            _hud.ShowSubtitle(FinalOfficeDialogueData.SpeakerThought + "<i>" + FinalOfficeDialogueData.GetWoodenHorseThought() + "</i>", 5.2f);
+
+            Transform horse = _env.WoodenHorseTransform;
+            if (horse != null)
+            {
+                Quaternion baseRot = horse.localRotation;
+                float t = 0f;
+                while (t < 1.1f)
+                {
+                    t += Time.deltaTime;
+                    float k = Mathf.Clamp01(t / 1.1f);
+                    float rock = Mathf.Sin(k * Mathf.PI * 4f) * 10f * (1f - k);
+                    horse.localRotation = baseRot * Quaternion.Euler(rock, 0f, 0f);
+                    yield return null;
+                }
+                horse.localRotation = baseRot;
+            }
+            else
+            {
+                yield return new WaitForSeconds(1.0f);
+            }
+
             _inspectBusy = false;
         }
 
@@ -532,13 +568,17 @@ namespace MiniGames.FinalScenes
             LookTarget best = LookTarget.None;
             float bestScore = 0f;
 
-            // Fok biblosuna biraz öncelik/hassasiyet verelim ki yakından bakınca rahat seçilsin
             if (_env.SealFigurine != null)
             {
-                Consider(LookTarget.Seal, _env.SealFigurine.GetLookCenter(), 2.2f, 0.94f, 0.08f);
+                Consider(LookTarget.Seal, _env.SealFigurine.GetLookCenter(), 2.2f, 0.96f, 0.09f);
             }
-            Consider(LookTarget.Coffee, _env.CoffeeInteractPoint, 2.2f, 0.94f, 0.04f);
-            Consider(LookTarget.Desk, _env.DeskInteractPoint, interactDistance, 0.84f, 0f);
+            Consider(LookTarget.WoodenHorse, _env.WoodenHorseInteractPoint, 2.2f, 0.97f, 0.08f);
+            Consider(LookTarget.Notebook, _env.NotebookInteractPoint, 2.1f, 0.96f, 0.07f);
+            Consider(LookTarget.PhotoFrame, _env.PhotoInteractPoint, 2.3f, 0.96f, 0.06f);
+            Consider(LookTarget.Headphones, _env.HeadphonesInteractPoint, 2.2f, 0.96f, 0.06f);
+            Consider(LookTarget.Pinboard, _env.PinboardInteractPoint, 2.5f, 0.95f, 0.05f);
+            Consider(LookTarget.Coffee, _env.CoffeeInteractPoint, 2.2f, 0.95f, 0.04f);
+            Consider(LookTarget.Desk, _env.DeskInteractPoint, interactDistance, 0.85f, 0f);
             Consider(LookTarget.Window, _env.WindowInteractPoint, 3.6f, 0.86f, 0f);
             Consider(LookTarget.Clock, _env.ClockInteractPoint, 6.2f, 0.96f, 0f);
 
@@ -566,7 +606,12 @@ namespace MiniGames.FinalScenes
             {
                 case LookTarget.Desk: return GameInput.Hint("[E] Masana otur", "[X] Masana otur");
                 case LookTarget.Seal: return GameInput.Hint("[E] Fok biblosu", "[X] Fok biblosu");
-                case LookTarget.Coffee: return GameInput.Hint("[E] Soğumuş kahve", "[X] Soğumuş kahve");
+                case LookTarget.WoodenHorse: return GameInput.Hint("[E] Tahta at", "[X] Tahta at");
+                case LookTarget.Notebook: return GameInput.Hint("[E] Şiir defteri", "[X] Şiir defteri");
+                case LookTarget.PhotoFrame: return GameInput.Hint("[E] Çiftlik fotoğrafı", "[X] Çiftlik fotoğrafı");
+                case LookTarget.Headphones: return GameInput.Hint("[E] Kulaklık", "[X] Kulaklık");
+                case LookTarget.Pinboard: return GameInput.Hint("[E] Pano notları", "[X] Pano notları");
+                case LookTarget.Coffee: return GameInput.Hint("[E] Kahve ve adaçayı", "[X] Kahve ve adaçayı");
                 case LookTarget.Window: return GameInput.Hint("[E] Pencereden bak", "[X] Pencereden bak");
                 case LookTarget.Clock: return GameInput.Hint("[E] Saate bak", "[X] Saate bak");
                 default: return null;
@@ -677,7 +722,6 @@ namespace MiniGames.FinalScenes
                 }
             }
 
-            // Oda sınırları içinde tut
             pos.x = Mathf.Clamp(pos.x, -4.6f, 4.6f);
             pos.z = Mathf.Clamp(pos.z, -4.0f, 4.9f);
 

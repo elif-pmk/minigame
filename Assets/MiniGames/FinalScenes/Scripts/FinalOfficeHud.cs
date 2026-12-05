@@ -12,7 +12,7 @@ namespace MiniGames.FinalScenes
     /// - Nişan noktası, etkileşim ipucu, altyazı kutusu
     /// - Ekran kenar kararması (stres/baskı vinyeti)
     /// - Kurumsal plaza soru penceresi (4 seçenekli — fare, 1-4 tuşları veya oyun kolu)
-    /// - Üst üste yığılan spam bildirim baloncukları
+    /// - Her sorudan sonra ekrana yığılan ailevi/kişisel sıkıntılar + iş bildirimleri
     /// - Zaman atlaması kartı ("600 yıl sonra…")
     /// - Gayipten gelen soru ("Şu an ne yapıyorsun?") ve 4 çıplak şık
     /// - Son vuruş ("Peki bunu neden yapıyorsun?") ve sakin kapanış ekranı
@@ -50,9 +50,9 @@ namespace MiniGames.FinalScenes
         private Vector2 _corpBasePos;
         private float _corpShakeTimer;
 
-        // Üst üste yığılan spam bildirimleri
-        private RectTransform _spamContainer;
-        private readonly List<GameObject> _spamToasts = new List<GameObject>();
+        // Üst üste yığılan iş + ailevi/kişisel bildirimler
+        private RectTransform _toastContainer;
+        private readonly List<GameObject> _activeToasts = new List<GameObject>();
 
         // Karartma perdesi
         private Image _fadeImage;
@@ -109,8 +109,8 @@ namespace MiniGames.FinalScenes
 
             BuildGameplayWidgets();
             BuildVignette();
-            BuildSpamContainer();
             BuildCorporateModal();
+            BuildToastContainer();
             BuildFadeAndCards();
             BuildVoidOverlay();
         }
@@ -189,15 +189,16 @@ namespace MiniGames.FinalScenes
             bar.GetComponent<Image>().raycastTarget = false;
         }
 
-        private void BuildSpamContainer()
+        private void BuildToastContainer()
         {
-            GameObject go = new GameObject("SpamToastsContainer");
+            // Bildirimler kurumsal pencerenin kenarlarında açıkça okunabilsin diye modal'ın üst katmanında durur (raycastTarget kapalı)
+            GameObject go = new GameObject("NotificationsContainer");
             go.transform.SetParent(_root, false);
-            _spamContainer = go.AddComponent<RectTransform>();
-            _spamContainer.anchorMin = Vector2.zero;
-            _spamContainer.anchorMax = Vector2.one;
-            _spamContainer.offsetMin = Vector2.zero;
-            _spamContainer.offsetMax = Vector2.zero;
+            _toastContainer = go.AddComponent<RectTransform>();
+            _toastContainer.anchorMin = Vector2.zero;
+            _toastContainer.anchorMax = Vector2.one;
+            _toastContainer.offsetMin = Vector2.zero;
+            _toastContainer.offsetMax = Vector2.zero;
         }
 
         private void BuildCorporateModal()
@@ -206,7 +207,7 @@ namespace MiniGames.FinalScenes
             _corpRoot = TrainingHUDBuilder.CreatePanel(
                 "CorporateModal", _root,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                _corpBasePos, new Vector2(960f, 560f), new Color(0.95f, 0.96f, 0.98f, 0.98f));
+                _corpBasePos, new Vector2(880f, 540f), new Color(0.95f, 0.96f, 0.98f, 0.98f));
 
             _corpGroup = _corpRoot.gameObject.AddComponent<CanvasGroup>();
 
@@ -214,46 +215,46 @@ namespace MiniGames.FinalScenes
             RectTransform header = TrainingHUDBuilder.CreatePanel(
                 "HeaderBar", _corpRoot,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                Vector2.zero, new Vector2(0f, 64f), new Color(0.11f, 0.21f, 0.36f, 1f));
+                Vector2.zero, new Vector2(0f, 62f), new Color(0.11f, 0.21f, 0.36f, 1f));
             header.GetComponent<Image>().raycastTarget = false;
 
             _corpAppTitle = TrainingHUDBuilder.CreateText(
-                "AppTitle", header, "Kurumsal Portal", 24f, FontStyles.Bold, Color.white,
+                "AppTitle", header, "Kurumsal Portal", 23f, FontStyles.Bold, Color.white,
                 TextAlignmentOptions.MidlineLeft,
                 new Vector2(0f, 0f), new Vector2(0.75f, 1f), new Vector2(0f, 0.5f),
-                new Vector2(26f, 0f), Vector2.zero);
+                new Vector2(24f, 0f), Vector2.zero);
 
             RectTransform badgeBg = TrainingHUDBuilder.CreatePanel(
                 "BadgeBg", header,
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(-22f, 0f), new Vector2(126f, 36f), new Color(0.84f, 0.22f, 0.22f, 1f));
+                new Vector2(-20f, 0f), new Vector2(122f, 34f), new Color(0.84f, 0.22f, 0.22f, 1f));
             badgeBg.GetComponent<Image>().raycastTarget = false;
 
             _corpBadge = TrainingHUDBuilder.CreateText(
-                "BadgeText", badgeBg, "ACİL", 18f, FontStyles.Bold, Color.white,
+                "BadgeText", badgeBg, "ACİL", 17f, FontStyles.Bold, Color.white,
                 TextAlignmentOptions.Center,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
                 Vector2.zero, Vector2.zero);
 
             _corpSender = TrainingHUDBuilder.CreateText(
-                "Sender", _corpRoot, "", 21f, FontStyles.Bold, new Color(0.24f, 0.32f, 0.44f, 1f),
+                "Sender", _corpRoot, "", 20f, FontStyles.Bold, new Color(0.24f, 0.32f, 0.44f, 1f),
                 TextAlignmentOptions.TopLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -84f), new Vector2(-64f, 36f));
+                new Vector2(0f, -80f), new Vector2(-60f, 34f));
 
             _corpQuestionText = TrainingHUDBuilder.CreateText(
-                "QuestionBody", _corpRoot, "", 28f, FontStyles.Normal, new Color(0.11f, 0.13f, 0.17f, 1f),
+                "QuestionBody", _corpRoot, "", 26f, FontStyles.Normal, new Color(0.11f, 0.13f, 0.17f, 1f),
                 TextAlignmentOptions.TopLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -132f), new Vector2(-64f, 185f));
+                new Vector2(0f, -124f), new Vector2(-60f, 180f));
 
             // 2x2 seçenek butonları
             Vector2[] btnPositions =
             {
-                new Vector2(-225f, 134f),
-                new Vector2(225f, 134f),
-                new Vector2(-225f, 56f),
-                new Vector2(225f, 56f)
+                new Vector2(-208f, 130f),
+                new Vector2(208f, 130f),
+                new Vector2(-208f, 54f),
+                new Vector2(208f, 54f)
             };
 
             for (int i = 0; i < 4; i++)
@@ -262,14 +263,14 @@ namespace MiniGames.FinalScenes
                 Button btn = TrainingHUDBuilder.CreateButton(
                     "CorpOption_" + (i + 1), _corpRoot, "",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    btnPositions[i], new Vector2(425f, 62f),
+                    btnPositions[i], new Vector2(394f, 60f),
                     new Color(0.16f, 0.28f, 0.46f, 1f),
                     () => SelectCorporateOption(idx));
                 _corpButtons[i] = btn;
                 _corpButtonLabels[i] = btn.GetComponentInChildren<TextMeshProUGUI>();
                 if (_corpButtonLabels[i] != null)
                 {
-                    _corpButtonLabels[i].fontSize = 22f;
+                    _corpButtonLabels[i].fontSize = 21f;
                     _corpButtonLabels[i].fontStyle = FontStyles.Normal;
                 }
             }
@@ -280,7 +281,7 @@ namespace MiniGames.FinalScenes
                 17f, FontStyles.Italic, new Color(0.42f, 0.47f, 0.55f, 1f),
                 TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 14f), new Vector2(880f, 28f));
+                new Vector2(0f, 12f), new Vector2(820f, 28f));
 
             _corpRoot.gameObject.SetActive(false);
         }
@@ -500,7 +501,7 @@ namespace MiniGames.FinalScenes
         }
 
         // ------------------------------------------------------------------
-        // Kurumsal soru penceresi ve spam bildirimleri
+        // Kurumsal soru penceresi ve ailevi/iş bildirim baloncukları
         // ------------------------------------------------------------------
 
         public void ShowCorporateQuestion(CorporateQuestion q, Action<int> onChosen, bool shake)
@@ -542,46 +543,86 @@ namespace MiniGames.FinalScenes
             if (_corpRoot != null) _corpRoot.gameObject.SetActive(false);
         }
 
-        public void SpawnSpamToast(string title, string body, Vector2 anchoredPos, bool urgentColor)
+        /// <summary>
+        /// Ekrana yeni bir iş ya da kişisel/ailevi telefon bildirimi ekler.
+        /// Kişisel mesajlar sıcak koyu telefon kartı + yeşil/kehribar şeritle, cevapsız aramalar kızıl kartla belirir.
+        /// </summary>
+        public void SpawnNotificationToast(NotificationToast item, Vector2 anchoredPos)
         {
-            if (_spamContainer == null) return;
+            if (_toastContainer == null) return;
+
+            Color bgColor;
+            Color accentColor;
+            Color senderColor;
+            Color bodyColor;
+            string tagPrefix;
+
+            switch (item.Kind)
+            {
+                case ToastKind.PersonalMessage:
+                    bgColor = new Color(0.11f, 0.14f, 0.16f, 0.96f);
+                    accentColor = new Color(0.24f, 0.78f, 0.48f, 1f); // Sıcak telefon mesajı yeşili
+                    senderColor = new Color(0.56f, 0.94f, 0.72f, 1f);
+                    bodyColor = new Color(0.95f, 0.96f, 0.97f, 1f);
+                    tagPrefix = "[TELEFON] ";
+                    break;
+                case ToastKind.MissedCall:
+                    bgColor = new Color(0.20f, 0.08f, 0.10f, 0.97f);
+                    accentColor = new Color(0.95f, 0.30f, 0.30f, 1f);
+                    senderColor = new Color(1.00f, 0.62f, 0.62f, 1f);
+                    bodyColor = new Color(0.98f, 0.93f, 0.93f, 1f);
+                    tagPrefix = "[ARAMA] ";
+                    break;
+                case ToastKind.CorporateUrgent:
+                    bgColor = new Color(0.99f, 0.94f, 0.94f, 0.97f);
+                    accentColor = new Color(0.84f, 0.20f, 0.20f, 1f);
+                    senderColor = new Color(0.72f, 0.14f, 0.14f, 1f);
+                    bodyColor = new Color(0.15f, 0.17f, 0.22f, 1f);
+                    tagPrefix = "";
+                    break;
+                default:
+                    bgColor = new Color(0.95f, 0.96f, 0.98f, 0.96f);
+                    accentColor = new Color(0.16f, 0.34f, 0.58f, 1f);
+                    senderColor = new Color(0.14f, 0.24f, 0.40f, 1f);
+                    bodyColor = new Color(0.15f, 0.17f, 0.22f, 1f);
+                    tagPrefix = "";
+                    break;
+            }
+
             RectTransform toast = TrainingHUDBuilder.CreatePanel(
-                "SpamToast_" + _spamToasts.Count, _spamContainer,
+                "Toast_" + _activeToasts.Count, _toastContainer,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                anchoredPos, new Vector2(390f, 108f),
-                urgentColor ? new Color(0.99f, 0.94f, 0.94f, 0.97f) : new Color(0.95f, 0.96f, 0.98f, 0.96f));
+                anchoredPos, new Vector2(445f, 126f), bgColor);
             toast.GetComponent<Image>().raycastTarget = false;
 
             RectTransform bar = TrainingHUDBuilder.CreatePanel(
                 "ToastAccent", toast,
                 new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-                Vector2.zero, new Vector2(8f, 0f),
-                urgentColor ? new Color(0.84f, 0.20f, 0.20f, 1f) : new Color(0.16f, 0.34f, 0.58f, 1f));
+                Vector2.zero, new Vector2(9f, 0f), accentColor);
             bar.GetComponent<Image>().raycastTarget = false;
 
             TrainingHUDBuilder.CreateText(
-                "ToastTitle", toast, title, 18f, FontStyles.Bold,
-                urgentColor ? new Color(0.72f, 0.14f, 0.14f, 1f) : new Color(0.14f, 0.24f, 0.40f, 1f),
+                "ToastTitle", toast, tagPrefix + item.Sender, 17f, FontStyles.Bold, senderColor,
                 TextAlignmentOptions.TopLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(10f, -12f), new Vector2(-36f, 28f));
+                new Vector2(12f, -12f), new Vector2(-38f, 26f));
 
             TrainingHUDBuilder.CreateText(
-                "ToastBody", toast, body, 19f, FontStyles.Normal, new Color(0.15f, 0.17f, 0.22f, 1f),
+                "ToastBody", toast, item.Body, 18.5f, FontStyles.Normal, bodyColor,
                 TextAlignmentOptions.TopLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(10f, -42f), new Vector2(-36f, 56f));
+                new Vector2(12f, -40f), new Vector2(-38f, 76f));
 
-            _spamToasts.Add(toast.gameObject);
+            _activeToasts.Add(toast.gameObject);
         }
 
         public void ClearSpamToasts()
         {
-            for (int i = 0; i < _spamToasts.Count; i++)
+            for (int i = 0; i < _activeToasts.Count; i++)
             {
-                if (_spamToasts[i] != null) UnityEngine.Object.Destroy(_spamToasts[i]);
+                if (_activeToasts[i] != null) UnityEngine.Object.Destroy(_activeToasts[i]);
             }
-            _spamToasts.Clear();
+            _activeToasts.Clear();
         }
 
         // ------------------------------------------------------------------

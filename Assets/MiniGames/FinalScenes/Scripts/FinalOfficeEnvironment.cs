@@ -7,9 +7,9 @@ namespace MiniGames.FinalScenes
 {
     /// <summary>
     /// 600 yıl sonraki modern kurumsal plaza ofisi.
-    /// Prosedürel URP materyalleri ve dokularıyla kurulur: karo halı, asma tavan, soğuk floresan paneller,
-    /// kübik bölmeler, şehir gökdelen manzaralı cam cephe, çalışma masası, parlayan rapor monitörü,
-    /// soğumuş karton kahve, masa lambası ve masanın baş köşesinde sevimli beyaz fok biblosu.
+    /// Soğuk floresanlı gri ofisin tam ortasında, kahramanın oyun boyunca tanınan kişiliğini
+    /// (hayvan sevgisi, gizli şiir/müzik tutkusu, çocukluk tahta atı, anne şefkati ve aile bağları)
+    /// yansıtan sıcak ve kişiselleştirilmiş bir çalışma masası kurulur.
     /// </summary>
     public class FinalOfficeEnvironment : MonoBehaviour
     {
@@ -21,6 +21,11 @@ namespace MiniGames.FinalScenes
         public Vector3 SeatedEyePos { get; private set; }
         public Vector3 MonitorLookPoint { get; private set; }
         public Vector3 DeskInteractPoint { get; private set; }
+        public Vector3 WoodenHorseInteractPoint { get; private set; }
+        public Vector3 NotebookInteractPoint { get; private set; }
+        public Vector3 PhotoInteractPoint { get; private set; }
+        public Vector3 HeadphonesInteractPoint { get; private set; }
+        public Vector3 PinboardInteractPoint { get; private set; }
         public Vector3 CoffeeInteractPoint { get; private set; }
         public Vector3 WindowInteractPoint { get; private set; }
         public Vector3 ClockInteractPoint { get; private set; }
@@ -28,6 +33,7 @@ namespace MiniGames.FinalScenes
         public Vector3 ManagerWaypointPos { get; private set; }
         public Vector3 ManagerStopPos { get; private set; }
         public OfficeSealFigurine SealFigurine { get; private set; }
+        public Transform WoodenHorseTransform { get; private set; }
 
         private readonly List<Light> _officeLights = new List<Light>();
         private readonly List<float> _officeLightIntensities = new List<float>();
@@ -58,8 +64,13 @@ namespace MiniGames.FinalScenes
             PlayerSpawn = new Vector3(0.42f, 0f, -0.58f);
             SeatedEyePos = new Vector3(0.02f, 1.24f, 0.56f);
             MonitorLookPoint = new Vector3(0.06f, 1.07f, 1.56f);
-            DeskInteractPoint = new Vector3(0.06f, 1.02f, 1.48f);
-            CoffeeInteractPoint = new Vector3(0.62f, 0.84f, 1.18f);
+            DeskInteractPoint = new Vector3(0.08f, 1.04f, 1.56f);
+            WoodenHorseInteractPoint = new Vector3(-0.22f, 0.83f, 1.44f);
+            NotebookInteractPoint = new Vector3(-0.44f, 0.78f, 1.07f);
+            PhotoInteractPoint = new Vector3(-0.56f, 0.87f, 1.60f);
+            HeadphonesInteractPoint = new Vector3(0.68f, 0.81f, 1.36f);
+            PinboardInteractPoint = new Vector3(-0.48f, 1.17f, 1.77f);
+            CoffeeInteractPoint = new Vector3(0.66f, 0.84f, 1.12f);
             WindowInteractPoint = new Vector3(4.9f, 1.55f, 1.35f);
             ClockInteractPoint = new Vector3(0.0f, 2.38f, 5.25f);
 
@@ -109,7 +120,7 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Ceiling", PrimitiveType.Cube, root,
                 new Vector3(0f, 3.25f, 0.5f), Vector3.zero, new Vector3(10.8f, 0.2f, 10.4f), ceilingGrid, false);
 
-            // Sol duvar (X = -5.2), arka duvar (Z = -4.5), ön duvar (Z = 5.5)
+            // Sol, arka ve ön duvarlar
             TrainingVisualUtils.CreatePart("Wall_West", PrimitiveType.Cube, root,
                 new Vector3(-5.25f, 1.58f, 0.5f), Vector3.zero, new Vector3(0.3f, 3.25f, 10.4f), wallPlaster, false);
             TrainingVisualUtils.CreatePart("Wall_South", PrimitiveType.Cube, root,
@@ -117,12 +128,12 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Wall_North", PrimitiveType.Cube, root,
                 new Vector3(0f, 1.58f, 5.55f), Vector3.zero, new Vector3(10.8f, 3.25f, 0.3f), accentWall, false);
 
-            // Sağ cephe: tabandan tavana plaza cam duvarı (korkuluk alt/üst + alüminyum dikmeler)
+            // Sağ cephe: tabandan tavana plaza cam duvarı
             TrainingVisualUtils.CreatePart("WindowSill_East", PrimitiveType.Cube, root,
                 new Vector3(5.15f, 0.32f, 0.5f), Vector3.zero, new Vector3(0.24f, 0.64f, 10.4f), aluminum, false);
             TrainingVisualUtils.CreatePart("WindowHeader_East", PrimitiveType.Cube, root,
                 new Vector3(5.15f, 2.98f, 0.5f), Vector3.zero, new Vector3(0.24f, 0.34f, 10.4f), aluminum, false);
-            // Cam çarpışma engeli (görünmez duvar)
+
             GameObject glassCol = new GameObject("WindowCollider_East");
             glassCol.transform.SetParent(root, false);
             glassCol.transform.localPosition = new Vector3(5.15f, 1.6f, 0.5f);
@@ -138,17 +149,15 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Transom_East", PrimitiveType.Cube, root,
                 new Vector3(5.12f, 2.15f, 0.5f), Vector3.zero, new Vector3(0.08f, 0.07f, 10.2f), aluminum);
 
-            // Süpürgelikler
+            // Süpürgelikler & kolon
             TrainingVisualUtils.CreatePart("Skirting_West", PrimitiveType.Cube, root,
                 new Vector3(-5.08f, 0.06f, 0.5f), Vector3.zero, new Vector3(0.04f, 0.12f, 10.2f), aluminum);
             TrainingVisualUtils.CreatePart("Skirting_North", PrimitiveType.Cube, root,
                 new Vector3(0f, 0.06f, 5.38f), Vector3.zero, new Vector3(10.2f, 0.12f, 0.04f), aluminum);
-
-            // Beton plaza kolonu
             TrainingVisualUtils.CreatePart("Column_NW", PrimitiveType.Cube, root,
                 new Vector3(-2.6f, 1.58f, 3.8f), Vector3.zero, new Vector3(0.45f, 3.16f, 0.45f), pillarMat, false);
 
-            // Tavan LED floresan panelleri (2 sıra × 3 panel)
+            // Tavan LED floresan panelleri
             float[] panelX = { -2.1f, 0.4f, 3.0f };
             float[] panelZ = { -1.5f, 1.6f };
             for (int ix = 0; ix < panelX.Length; ix++)
@@ -163,10 +172,7 @@ namespace MiniGames.FinalScenes
                 }
             }
 
-            // Ön duvarda saat (18:47 — mesai bitmiş ama herkes hâlâ masada)
             BuildWallClock(root, new Vector3(0f, 2.38f, 5.36f));
-
-            // Ön duvarda kurumsal "MİSYON / VİZYON" çerçeveli poster
             BuildCorporatePoster(root, new Vector3(-2.85f, 1.75f, 5.37f));
             BuildCorporatePoster(root, new Vector3(2.85f, 1.75f, 5.37f));
         }
@@ -187,7 +193,6 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Face", PrimitiveType.Cylinder, clock.transform,
                 new Vector3(0f, 0f, -0.015f), new Vector3(90f, 0f, 0f), new Vector3(0.39f, 0.012f, 0.39f), face);
 
-            // Saat işaretleri
             for (int h = 0; h < 12; h++)
             {
                 float ang = h * 30f * Mathf.Deg2Rad;
@@ -196,7 +201,6 @@ namespace MiniGames.FinalScenes
                     p, new Vector3(0f, 0f, -h * 30f), new Vector3(0.008f, h % 3 == 0 ? 0.028f : 0.014f, 0.006f), hand);
             }
 
-            // Akrep (~6:47 -> ~203 derece), Yelkovan (47 dk -> 282 derece)
             TrainingVisualUtils.CreatePart("HourHand", PrimitiveType.Cube, clock.transform,
                 new Vector3(-0.02f, -0.045f, -0.03f), new Vector3(0f, 0f, -203f), new Vector3(0.014f, 0.10f, 0.006f), hand);
             TrainingVisualUtils.CreatePart("MinuteHand", PrimitiveType.Cube, clock.transform,
@@ -220,7 +224,6 @@ namespace MiniGames.FinalScenes
                 Vector3.zero, Vector3.zero, new Vector3(0.82f, 1.08f, 0.03f), frame);
             TrainingVisualUtils.CreatePart("Mat", PrimitiveType.Cube, poster.transform,
                 new Vector3(0f, 0f, -0.014f), Vector3.zero, new Vector3(0.74f, 0.98f, 0.01f), paper);
-            // Yükselen kurumsal grafik çubukları motifi
             TrainingVisualUtils.CreatePart("Bar1", PrimitiveType.Cube, poster.transform,
                 new Vector3(-0.18f, -0.14f, -0.022f), Vector3.zero, new Vector3(0.10f, 0.22f, 0.006f), barBlue);
             TrainingVisualUtils.CreatePart("Bar2", PrimitiveType.Cube, poster.transform,
@@ -232,7 +235,7 @@ namespace MiniGames.FinalScenes
         }
 
         // ------------------------------------------------------------------
-        // Cam dışındaki plaza gökdelenleri (akşam karanlığında yanan pencereler)
+        // Cam dışındaki plaza gökdelenleri
         // ------------------------------------------------------------------
 
         private void BuildCitySkyline(Transform root)
@@ -263,7 +266,6 @@ namespace MiniGames.FinalScenes
                 TrainingVisualUtils.CreatePart("Tower_" + i, PrimitiveType.Cube, city.transform,
                     bPos, Vector3.zero, new Vector3(w * 0.7f, h, w), i % 2 == 0 ? towerDark : towerMid);
 
-                // Karşı binaların ışıklı ofis pencereleri
                 float faceX = bPos.x - w * 0.36f;
                 for (int row = 0; row < 10; row++)
                 {
@@ -281,7 +283,7 @@ namespace MiniGames.FinalScenes
         }
 
         // ------------------------------------------------------------------
-        // Oyuncunun çalışma masası, kübik bölme, monitör, kahve & FOK BİBLOSU
+        // Oyuncunun KİŞİSELLEŞTİRİLMİŞ çalışma masası (kahramanın kişiliği)
         // ------------------------------------------------------------------
 
         private void BuildPlayerWorkstation(Transform root)
@@ -306,33 +308,32 @@ namespace MiniGames.FinalScenes
 
             // Masa tablası (Z = 1.35, üst yüzey Y = 0.76)
             TrainingVisualUtils.CreatePart("DeskTop", PrimitiveType.Cube, station.transform,
-                new Vector3(0f, 0.74f, 1.35f), Vector3.zero, new Vector3(1.72f, 0.04f, 0.82f), deskTop, false);
+                new Vector3(0f, 0.74f, 1.35f), Vector3.zero, new Vector3(1.76f, 0.04f, 0.84f), deskTop, false);
 
-            // Masa ayakları ve modüler ön panel
             for (int side = -1; side <= 1; side += 2)
             {
                 TrainingVisualUtils.CreatePart("DeskLegF_" + side, PrimitiveType.Cube, station.transform,
-                    new Vector3(side * 0.80f, 0.36f, 1.70f), Vector3.zero, new Vector3(0.05f, 0.72f, 0.05f), deskMetal);
+                    new Vector3(side * 0.82f, 0.36f, 1.71f), Vector3.zero, new Vector3(0.05f, 0.72f, 0.05f), deskMetal);
                 TrainingVisualUtils.CreatePart("DeskLegB_" + side, PrimitiveType.Cube, station.transform,
-                    new Vector3(side * 0.80f, 0.36f, 1.00f), Vector3.zero, new Vector3(0.05f, 0.72f, 0.05f), deskMetal);
+                    new Vector3(side * 0.82f, 0.36f, 0.99f), Vector3.zero, new Vector3(0.05f, 0.72f, 0.05f), deskMetal);
                 TrainingVisualUtils.CreatePart("DeskSideBar_" + side, PrimitiveType.Cube, station.transform,
-                    new Vector3(side * 0.80f, 0.05f, 1.35f), Vector3.zero, new Vector3(0.04f, 0.04f, 0.72f), deskMetal);
+                    new Vector3(side * 0.82f, 0.05f, 1.35f), Vector3.zero, new Vector3(0.04f, 0.04f, 0.74f), deskMetal);
             }
             TrainingVisualUtils.CreatePart("DeskModesty", PrimitiveType.Cube, station.transform,
-                new Vector3(0f, 0.44f, 1.72f), Vector3.zero, new Vector3(1.56f, 0.52f, 0.025f), deskMetal);
+                new Vector3(0f, 0.44f, 1.73f), Vector3.zero, new Vector3(1.60f, 0.52f, 0.025f), deskMetal);
 
-            // Kübik bölme duvarları (ön ve sol; sağ taraf koridora açık ki müdür gelebilsin)
+            // Kübik bölme duvarları (ön ve sol; sağ koridora açık)
             TrainingVisualUtils.CreatePart("Partition_Front", PrimitiveType.Cube, station.transform,
-                new Vector3(-0.10f, 0.68f, 1.82f), Vector3.zero, new Vector3(2.15f, 1.36f, 0.06f), partitionFabric, false);
+                new Vector3(-0.10f, 0.68f, 1.82f), Vector3.zero, new Vector3(2.18f, 1.36f, 0.06f), partitionFabric, false);
             TrainingVisualUtils.CreatePart("Partition_FrontTrim", PrimitiveType.Cube, station.transform,
-                new Vector3(-0.10f, 1.37f, 1.82f), Vector3.zero, new Vector3(2.18f, 0.03f, 0.075f), partitionTrim);
+                new Vector3(-0.10f, 1.37f, 1.82f), Vector3.zero, new Vector3(2.20f, 0.03f, 0.075f), partitionTrim);
 
             TrainingVisualUtils.CreatePart("Partition_Left", PrimitiveType.Cube, station.transform,
                 new Vector3(-1.14f, 0.68f, 1.02f), Vector3.zero, new Vector3(0.06f, 1.36f, 1.66f), partitionFabric, false);
             TrainingVisualUtils.CreatePart("Partition_LeftTrim", PrimitiveType.Cube, station.transform,
                 new Vector3(-1.14f, 1.37f, 1.02f), Vector3.zero, new Vector3(0.075f, 0.03f, 1.68f), partitionTrim);
 
-            // Masa üstü monitör (geniş ekran + prosedürel Excel/Dashboard dokusu)
+            // Monitör (Excel/KPI penceresinin arkasında ufak bir yeşil çayır masaüstü duvar kağıdı kenarı görünür)
             GameObject monitor = new GameObject("Monitor");
             monitor.transform.SetParent(station.transform, false);
             monitor.transform.localPosition = new Vector3(0.08f, 0.76f, 1.58f);
@@ -351,7 +352,6 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Screen", PrimitiveType.Quad, monitor.transform,
                 new Vector3(0f, 0.335f, -0.026f), Vector3.zero, new Vector3(0.68f, 0.38f, 1f), _monitorScreenMat);
 
-            // Monitör kenarına yapıştırılmış post-it notları ("Q3", "SYNC", "EOD")
             TrainingVisualUtils.CreatePart("Sticky1", PrimitiveType.Cube, monitor.transform,
                 new Vector3(0.30f, 0.14f, -0.027f), new Vector3(0f, 0f, -5f), new Vector3(0.068f, 0.068f, 0.004f), stickyYellow);
             TrainingVisualUtils.CreatePart("Sticky2", PrimitiveType.Cube, monitor.transform,
@@ -359,30 +359,46 @@ namespace MiniGames.FinalScenes
 
             // Klavye ve fare
             TrainingVisualUtils.CreatePart("KeyboardBase", PrimitiveType.Cube, station.transform,
-                new Vector3(0.06f, 0.772f, 1.22f), new Vector3(4f, 0f, 0f), new Vector3(0.42f, 0.018f, 0.14f), plasticDark);
+                new Vector3(0.04f, 0.772f, 1.22f), new Vector3(4f, 0f, 0f), new Vector3(0.42f, 0.018f, 0.14f), plasticDark);
             TrainingVisualUtils.CreatePart("KeyboardKeys", PrimitiveType.Cube, station.transform,
-                new Vector3(0.06f, 0.783f, 1.22f), new Vector3(4f, 0f, 0f), new Vector3(0.39f, 0.008f, 0.115f), keyMat);
+                new Vector3(0.04f, 0.783f, 1.22f), new Vector3(4f, 0f, 0f), new Vector3(0.39f, 0.008f, 0.115f), keyMat);
             TrainingVisualUtils.CreatePart("MousePad", PrimitiveType.Cube, station.transform,
-                new Vector3(0.44f, 0.763f, 1.22f), Vector3.zero, new Vector3(0.22f, 0.004f, 0.18f), plasticDark);
+                new Vector3(0.42f, 0.763f, 1.22f), Vector3.zero, new Vector3(0.22f, 0.004f, 0.18f), plasticDark);
             TrainingVisualUtils.CreatePart("Mouse", PrimitiveType.Sphere, station.transform,
-                new Vector3(0.43f, 0.778f, 1.22f), Vector3.zero, new Vector3(0.062f, 0.032f, 0.105f), keyMat);
+                new Vector3(0.41f, 0.778f, 1.22f), Vector3.zero, new Vector3(0.062f, 0.032f, 0.105f), keyMat);
 
-            // ------------------------------------------------------------------
-            // ÇALIŞMA MASASINDAKİ FOK BİBLOSU (kullanıcının yüklediği beyaz fok!)
-            // Monitörün hemen sol önünde, otururken de ayaktayken de göz önünde!
-            // ------------------------------------------------------------------
+            // ==================================================================
+            // KAHRAMANIN KİŞİLİĞİNE GÖRE KİŞİSELLEŞTİRİLMİŞ MASA EŞYALARI
+            // ==================================================================
+
+            // 1) Sevimli Beyaz Fok Biblosu (sıcak masa lambasının altında, sol önde)
             SealFigurine = OfficeSealFigurine.Create(
                 station.transform,
-                new Vector3(-0.44f, 0.76f, 1.32f),
+                new Vector3(-0.46f, 0.76f, 1.32f),
                 148f);
 
-            // Sıcak ışıklı küçük masa lambası — fok biblosunun üstüne yumuşak sıcak ışık düşürür
-            BuildDeskLamp(station.transform, new Vector3(-0.68f, 0.76f, 1.56f));
+            // 2) Çocukluktan kalma Minyatür Tahta At (PrinceRoom & ahır hatırası — monitörün sol yanında)
+            WoodenHorseTransform = BuildDeskWoodenHorse(station.transform, new Vector3(-0.22f, 0.76f, 1.44f), 126f);
 
-            // Soğumuş karton bardak kahve (annenin sıcak adaçayının modern soğuk zıddı)
+            // 3) Çerçeveli Çiftlik / At & Köpek Fotoğrafı (sol arka köşe, lambanın sıcak ışığında)
+            BuildDeskPhotoFrame(station.transform, new Vector3(-0.56f, 0.76f, 1.60f), 152f);
+
+            // 4) Açık Şiir Defteri & Dolma Kalem (TamburGazel / Mahlas: Sükuti hatırası — sol önde)
+            BuildDeskPoetryNotebook(station.transform, new Vector3(-0.44f, 0.76f, 1.07f), 16f);
+
+            // 5) Kişisel Kübik Panosu (Kardeşin çizdiği resim, sinema bileti notu, eczane hatırlatması, şiir kâğıdı)
+            BuildCubiclePinboard(station.transform);
+
+            // 6) Kulaklık (gürültülü ofiste sessiz müzik/tambur kaçamağı — sağ orta)
+            BuildDeskHeadphones(station.transform, new Vector3(0.68f, 0.76f, 1.36f), -24f);
+
+            // 7) Sıcak ışıklı masa lambası
+            BuildDeskLamp(station.transform, new Vector3(-0.74f, 0.76f, 1.58f));
+
+            // 8) Soğumuş karton kahve + yanında küçük adaçayı saksısı (SageTea kontrastı)
             GameObject cup = new GameObject("ColdCoffeeCup");
             cup.transform.SetParent(station.transform, false);
-            cup.transform.localPosition = new Vector3(0.62f, 0.76f, 1.18f);
+            cup.transform.localPosition = new Vector3(0.60f, 0.76f, 1.09f);
             TrainingVisualUtils.CreatePart("CupBody", PrimitiveType.Cylinder, cup.transform,
                 new Vector3(0f, 0.065f, 0f), Vector3.zero, new Vector3(0.072f, 0.065f, 0.072f), paperCup);
             TrainingVisualUtils.CreatePart("CupSleeve", PrimitiveType.Cylinder, cup.transform,
@@ -390,16 +406,215 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("CupLid", PrimitiveType.Cylinder, cup.transform,
                 new Vector3(0f, 0.135f, 0f), Vector3.zero, new Vector3(0.078f, 0.010f, 0.078f), plasticDark);
 
+            BuildDeskSagePot(station.transform, new Vector3(0.75f, 0.76f, 1.15f));
+
             // Klasör ve rapor yığını (sağ arka köşe)
             TrainingVisualUtils.CreatePart("Folder1", PrimitiveType.Cube, station.transform,
-                new Vector3(0.66f, 0.782f, 1.54f), new Vector3(0f, -8f, 0f), new Vector3(0.24f, 0.042f, 0.31f), folderBlue);
+                new Vector3(0.66f, 0.782f, 1.58f), new Vector3(0f, -8f, 0f), new Vector3(0.24f, 0.042f, 0.31f), folderBlue);
             TrainingVisualUtils.CreatePart("Folder2", PrimitiveType.Cube, station.transform,
-                new Vector3(0.65f, 0.822f, 1.53f), new Vector3(0f, 5f, 0f), new Vector3(0.23f, 0.038f, 0.30f), folderGrey);
+                new Vector3(0.65f, 0.822f, 1.57f), new Vector3(0f, 5f, 0f), new Vector3(0.23f, 0.038f, 0.30f), folderGrey);
             TrainingVisualUtils.CreatePart("PaperStack", PrimitiveType.Cube, station.transform,
-                new Vector3(0.66f, 0.855f, 1.52f), new Vector3(0f, -3f, 0f), new Vector3(0.21f, 0.028f, 0.28f), paperWhite);
+                new Vector3(0.66f, 0.855f, 1.56f), new Vector3(0f, -3f, 0f), new Vector3(0.21f, 0.028f, 0.28f), paperWhite);
 
-            // Oyuncunun ofis sandalyesi (collider'sız ki oturuşta takılmasın)
+            // Oyuncunun ofis sandalyesi
             BuildOfficeChair(station.transform, new Vector3(0.02f, 0f, 0.52f), 8f, chairFabric, deskMetal);
+        }
+
+        /// <summary>Chapter I PrinceRoom'daki tahta atın küçük masa üstü ahşap biblo yankısı.</summary>
+        private static Transform BuildDeskWoodenHorse(Transform parent, Vector3 localPos, float yaw)
+        {
+            Material woodWarm = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.43f, 0.25f), 0.35f);
+            Material woodDark = TrainingVisualUtils.CreateMaterial(new Color(0.34f, 0.21f, 0.11f), 0.32f);
+            Material maneMat = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.14f, 0.08f), 0.18f);
+
+            GameObject horse = new GameObject("Desk_WoodenHorse");
+            horse.transform.SetParent(parent, false);
+            horse.transform.localPosition = localPos;
+            horse.transform.localEulerAngles = new Vector3(0f, yaw, 0f);
+
+            // Sallanan kavisli taban
+            TrainingVisualUtils.CreatePart("RockerBase", PrimitiveType.Cube, horse.transform,
+                new Vector3(0f, 0.008f, 0f), Vector3.zero, new Vector3(0.038f, 0.012f, 0.145f), woodDark);
+            // Bacaklar
+            for (int side = -1; side <= 1; side += 2)
+            {
+                TrainingVisualUtils.CreatePart("LegF_" + side, PrimitiveType.Cube, horse.transform,
+                    new Vector3(side * 0.011f, 0.034f, 0.034f), new Vector3(-10f, 0f, 0f), new Vector3(0.010f, 0.048f, 0.012f), woodWarm);
+                TrainingVisualUtils.CreatePart("LegB_" + side, PrimitiveType.Cube, horse.transform,
+                    new Vector3(side * 0.011f, 0.034f, -0.034f), new Vector3(10f, 0f, 0f), new Vector3(0.010f, 0.048f, 0.012f), woodWarm);
+            }
+            // Gövde, boyun, kafa, yele ve kuyruk
+            TrainingVisualUtils.CreatePart("Body", PrimitiveType.Cube, horse.transform,
+                new Vector3(0f, 0.062f, 0f), Vector3.zero, new Vector3(0.032f, 0.030f, 0.088f), woodWarm);
+            TrainingVisualUtils.CreatePart("Neck", PrimitiveType.Cube, horse.transform,
+                new Vector3(0f, 0.090f, 0.038f), new Vector3(24f, 0f, 0f), new Vector3(0.022f, 0.046f, 0.022f), woodWarm);
+            TrainingVisualUtils.CreatePart("Head", PrimitiveType.Cube, horse.transform,
+                new Vector3(0f, 0.112f, 0.056f), new Vector3(-18f, 0f, 0f), new Vector3(0.020f, 0.022f, 0.044f), woodWarm);
+            TrainingVisualUtils.CreatePart("Mane", PrimitiveType.Cube, horse.transform,
+                new Vector3(0f, 0.095f, 0.027f), new Vector3(24f, 0f, 0f), new Vector3(0.012f, 0.042f, 0.008f), maneMat);
+            TrainingVisualUtils.CreatePart("Tail", PrimitiveType.Cube, horse.transform,
+                new Vector3(0f, 0.056f, -0.050f), new Vector3(-28f, 0f, 0f), new Vector3(0.010f, 0.036f, 0.010f), maneMat);
+
+            return horse.transform;
+        }
+
+        /// <summary>Çayırda at ve köpek resimli küçük masa fotoğraf çerçevesi.</summary>
+        private static void BuildDeskPhotoFrame(Transform parent, Vector3 localPos, float yaw)
+        {
+            Material walnut = TrainingVisualUtils.CreateMaterial(new Color(0.28f, 0.18f, 0.11f), 0.45f);
+            Material photoMat = CreateMeadowPhotoMaterial();
+
+            GameObject frame = new GameObject("Desk_PhotoFrame");
+            frame.transform.SetParent(parent, false);
+            frame.transform.localPosition = localPos;
+            frame.transform.localEulerAngles = new Vector3(-12f, yaw, 0f);
+
+            TrainingVisualUtils.CreatePart("FrameBack", PrimitiveType.Cube, frame.transform,
+                new Vector3(0f, 0.095f, 0f), Vector3.zero, new Vector3(0.165f, 0.195f, 0.014f), walnut);
+            TrainingVisualUtils.CreatePart("Photo", PrimitiveType.Quad, frame.transform,
+                new Vector3(0f, 0.095f, 0.0085f), new Vector3(0f, 180f, 0f), new Vector3(0.138f, 0.168f, 1f), photoMat);
+            TrainingVisualUtils.CreatePart("StandProp", PrimitiveType.Cube, frame.transform,
+                new Vector3(0f, 0.065f, -0.035f), new Vector3(26f, 0f, 0f), new Vector3(0.035f, 0.12f, 0.010f), walnut);
+        }
+
+        /// <summary>Açık şiir / gazel not defteri ve bordo-pirinç dolma kalem (Sükuti mahlası).</summary>
+        private static void BuildDeskPoetryNotebook(Transform parent, Vector3 localPos, float yaw)
+        {
+            Material leatherCover = TrainingVisualUtils.CreateMaterial(new Color(0.28f, 0.14f, 0.12f), 0.35f);
+            Material pageMat = CreatePoetryPageMaterial();
+            Material penBody = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.11f, 0.13f), 0.68f, 0.15f);
+            Material goldTrim = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.67f, 0.30f), 0.8f, 0.85f);
+
+            GameObject nb = new GameObject("Desk_PoetryNotebook");
+            nb.transform.SetParent(parent, false);
+            nb.transform.localPosition = localPos;
+            nb.transform.localEulerAngles = new Vector3(0f, yaw, 0f);
+
+            // Deri cilt kapağı
+            TrainingVisualUtils.CreatePart("Cover", PrimitiveType.Cube, nb.transform,
+                new Vector3(0f, 0.004f, 0f), Vector3.zero, new Vector3(0.25f, 0.006f, 0.18f), leatherCover);
+            // Sol ve sağ açık sayfalar (çizgili şiir satırları dokusuyla)
+            TrainingVisualUtils.CreatePart("LeftPage", PrimitiveType.Cube, nb.transform,
+                new Vector3(-0.058f, 0.010f, 0f), new Vector3(0f, 0f, -2f), new Vector3(0.112f, 0.008f, 0.166f), pageMat);
+            TrainingVisualUtils.CreatePart("RightPage", PrimitiveType.Cube, nb.transform,
+                new Vector3(0.058f, 0.010f, 0f), new Vector3(0f, 0f, 2f), new Vector3(0.112f, 0.008f, 0.166f), pageMat);
+            // Kırmızı kitap ayracı ipi
+            TrainingVisualUtils.CreatePart("Bookmark", PrimitiveType.Cube, nb.transform,
+                new Vector3(0.006f, 0.015f, -0.05f), new Vector3(0f, 12f, 0f), new Vector3(0.007f, 0.002f, 0.14f), penBody);
+
+            // Çapraz bırakılmış dolma kalem
+            TrainingVisualUtils.CreatePart("FountainPen", PrimitiveType.Cylinder, nb.transform,
+                new Vector3(0.055f, 0.020f, 0.005f), new Vector3(90f, 28f, 0f), new Vector3(0.011f, 0.072f, 0.011f), penBody);
+            TrainingVisualUtils.CreatePart("PenRing", PrimitiveType.Cylinder, nb.transform,
+                new Vector3(0.068f, 0.020f, 0.028f), new Vector3(90f, 28f, 0f), new Vector3(0.012f, 0.005f, 0.012f), goldTrim);
+            TrainingVisualUtils.CreatePart("PenNib", PrimitiveType.Cylinder, nb.transform,
+                new Vector3(0.088f, 0.019f, 0.066f), new Vector3(90f, 28f, 0f), new Vector3(0.005f, 0.012f, 0.005f), goldTrim);
+        }
+
+        /// <summary>Gürültülü açık ofiste sığındığı sessiz müzik kulaklığı.</summary>
+        private static void BuildDeskHeadphones(Transform parent, Vector3 localPos, float yaw)
+        {
+            Material matte = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.17f, 0.20f), 0.42f, 0.15f);
+            Material cushion = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.21f, 0.19f), 0.15f);
+            Material metal = TrainingVisualUtils.CreateMaterial(new Color(0.68f, 0.64f, 0.56f), 0.72f, 0.8f);
+
+            GameObject hp = new GameObject("Desk_Headphones");
+            hp.transform.SetParent(parent, false);
+            hp.transform.localPosition = localPos;
+            hp.transform.localEulerAngles = new Vector3(0f, yaw, 0f);
+
+            // Masa üstünde yatık kulaklık kapları + kafa bandı kemeri
+            TrainingVisualUtils.CreatePart("CupL", PrimitiveType.Cylinder, hp.transform,
+                new Vector3(-0.075f, 0.024f, -0.02f), Vector3.zero, new Vector3(0.086f, 0.024f, 0.095f), matte);
+            TrainingVisualUtils.CreatePart("PadL", PrimitiveType.Cylinder, hp.transform,
+                new Vector3(-0.075f, 0.044f, -0.02f), Vector3.zero, new Vector3(0.078f, 0.008f, 0.086f), cushion);
+
+            TrainingVisualUtils.CreatePart("CupR", PrimitiveType.Cylinder, hp.transform,
+                new Vector3(0.075f, 0.024f, -0.02f), Vector3.zero, new Vector3(0.086f, 0.024f, 0.095f), matte);
+            TrainingVisualUtils.CreatePart("PadR", PrimitiveType.Cylinder, hp.transform,
+                new Vector3(0.075f, 0.044f, -0.02f), Vector3.zero, new Vector3(0.078f, 0.008f, 0.086f), cushion);
+
+            TrainingVisualUtils.CreatePart("BandL", PrimitiveType.Cube, hp.transform,
+                new Vector3(-0.068f, 0.022f, 0.055f), new Vector3(0f, -22f, 0f), new Vector3(0.018f, 0.020f, 0.095f), metal);
+            TrainingVisualUtils.CreatePart("BandR", PrimitiveType.Cube, hp.transform,
+                new Vector3(0.068f, 0.022f, 0.055f), new Vector3(0f, 22f, 0f), new Vector3(0.018f, 0.020f, 0.095f), metal);
+            TrainingVisualUtils.CreatePart("BandTop", PrimitiveType.Cube, hp.transform,
+                new Vector3(0f, 0.022f, 0.095f), Vector3.zero, new Vector3(0.115f, 0.024f, 0.024f), matte);
+        }
+
+        /// <summary>Annenin adaçayına ince gönderme yapan küçük toprak saksıda adaçayı bitkisi.</summary>
+        private static void BuildDeskSagePot(Transform parent, Vector3 localPos)
+        {
+            Material terracotta = TrainingVisualUtils.CreateMaterial(new Color(0.68f, 0.36f, 0.24f), 0.25f);
+            Material soil = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.17f, 0.12f), 0.08f);
+            Material sageLeaf = TrainingVisualUtils.CreateMaterial(new Color(0.46f, 0.58f, 0.45f), 0.14f);
+
+            GameObject pot = new GameObject("Desk_SagePlant");
+            pot.transform.SetParent(parent, false);
+            pot.transform.localPosition = localPos;
+
+            TrainingVisualUtils.CreatePart("Pot", PrimitiveType.Cylinder, pot.transform,
+                new Vector3(0f, 0.038f, 0f), Vector3.zero, new Vector3(0.086f, 0.038f, 0.086f), terracotta);
+            TrainingVisualUtils.CreatePart("Rim", PrimitiveType.Cylinder, pot.transform,
+                new Vector3(0f, 0.072f, 0f), Vector3.zero, new Vector3(0.094f, 0.008f, 0.094f), terracotta);
+            TrainingVisualUtils.CreatePart("Soil", PrimitiveType.Cylinder, pot.transform,
+                new Vector3(0f, 0.074f, 0f), Vector3.zero, new Vector3(0.078f, 0.004f, 0.078f), soil);
+
+            Vector3[] leafOffsets =
+            {
+                new Vector3(0f, 0.115f, 0f),
+                new Vector3(-0.025f, 0.105f, 0.018f),
+                new Vector3(0.026f, 0.108f, -0.014f),
+                new Vector3(0.012f, 0.125f, 0.022f),
+                new Vector3(-0.018f, 0.122f, -0.020f)
+            };
+            for (int i = 0; i < leafOffsets.Length; i++)
+            {
+                TrainingVisualUtils.CreatePart("SageLeaf_" + i, PrimitiveType.Sphere, pot.transform,
+                    leafOffsets[i], new Vector3(15f * i, 45f * i, 12f), new Vector3(0.034f, 0.052f, 0.024f), sageLeaf);
+            }
+        }
+
+        /// <summary>Kübik ön bölmesine iğnelenmiş kardeşin çizimi, sinema bileti, eczane notu ve şiir kâğıdı.</summary>
+        private static void BuildCubiclePinboard(Transform station)
+        {
+            Material pinRed = TrainingVisualUtils.CreateMaterial(new Color(0.84f, 0.20f, 0.20f), 0.5f);
+            Material pinYellow = TrainingVisualUtils.CreateMaterial(new Color(0.92f, 0.76f, 0.22f), 0.5f);
+            Material pinGreen = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.68f, 0.42f), 0.5f);
+            Material drawingMat = CreateChildDrawingMaterial();
+            Material ticketMat = TrainingVisualUtils.CreateMaterial(new Color(0.82f, 0.26f, 0.26f), 0.15f);
+            Material ticketStripe = TrainingVisualUtils.CreateMaterial(new Color(0.96f, 0.92f, 0.80f), 0.12f);
+            Material noteMint = TrainingVisualUtils.CreateMaterial(new Color(0.76f, 0.94f, 0.82f), 0.12f);
+            Material poemPaper = CreatePoetryPageMaterial();
+
+            GameObject board = new GameObject("Cubicle_PinboardNotes");
+            board.transform.SetParent(station, false);
+
+            // 1) Kardeşin çizdiği çocuk resmi (sol üst pano)
+            TrainingVisualUtils.CreatePart("SiblingDrawing", PrimitiveType.Quad, board.transform,
+                new Vector3(-0.62f, 1.16f, 1.786f), new Vector3(0f, 0f, 3f), new Vector3(0.24f, 0.19f, 1f), drawingMat);
+            TrainingVisualUtils.CreatePart("Pin_Drawing", PrimitiveType.Sphere, board.transform,
+                new Vector3(-0.62f, 1.245f, 1.780f), Vector3.zero, new Vector3(0.016f, 0.016f, 0.016f), pinRed);
+
+            // 2) Sinema bileti hatırlatması (kardeş resminin sağında)
+            TrainingVisualUtils.CreatePart("CinemaTicket", PrimitiveType.Cube, board.transform,
+                new Vector3(-0.36f, 1.18f, 1.784f), new Vector3(0f, 0f, -6f), new Vector3(0.13f, 0.068f, 0.004f), ticketMat);
+            TrainingVisualUtils.CreatePart("CinemaTicketStub", PrimitiveType.Cube, board.transform,
+                new Vector3(-0.36f, 1.18f, 1.781f), new Vector3(0f, 0f, -6f), new Vector3(0.09f, 0.044f, 0.003f), ticketStripe);
+            TrainingVisualUtils.CreatePart("Pin_Ticket", PrimitiveType.Sphere, board.transform,
+                new Vector3(-0.36f, 1.210f, 1.778f), Vector3.zero, new Vector3(0.014f, 0.014f, 0.014f), pinYellow);
+
+            // 3) Eczane / Annemin ilacı notu (sağ üst pano)
+            TrainingVisualUtils.CreatePart("PharmacyNote", PrimitiveType.Cube, board.transform,
+                new Vector3(0.56f, 1.20f, 1.784f), new Vector3(0f, 0f, 5f), new Vector3(0.11f, 0.11f, 0.004f), noteMint);
+            TrainingVisualUtils.CreatePart("Pin_Pharmacy", PrimitiveType.Sphere, board.transform,
+                new Vector3(0.56f, 1.245f, 1.778f), Vector3.zero, new Vector3(0.014f, 0.014f, 0.014f), pinGreen);
+
+            // 4) İğnelenmiş küçük şiir kâğıdı (sağda)
+            TrainingVisualUtils.CreatePart("PoemSlip", PrimitiveType.Quad, board.transform,
+                new Vector3(0.74f, 1.14f, 1.786f), new Vector3(0f, 0f, -4f), new Vector3(0.14f, 0.18f, 1f), poemPaper);
+            TrainingVisualUtils.CreatePart("Pin_Poem", PrimitiveType.Sphere, board.transform,
+                new Vector3(0.74f, 1.220f, 1.780f), Vector3.zero, new Vector3(0.014f, 0.014f, 0.014f), pinRed);
         }
 
         private void BuildDeskLamp(Transform parent, Vector3 localPos)
@@ -412,7 +627,7 @@ namespace MiniGames.FinalScenes
             GameObject lamp = new GameObject("DeskLamp");
             lamp.transform.SetParent(parent, false);
             lamp.transform.localPosition = localPos;
-            lamp.transform.localEulerAngles = new Vector3(0f, 138f, 0f);
+            lamp.transform.localEulerAngles = new Vector3(0f, 134f, 0f);
 
             TrainingVisualUtils.CreatePart("Base", PrimitiveType.Cylinder, lamp.transform,
                 new Vector3(0f, 0.012f, 0f), Vector3.zero, new Vector3(0.14f, 0.012f, 0.14f), lampMetal);
@@ -432,9 +647,9 @@ namespace MiniGames.FinalScenes
             _deskLampLight = lightGo.AddComponent<Light>();
             _deskLampLight.type = LightType.Spot;
             _deskLampLight.color = new Color(1f, 0.88f, 0.68f, 1f);
-            _deskLampLight.intensity = 1.65f;
-            _deskLampLight.range = 1.9f;
-            _deskLampLight.spotAngle = 82f;
+            _deskLampLight.intensity = 1.75f;
+            _deskLampLight.range = 2.1f;
+            _deskLampLight.spotAngle = 86f;
             _deskLampLight.shadows = LightShadows.None;
             _deskLampBaseIntensity = _deskLampLight.intensity;
         }
@@ -456,13 +671,10 @@ namespace MiniGames.FinalScenes
                 TrainingVisualUtils.CreateMaterial(new Color(0.26f, 0.38f, 0.52f), 0.2f, 0f, new Color(0.28f, 0.44f, 0.64f) * 0.85f),
                 new Color(0.28f, 0.44f, 0.64f) * 0.85f);
 
-            // Yan kübik (solda)
             BuildNeighborCubicle(root, new Vector3(-2.75f, 0f, 1.35f), 0f, deskTop, metal, fabric, chairMat, dimScreen);
-            // Karşı kübikler (ileri sırada)
             BuildNeighborCubicle(root, new Vector3(0f, 0f, 3.65f), 180f, deskTop, metal, fabric, chairMat, dimScreen);
             BuildNeighborCubicle(root, new Vector3(3.15f, 0f, 3.35f), 180f, deskTop, metal, fabric, chairMat, dimScreen);
 
-            // Sol duvarda dosya dolapları
             for (int i = 0; i < 3; i++)
             {
                 float z = -2.6f + i * 0.95f;
@@ -474,7 +686,6 @@ namespace MiniGames.FinalScenes
                     new Vector3(-4.43f, 0.52f, z), Vector3.zero, new Vector3(0.02f, 0.03f, 0.18f), metal);
             }
 
-            // Köşede plastik ofis bitkisi (cam cephenin yanında)
             GameObject plant = new GameObject("OfficePlant");
             plant.transform.SetParent(root, false);
             plant.transform.localPosition = new Vector3(4.35f, 0f, 4.55f);
@@ -487,7 +698,6 @@ namespace MiniGames.FinalScenes
             TrainingVisualUtils.CreatePart("Foliage2", PrimitiveType.Sphere, plant.transform,
                 new Vector3(0.16f, 1.38f, -0.10f), Vector3.zero, new Vector3(0.42f, 0.38f, 0.42f), leafMat);
 
-            // Arka koridor tarafında su sebili
             GameObject cooler = new GameObject("WaterCooler");
             cooler.transform.SetParent(root, false);
             cooler.transform.localPosition = new Vector3(4.25f, 0f, -3.55f);
@@ -557,9 +767,7 @@ namespace MiniGames.FinalScenes
             Color fluorescent = new Color(0.86f, 0.92f, 1.0f, 1f);
             Color coolFill = new Color(0.76f, 0.85f, 0.98f, 1f);
 
-            // Ana gölgeli floresan ışık (oyuncunun masasının tam üstünde)
             AddOfficeLight(root, "Light_MainDesk", new Vector3(0.35f, 2.95f, 1.35f), fluorescent, 4.8f, 11f, true);
-            // Koridor ve arka ofis dolgu ışıkları (gölgesiz — performans dostu)
             AddOfficeLight(root, "Light_Corridor", new Vector3(2.4f, 2.95f, -1.3f), fluorescent, 3.6f, 10f, false);
             AddOfficeLight(root, "Light_WestFill", new Vector3(-2.6f, 2.95f, 1.5f), coolFill, 3.2f, 10f, false);
             AddOfficeLight(root, "Light_NorthFill", new Vector3(1.2f, 2.95f, 3.8f), coolFill, 2.6f, 9f, false);
@@ -589,7 +797,6 @@ namespace MiniGames.FinalScenes
             return mat;
         }
 
-        /// <summary>Tüm ofis ışıklarını ve ekran parlamasını hedef seviyeye (0 = tam karanlık) çeker.</summary>
         public void SetLightsLevel(float target, float seconds)
         {
             _lightTarget = Mathf.Clamp01(target);
@@ -641,7 +848,7 @@ namespace MiniGames.FinalScenes
         }
 
         // ------------------------------------------------------------------
-        // Prosedürel Dokular (Karo Halı + Kurumsal Excel/Dashboard Ekranı)
+        // Prosedürel Dokular (Halı, Monitör, Çiftlik Fotoğrafı, Şiir Defteri, Kardeş Çizimi)
         // ------------------------------------------------------------------
 
         private static Material CreateCarpetMaterial()
@@ -676,16 +883,7 @@ namespace MiniGames.FinalScenes
             tex.Apply();
 
             Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.05f);
-            if (mat.HasProperty("_BaseMap"))
-            {
-                mat.SetTexture("_BaseMap", tex);
-                mat.SetTextureScale("_BaseMap", new Vector2(9f, 9f));
-            }
-            else if (mat.HasProperty("_MainTex"))
-            {
-                mat.SetTexture("_MainTex", tex);
-                mat.SetTextureScale("_MainTex", new Vector2(9f, 9f));
-            }
+            AssignTexture(mat, tex, new Vector2(9f, 9f));
             return mat;
         }
 
@@ -704,29 +902,36 @@ namespace MiniGames.FinalScenes
             Color cellTint = new Color(0.84f, 0.89f, 0.96f, 1f);
             Color alertRed = new Color(0.86f, 0.22f, 0.22f, 1f);
             Color chartBlue = new Color(0.20f, 0.45f, 0.74f, 1f);
+            Color wallSky = new Color(0.46f, 0.68f, 0.86f, 1f);
+            Color wallGrass = new Color(0.36f, 0.60f, 0.30f, 1f);
 
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
                 {
+                    // Sol ve alt dar kenarda kahramanın kendi doğa/çayır duvar kağıdı kenardan sızar
+                    if (x < 10 || y < 8)
+                    {
+                        tex.SetPixel(x, y, y < 52 ? wallGrass : wallSky);
+                        continue;
+                    }
+
                     Color c = bg;
                     if (y >= h - 18)
                     {
                         c = topBar;
                         if (x >= w - 18 && x <= w - 8 && y >= h - 13 && y <= h - 5) c = alertRed;
                     }
-                    else if (x < 34)
+                    else if (x < 40)
                     {
                         c = sideBar;
-                        if (y % 18 > 6 && y % 18 < 12 && x > 6 && x < 28) c = new Color(0.32f, 0.39f, 0.50f, 1f);
+                        if (y % 18 > 6 && y % 18 < 12 && x > 14 && x < 34) c = new Color(0.32f, 0.39f, 0.50f, 1f);
                     }
                     else
                     {
-                        // Tablo ızgarası
                         if (y < 96 && (x % 36 == 0 || y % 12 == 0)) c = gridLine;
                         else if (y >= 84 && y < 96) c = cellTint;
 
-                        // Sağ üstte küçük bar grafik
                         if (y >= 100 && y < 122 && x >= 170 && x < 244)
                         {
                             int bx = (x - 170) % 14;
@@ -741,10 +946,158 @@ namespace MiniGames.FinalScenes
             tex.Apply();
 
             Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.22f, 0f, new Color(0.86f, 0.91f, 0.98f) * 1.15f);
-            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-            else if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            AssignTexture(mat, tex, Vector2.one);
             if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", tex);
             return mat;
+        }
+
+        private static Material CreateMeadowPhotoMaterial()
+        {
+            const int w = 64;
+            const int h = 80;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color skyTop = new Color(0.42f, 0.68f, 0.92f, 1f);
+            Color skyLow = new Color(0.76f, 0.88f, 0.96f, 1f);
+            Color hill = new Color(0.32f, 0.56f, 0.28f, 1f);
+            Color grass = new Color(0.42f, 0.66f, 0.30f, 1f);
+            Color horse = new Color(0.92f, 0.90f, 0.85f, 1f); // Kır at
+            Color dog = new Color(0.52f, 0.33f, 0.18f, 1f);
+            Color sun = new Color(1.0f, 0.92f, 0.55f, 1f);
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = y > 36 ? Color.Lerp(skyLow, skyTop, (y - 36f) / 44f)
+                        : (y > 26 ? hill : grass);
+
+                    // Güneş
+                    float dxS = x - 50f;
+                    float dyS = y - 66f;
+                    if (dxS * dxS + dyS * dyS < 30f) c = sun;
+
+                    // Çayırda kır at silüeti
+                    bool horseBody = x >= 16 && x <= 34 && y >= 22 && y <= 31;
+                    bool horseNeck = x >= 31 && x <= 37 && y >= 28 && y <= 39;
+                    bool horseHead = x >= 34 && x <= 42 && y >= 35 && y <= 40;
+                    bool horseLegs = (x == 18 || x == 21 || x == 30 || x == 33) && y >= 13 && y <= 22;
+                    if (horseBody || horseNeck || horseHead || horseLegs) c = horse;
+
+                    // Yanında küçük köpek
+                    bool dogBody = x >= 44 && x <= 52 && y >= 16 && y <= 21;
+                    bool dogHead = x >= 42 && x <= 46 && y >= 20 && y <= 25;
+                    bool dogLegs = (x == 45 || x == 51) && y >= 13 && y <= 16;
+                    if (dogBody || dogHead || dogLegs) c = dog;
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+
+            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.3f);
+            AssignTexture(mat, tex, Vector2.one);
+            return mat;
+        }
+
+        private static Material CreatePoetryPageMaterial()
+        {
+            const int w = 64;
+            const int h = 80;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color paper = new Color(0.95f, 0.92f, 0.84f, 1f);
+            Color rule = new Color(0.84f, 0.80f, 0.72f, 1f);
+            Color ink = new Color(0.24f, 0.22f, 0.28f, 1f);
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = paper;
+                    if (y > 8 && y < 72 && y % 8 == 0) c = rule;
+                    // Kısa beyit satırları (el yazısı hissi)
+                    if (y > 14 && y < 66 && (y % 8 == 2 || y % 8 == 3))
+                    {
+                        int lineIdx = y / 8;
+                        int endX = 44 + ((lineIdx * 7) % 12);
+                        if (x >= 10 && x <= endX && ((x + lineIdx * 5) % 6 != 0))
+                        {
+                            c = ink;
+                        }
+                    }
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+
+            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.08f);
+            AssignTexture(mat, tex, Vector2.one);
+            return mat;
+        }
+
+        private static Material CreateChildDrawingMaterial()
+        {
+            const int w = 80;
+            const int h = 64;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color paper = new Color(0.97f, 0.96f, 0.92f, 1f);
+            Color grass = new Color(0.32f, 0.68f, 0.28f, 1f);
+            Color sun = new Color(0.98f, 0.80f, 0.16f, 1f);
+            Color blue = new Color(0.20f, 0.40f, 0.78f, 1f);
+            Color red = new Color(0.82f, 0.24f, 0.22f, 1f);
+            Color dark = new Color(0.18f, 0.16f, 0.16f, 1f);
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    Color c = paper;
+                    // Çimen çizgisi
+                    if (y >= 6 && y <= 13) c = grass;
+                    // Sağ üst güneş
+                    float dx = x - 66f;
+                    float dy = y - 52f;
+                    if (dx * dx + dy * dy < 34f) c = sun;
+                    // Sol tarafta küçük ev
+                    if (x >= 10 && x <= 26 && y >= 13 && y <= 28) c = blue;
+                    if (y > 28 && y <= 37 && x >= 10 + (y - 28) && x <= 26 - (y - 28)) c = red;
+                    // İki çöp adam (abi ve kardeş el ele)
+                    if ((x == 42 || x == 54) && y >= 18 && y <= 31) c = dark;
+                    if (x >= 42 && x <= 54 && y == 25) c = dark; // tutuşan eller
+                    if (y >= 13 && y <= 18 && (x == 40 || x == 44 || x == 52 || x == 56)) c = dark;
+                    if ((x - 42) * (x - 42) + (y - 35) * (y - 35) <= 10) c = dark;
+                    if ((x - 54) * (x - 54) + (y - 33) * (y - 33) <= 8) c = dark;
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply();
+
+            Material mat = TrainingVisualUtils.CreateMaterial(Color.white, 0.08f);
+            AssignTexture(mat, tex, Vector2.one);
+            return mat;
+        }
+
+        private static void AssignTexture(Material mat, Texture2D tex, Vector2 scale)
+        {
+            if (mat.HasProperty("_BaseMap"))
+            {
+                mat.SetTexture("_BaseMap", tex);
+                mat.SetTextureScale("_BaseMap", scale);
+            }
+            else if (mat.HasProperty("_MainTex"))
+            {
+                mat.SetTexture("_MainTex", tex);
+                mat.SetTextureScale("_MainTex", scale);
+            }
         }
     }
 }
