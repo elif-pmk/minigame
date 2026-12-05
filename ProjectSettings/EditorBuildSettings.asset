@@ -60,6 +60,9 @@ EditorBuildSettings:
     path: Assets/MiniGames/TamburGazel/Scenes/TamburGazel_Scene.unity
     guid: 10c90274670f4b64861bcad14d8a99a5
   - enabled: 1
+    path: Assets/MiniGames/FinalScenes/Scenes/FinalOffice_Scene.unity
+    guid: c600f1a100104b108c20000000000010
+  - enabled: 1
     path: Assets/Scenes/GetStarted_Scene.unity
     guid: 6888813f2bd9e4521b9b1343abf0c60f
   m_configObjects:
