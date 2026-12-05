@@ -17,6 +17,8 @@ namespace MiniGames.HaremWalk
         private GameObject _subtitlePanel;
         private TextMeshProUGUI _subtitleText;
         private Image _dot;
+        private TextMeshProUGUI _ambientText;
+        private float _ambientTimer;
 
         private float _subtitleTimer;
         private float _fadeAlpha;
@@ -79,6 +81,14 @@ namespace MiniGames.HaremWalk
             _subtitleText.margin = new Vector4(24f, 8f, 24f, 8f);
             _subtitlePanel.SetActive(false);
 
+            // Ortam satırı (konuşma değil: kuşlar, uzaktaki ezan, yön ipucu) — altyazının üstünde, panelsiz
+            _ambientText = TrainingHUDBuilder.CreateText(
+                "AmbientText", root, "", 28f, FontStyles.Italic, new Color(0.88f, 0.84f, 0.76f, 1f),
+                TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 245f), new Vector2(1300f, 50f));
+            _ambientText.alpha = 0f;
+
             // Kararma (bundan sonra eklenenler karartmanın üstünde kalır)
             RectTransform fade = TrainingHUDBuilder.CreatePanel(
                 "Fade", root,
@@ -109,6 +119,14 @@ namespace MiniGames.HaremWalk
             _subtitleText.text = text;
             _subtitlePanel.SetActive(true);
             _subtitleTimer = seconds;
+        }
+
+        /// <summary>Konuşma kuyruğunu beklemeyen, kısa ortam satırı (italik, panelsiz).</summary>
+        public void ShowAmbient(string text, float seconds)
+        {
+            if (_ambientText == null) return;
+            _ambientText.text = text;
+            _ambientTimer = seconds;
         }
 
         public void HideSubtitle()
@@ -155,6 +173,16 @@ namespace MiniGames.HaremWalk
             {
                 _subtitleTimer -= dt;
                 if (_subtitleTimer <= 0f && _subtitlePanel != null) _subtitlePanel.SetActive(false);
+            }
+
+            if (_ambientText != null)
+            {
+                if (_ambientTimer > 0f) _ambientTimer -= dt;
+                float target = _ambientTimer > 0f ? 1f : 0f;
+                if (!Mathf.Approximately(_ambientText.alpha, target))
+                {
+                    _ambientText.alpha = Mathf.MoveTowards(_ambientText.alpha, target, dt * 2.5f);
+                }
             }
 
             if (_fadeImage != null && !Mathf.Approximately(_fadeAlpha, _fadeTarget))

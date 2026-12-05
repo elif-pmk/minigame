@@ -1,0 +1,1345 @@
+using System.Collections;
+using System.Collections.Generic;
+using Game.Core;
+using Game.Locations;
+using UnityEngine;
+
+namespace MiniGames.HaremWalk
+{
+    /// <summary>
+    /// HAREM KORİDORU — YÜRÜYÜŞ (hikâye zincirinin iki geçişi; oyun değil, kısa bir yürüyüş sahnesi).
+    /// Saklambaç'ın mekânı (HaremCorridor) üzerinde iki rota:
+    ///  - Gündüz (ToGarden, Adaçayı'ndan sonra): annenin odası kapısı (kol B'nin doğu ucundaki Door_Exit) → koridor →
+    ///    köşeden sola → avluya açılan kemer → şadırvan → avlunun doğu duvarındaki bahçe kapısı → Aşık Kemiği.
+    ///  - Akşam (ToPrinceRoom, Aşık Kemiği'nden sonra): bahçe kapısı → avlu → kemer → koridor → kol A'nın kuzey ucundaki
+    ///    şehzadenin odası kapısı → PrinceRoom.
+    /// Yolda oyuncuyu durdurmayan küçük anlar vardır (yanından geçince bir satır altyazı + basit animasyon).
+    /// Bahçe kapısı ve şehzadenin odası kapısı mekânda yok; düz duvara çalışma zamanında kurulur (HaremWalkDoor).
+    /// Mekândaki konumlar Blender koordinatlarıyla (tools/locations/HaremCorridor.py) yazılır ve üç işaretçiden
+    /// çözülen çerçeveyle Unity'ye çevrilir; mekân yoksa basit bir yedek plan kurulur.
+    /// </summary>
+    public class HaremWalkManager : MonoBehaviour
+    {
+        public const string LocationName = "HaremCorridor";
+
+        [Header("Oyuncu")]
+        public float eyeHeight = 1.45f;
+        public float walkSpeed = 3.0f;
+        public float sprintSpeed = 5.0f;
+
+        [Header("Akış")]
+        public float doorReach = 2.1f;
+        public float stallHintSeconds = 22f;
+
+        [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
+        public Camera mainCamera;
+        public Material daySkybox;
+        public Material eveningSkybox;
+
+        // ------------------------------------------------------------------
+        // Rota
+        // ------------------------------------------------------------------
+
+        private HaremWalkRoute.Route _route;
+        private string _targetScene;
+        private string _targetId;
+        private bool Evening => _route == HaremWalkRoute.Route.ToPrinceRoom;
+
+        private struct Leg
+        {
+            public string Objective;
+            public string Detail;
+            public string Hint;
+            public Vector2 Target;      // Blender XY
+            public int PassRule;        // 0 = son ayak, 1 = kol A'ya girdi, 2 = avluya girdi
+        }
+
+        private readonly List<Leg> _legs = new List<Leg>();
+        private int _leg;
+        private float _legTime;
+        private int _hintsGiven;
+
+        // ------------------------------------------------------------------
+        // Mekân çerçevesi: Blender (x, y) -> Unity
+        // ------------------------------------------------------------------
+
+        private LoadedLocation _loc;
+        private bool _hasLocation;
+        private Vector3 _origin;
+        private Vector3 _ex = Vector3.right;
+        private Vector3 _ey = Vector3.forward;
+        private float _groundY;
+
+        // HaremCorridor.py'deki işaretçilerin Blender XY konumları (çerçeve çözümü için)
+        private static readonly Vector2 SpawnB = new Vector2(0f, 1f);
+        private static readonly Vector2 LaundryB = new Vector2(-4.55f, 3.5f);
+        private static readonly Vector2 HamamB = new Vector2(16.5f, 30.15f);
+
+        // Mekân planından (HaremCorridor.py) değerler
+        private static readonly Vector2 FountainB = new Vector2(10.6f, 10.8f);
+        private const float CourtArchY = 10.8f;      // kol A doğu duvarındaki eşiksiz kemer (avluya geçit)
+        private const float CorridorBY = 25.5f;      // kol B orta çizgisi
+        private const float CourtyardMaxY = 23.7f;
+        private const float LegAHalf = 1.5f;
+
+        // ------------------------------------------------------------------
+        // Sahne nesneleri
+        // ------------------------------------------------------------------
+
+        private FirstPersonController _player;
+        private Vector3 _lastPlayerPos;
+        private const float PlayerRadius = 0.3f;
+        private const float PlayerProbeHeight = 0.9f;
+
+        private HaremWalkHud _hud;
+        private HaremWalkDoor _gardenDoor;
+        private HaremWalkDoor _princeDoor;
+        private HaremWalkDoor _goalDoor;
+        private Vector3 _goalStand;
+        private Transform _guide;
+        private Material _guideMat;
+
+        private readonly Dictionary<string, Material> _locMats = new Dictionary<string, Material>();
+
+        // Figürler ve anlar
+        private HaremWalkFigure _agha;
+        private HaremWalkFigure _laundryRose;
+        private HaremWalkFigure _laundryTeal;
+        private HaremWalkFigure _concubineMustard;
+        private HaremWalkBirds _birds;
+
+        private HaremWalkFigure _lampLighter;
+        private HaremWalkLamp _lamp1;
+        private HaremWalkLamp _lamp2;
+        private HaremWalkFigure _goodnightConcubine;
+        private HaremWalkFigure _childSibling;
+        private HaremWalkFigure _childOther;
+        private HaremWalkFigure _nanny;
+
+        // Akşam: Lala oyuncunun ardından (izinden) odaya kadar yürür; PrinceRoom'da kapıda "hayırlı geceler" der.
+        private HaremWalkFigure _lala;
+        private readonly List<Vector3> _trail = new List<Vector3>();
+        private bool _lalaFollow;
+
+        private class Moment
+        {
+            public Vector2 Center;
+            public float Radius;
+            public bool Fired;
+            public System.Func<IEnumerator> Run;
+            public System.Func<Vector2, bool> Condition;
+        }
+
+        private readonly List<Moment> _moments = new List<Moment>();
+
+        // Altyazı kuyruğu (anlar üst üste binerse sırayla gösterilir)
+        private struct Line
+        {
+            public string Text;
+            public float Seconds;
+            public HaremWalkFigure Speaker;
+        }
+
+        private readonly Queue<Line> _lines = new Queue<Line>();
+        private bool _lineRunning;
+
+        // Ses
+        private AudioSource _sfx;
+        private AudioSource _stepAudio;
+        private float _stepAccum;
+
+        private bool _started;
+        private float _otherDoorLineTime;
+        private bool _finishing;
+        private bool _leaving;
+
+        // Konuşmacı etiketleri
+        private const string SpeakerMother = "<color=#E3C9A6><b>Annen</b></color> <size=26><i>(içeriden)</i></size>\n";
+        private const string SpeakerAgha = "<color=#B9D99A><b>Harem Ağası</b></color>\n";
+        private const string SpeakerConcubine = "<color=#E9A0B4><b>Cariye</b></color>\n";
+        private const string SpeakerSiblingFar = "<color=#F2C46B><b>Kardeşin</b></color> <size=26><i>(duvarın ardından)</i></size>\n";
+        private const string SpeakerSibling = "<color=#F2C46B><b>Kardeşin</b></color> <size=26><i>(esneyerek)</i></size>\n";
+        private const string SpeakerLala = "<color=#C9B6E4><b>Lala</b></color>\n";
+        private const string SpeakerLamp = "<color=#F5C76B><b>Kandilci</b></color>\n";
+        private const string SpeakerNanny = "<color=#E0B08F><b>Dadı</b></color>\n";
+
+        // ------------------------------------------------------------------
+        // Kurulum
+        // ------------------------------------------------------------------
+
+        private void Start()
+        {
+            HaremWalkRoute.Consume(out _route, out _targetScene, out _targetId);
+
+            LoadWorld();
+            ConfigureAtmosphere();
+            SetupCamera();
+            BuildLamps();
+            BuildDoors();
+            SetupPlayer();
+            SetupAudio();
+            BuildGuide();
+            if (Evening) BuildEveningScene();
+            else BuildDayScene();
+            BuildLegs();
+
+            _hud = new HaremWalkHud();
+            _hud.Build();
+            _hud.SetFadeImmediate(1f);
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            StartCoroutine(IntroRoutine());
+        }
+
+        private void OnDisable()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void LoadWorld()
+        {
+            _loc = LocationLoader.Load(LocationName);
+            _hasLocation = _loc != null && _loc.Marker("PlayerSpawn") != null && _loc.Marker("Exit") != null;
+
+            if (_hasLocation && SolveFrame())
+            {
+                Physics.SyncTransforms();
+                return;
+            }
+
+            // Mekân yok (ya da işaretçiler eksik): belgelenen eksen dönüşümü (Blender X -> Unity X, Blender Y -> Unity Z)
+            _origin = _hasLocation ? _loc.Root.transform.position : Vector3.zero;
+            _ex = Vector3.right;
+            _ey = Vector3.forward;
+            _groundY = _origin.y;
+            if (!_hasLocation) BuildFallbackWorld();
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>
+        /// Üç işaretçinin (MK_PlayerSpawn, MK_Room_Laundry, MK_Room_HamamAntre) Blender ve Unity konumlarından
+        /// Blender XY -> Unity dönüşümünü çözer (eksen dönüşümü, ayna ve ölçek ne olursa olsun doğru kalır).
+        /// </summary>
+        private bool SolveFrame()
+        {
+            Transform s = _loc.Marker("PlayerSpawn");
+            Transform l = _loc.Marker("Room_Laundry");
+            Transform h = _loc.Marker("Room_HamamAntre");
+            if (s == null || l == null || h == null) return false;
+
+            Vector3 S = s.position;
+            Vector3 d1 = l.position - S;
+            Vector3 d2 = h.position - S;
+            d1.y = 0f;
+            d2.y = 0f;
+            float a = LaundryB.x - SpawnB.x, b = LaundryB.y - SpawnB.y;
+            float c = HamamB.x - SpawnB.x, d = HamamB.y - SpawnB.y;
+            float det = a * d - b * c;
+            if (Mathf.Abs(det) < 0.001f) return false;
+
+            Vector3 ex = (d1 * d - d2 * b) / det;
+            Vector3 ey = (d2 * a - d1 * c) / det;
+            if (ex.magnitude < 0.3f || ex.magnitude > 3f || ey.magnitude < 0.3f || ey.magnitude > 3f) return false;
+
+            _ex = ex;
+            _ey = ey;
+            _origin = S - ex * SpawnB.x - ey * SpawnB.y;
+            _groundY = S.y;
+            _origin.y = _groundY;
+            return true;
+        }
+
+        /// <summary>Blender (x, y, z) -> Unity dünya konumu.</summary>
+        private Vector3 W(float bx, float by, float bz = 0f)
+        {
+            return _origin + _ex * bx + _ey * by + Vector3.up * bz;
+        }
+
+        private Vector3 W(Vector2 b, float bz = 0f)
+        {
+            return W(b.x, b.y, bz);
+        }
+
+        /// <summary>Unity dünya konumu -> Blender XY.</summary>
+        private Vector2 ToB(Vector3 p)
+        {
+            float dx = p.x - _origin.x;
+            float dz = p.z - _origin.z;
+            float det = _ex.x * _ey.z - _ey.x * _ex.z;
+            if (Mathf.Abs(det) < 0.0001f) return new Vector2(dx, dz);
+            return new Vector2((dx * _ey.z - _ey.x * dz) / det, (_ex.x * dz - dx * _ex.z) / det);
+        }
+
+        /// <summary>Blender XY yönü -> Unity yatay birim yön.</summary>
+        private Vector3 Dir(Vector2 b)
+        {
+            Vector3 v = _ex * b.x + _ey * b.y;
+            v.y = 0f;
+            return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.forward;
+        }
+
+        private static float YawOf(Vector3 dir)
+        {
+            return Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+        }
+
+        private void BuildFallbackWorld()
+        {
+            Transform root = new GameObject("HW_FallbackWorld").transform;
+            root.SetParent(transform, false);
+            Material floor = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.74f, 0.66f), 0.1f);
+            Material grass = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.55f, 0.36f), 0.05f);
+            Material wall = TrainingVisualUtils.CreateMaterial(new Color(0.88f, 0.84f, 0.74f), 0.08f);
+
+            FallbackBox(root, "Floor", 6f, 16.5f, -0.1f, 28f, 34f, 0.2f, floor);
+            FallbackBox(root, "Grass", 10.65f, 11.85f, 0.005f, 17.7f, 23.7f, 0.01f, grass);
+            const float H = 3.6f;
+            FallbackBox(root, "LegA_W", -1.65f, 13.5f, H * 0.5f, 0.3f, 27.6f, H, wall);
+            FallbackBox(root, "LegA_E1", 1.65f, 4.85f, H * 0.5f, 0.3f, 10.3f, H, wall);
+            FallbackBox(root, "LegA_E2", 1.65f, 17.65f, H * 0.5f, 0.3f, 12.1f, H, wall);
+            FallbackBox(root, "LegA_S", 0f, -0.15f, H * 0.5f, 3.6f, 0.3f, H, wall);
+            FallbackBox(root, "LegB_N", 9f, 27.15f, H * 0.5f, 21.6f, 0.3f, H, wall);
+            FallbackBox(root, "LegB_S", 10.5f, 23.85f, H * 0.5f, 18f, 0.3f, H, wall);
+            FallbackBox(root, "LegB_E", 19.65f, 25.5f, H * 0.5f, 0.3f, 3.6f, H, wall);
+            FallbackBox(root, "Court_E", 19.65f, 11.7f, 2f, 0.3f, 24f, 4f, wall);
+            FallbackBox(root, "Court_S", 10.8f, -0.15f, 2f, 18f, 0.3f, 4f, wall);
+            TrainingVisualUtils.CreatePart("Fountain", PrimitiveType.Cylinder, root, W(FountainB, 0.375f), Vector3.zero,
+                new Vector3(3.4f, 0.375f, 3.4f), wall, false);
+        }
+
+        private void FallbackBox(Transform root, string name, float cx, float cy, float cz, float sx, float sy, float sz, Material m)
+        {
+            TrainingVisualUtils.CreatePart("FB_" + name, PrimitiveType.Cube, root, W(cx, cy, cz), Vector3.zero,
+                new Vector3(sx, sz, sy), m, false);
+        }
+
+        // ------------------------------------------------------------------
+        // Işık / atmosfer
+        // ------------------------------------------------------------------
+
+        private void ConfigureAtmosphere()
+        {
+            Light sun = null;
+            Light[] lights = FindObjectsByType<Light>();
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i].type == LightType.Directional)
+                {
+                    sun = lights[i];
+                    break;
+                }
+            }
+            if (sun == null)
+            {
+                GameObject sunGo = new GameObject("HW_Sun");
+                sun = sunGo.AddComponent<Light>();
+                sun.type = LightType.Directional;
+            }
+            sun.shadows = LightShadows.Soft;
+            RenderSettings.sun = sun;
+
+            if (!Evening)
+            {
+                // Saklambaç'taki gündüz ışığı
+                RenderSettings.fog = false;
+                LocationAtmosphere.SetAmbient(new Color(0.40f, 0.37f, 0.33f, 1f));
+                sun.color = new Color(1f, 0.95f, 0.84f, 1f);
+                sun.intensity = 1.1f;
+                sun.transform.rotation = Quaternion.Euler(58f, -25f, 0f);
+                if (daySkybox != null) RenderSettings.skybox = daySkybox;
+                return;
+            }
+
+            // Alacakaranlık: batıdan, ufkun hemen üstünden kızıl güneş; mavi-mor ortam; hafif pus
+            LocationAtmosphere.SetAmbient(new Color(0.15f, 0.14f, 0.21f, 1f), 1.5f, 0.35f);
+            Vector3 east = Dir(new Vector2(1f, 0f));
+            Vector3 rays = east * Mathf.Cos(7f * Mathf.Deg2Rad) + Vector3.down * Mathf.Sin(7f * Mathf.Deg2Rad);
+            rays = Quaternion.Euler(0f, 18f, 0f) * rays;
+            sun.transform.rotation = Quaternion.LookRotation(rays, Vector3.up);
+            sun.color = new Color(1f, 0.50f, 0.28f, 1f);
+            sun.intensity = 0.75f;
+            sun.shadowStrength = 0.85f;
+            if (eveningSkybox != null) RenderSettings.skybox = eveningSkybox;
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogColor = new Color(0.20f, 0.15f, 0.20f, 1f);
+            RenderSettings.fogDensity = 0.012f;
+        }
+
+        private void SetupCamera()
+        {
+            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null)
+            {
+                GameObject camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                mainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            mainCamera.nearClipPlane = 0.05f;
+            mainCamera.fieldOfView = 70f;
+            LocationAtmosphere.ApplyPostFx(mainCamera, Evening ? LocationAtmosphere.PostFx.Warm : LocationAtmosphere.PostFx.Day);
+        }
+
+        private void BuildLamps()
+        {
+            Transform lampRoot = new GameObject("HW_Lamps").transform;
+            lampRoot.SetParent(transform, false);
+            List<Vector3> positions = new List<Vector3>();
+            if (_hasLocation)
+            {
+                List<Transform> lamps = _loc.FindAllWithPrefix("MK_Lamp_");
+                for (int i = 0; i < lamps.Count; i++) positions.Add(lamps[i].position);
+            }
+            else
+            {
+                Vector2[] corridor =
+                {
+                    new Vector2(0f, 3.2f), new Vector2(0f, 9.5f), new Vector2(0f, 15.5f), new Vector2(0f, 21.3f),
+                    new Vector2(0f, 25.5f), new Vector2(4.6f, 25.5f), new Vector2(10.5f, 25.5f), new Vector2(16.5f, 25.5f)
+                };
+                for (int i = 0; i < corridor.Length; i++) positions.Add(W(corridor[i], 2.75f));
+            }
+
+            for (int i = 0; i < positions.Count; i++)
+            {
+                GameObject go = new GameObject("HW_Lamp_" + (i + 1).ToString("00"));
+                go.transform.SetParent(lampRoot, false);
+                go.transform.position = positions[i];
+                Light l = go.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.shadows = LightShadows.None;
+                if (Evening)
+                {
+                    l.color = new Color(1f, 0.66f, 0.36f, 1f);
+                    l.intensity = 2.1f;
+                    l.range = 6.5f;
+                }
+                else
+                {
+                    l.color = new Color(1f, 0.72f, 0.42f, 1f);
+                    l.intensity = 1.6f;
+                    l.range = 6f;
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Kapılar
+        // ------------------------------------------------------------------
+
+        /// <summary>Mekândaki malzemelerden adı eşleşeni bulur (dokulu, tutarlı görünüm); yoksa düz renk.</summary>
+        private Material LocMaterial(string key, Color fallback, float smoothness)
+        {
+            Material m;
+            if (_locMats.TryGetValue(key, out m)) return m;
+            m = null;
+            if (_hasLocation)
+            {
+                Renderer[] rends = _loc.Root.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < rends.Length && m == null; i++)
+                {
+                    Material[] mats = rends[i].sharedMaterials;
+                    for (int k = 0; k < mats.Length; k++)
+                    {
+                        if (mats[k] != null && mats[k].name.ToLowerInvariant().Contains(key))
+                        {
+                            m = mats[k];
+                            break;
+                        }
+                    }
+                }
+            }
+            if (m == null) m = TrainingVisualUtils.CreateMaterial(fallback, smoothness);
+            _locMats[key] = m;
+            return m;
+        }
+
+        /// <summary>
+        /// Blender noktasından verilen yöne ışın atıp duvar yüzünü bulur. Bulamazsa planındaki değeri kullanır.
+        /// </summary>
+        private Vector3 FindWall(Vector2 fromB, float height, Vector2 dirB, float maxDist, Vector2 fallbackB, out Vector3 outward)
+        {
+            Vector3 dir = Dir(dirB);
+            outward = -dir;
+            Vector3 origin = W(fromB, height);
+            RaycastHit hit;
+            if (Physics.Raycast(origin, dir, out hit, maxDist, ~0, QueryTriggerInteraction.Ignore))
+            {
+                Vector3 n = hit.normal;
+                n.y = 0f;
+                if (n.sqrMagnitude > 0.01f && Vector3.Dot(n.normalized, -dir) > 0.7f) outward = n.normalized;
+                Vector3 p = hit.point;
+                p.y = _groundY;
+                return p;
+            }
+            return W(fallbackB);
+        }
+
+        private void BuildDoors()
+        {
+            Transform root = new GameObject("HW_Doors").transform;
+            root.SetParent(transform, false);
+            Material wood = LocMaterial("wood_dark", new Color(0.30f, 0.18f, 0.10f), 0.25f);
+            Material stone = LocMaterial("stone_light", new Color(0.86f, 0.83f, 0.75f), 0.15f);
+            Material metal = LocMaterial("gold", new Color(0.78f, 0.62f, 0.30f), 0.5f);
+
+            // Bahçe kapısı: avlunun doğu duvarı (x = 19.5), taş yolun bittiği yer (y = 10.8).
+            // Işın şadırvanın üstünden (z = 3 m) atılır.
+            Vector3 gOut;
+            Vector3 gPoint = FindWall(new Vector2(13.5f, CourtArchY), 3.0f, new Vector2(1f, 0f), 12f,
+                new Vector2(19.5f, CourtArchY), out gOut);
+            Color gardenInside = Evening ? new Color(0.95f, 0.55f, 0.35f) : new Color(1.0f, 0.97f, 0.86f);
+            Color gardenSpill = Evening ? new Color(1f, 0.6f, 0.4f) : new Color(1f, 0.96f, 0.85f);
+            _gardenDoor = HaremWalkDoor.Create("HW_GardenDoor", gPoint, gOut, wood, stone, metal, gardenInside, gardenSpill,
+                Evening ? 1.2f : 2.4f, root);
+
+            // Şehzadenin odası: kol A'nın kuzey ucundaki düz duvar (y = 27.0), koridor köşesinin tam karşısı.
+            Vector3 pOut;
+            Vector3 pPoint = FindWall(new Vector2(0f, CorridorBY), 1.8f, new Vector2(0f, 1f), 5f,
+                new Vector2(0f, 27.0f), out pOut);
+            _princeDoor = HaremWalkDoor.Create("HW_PrinceRoomDoor", pPoint, pOut, wood, stone, metal,
+                new Color(0.62f, 0.36f, 0.16f), new Color(1f, 0.66f, 0.34f), 2.0f, root);
+
+            _goalDoor = Evening ? _princeDoor : _gardenDoor;
+            _goalStand = _goalDoor.FrontPoint(0.85f);
+        }
+
+        // ------------------------------------------------------------------
+        // Oyuncu
+        // ------------------------------------------------------------------
+
+        private void SetupPlayer()
+        {
+            GameObject playerGo = new GameObject("HW_Player");
+            _player = playerGo.AddComponent<FirstPersonController>();
+            _player.eyeHeight = eyeHeight;
+            _player.walkSpeed = walkSpeed;
+            _player.sprintSpeed = sprintSpeed;
+            _player.jumpVelocity = 0f;
+
+            Vector3 spawn;
+            Vector3 facing;
+            if (Evening)
+            {
+                // Bahçe kapısından yeni girdin: kapı arkanda, avluya bakıyorsun.
+                spawn = _gardenDoor.FrontPoint(1.05f);
+                facing = _gardenDoor.transform.forward;
+            }
+            else
+            {
+                // Annenin odasından yeni çıktın: kapı (Door_Exit) arkanda, koridor önünde.
+                spawn = _hasLocation ? _loc.MarkerPosition("Exit", W(18.9f, CorridorBY)) : W(18.65f, CorridorBY);
+                Vector2 sb = ToB(spawn);
+                spawn = W(Mathf.Min(sb.x, 18.65f), CorridorBY);
+                facing = Dir(new Vector2(-1f, 0f));
+            }
+            spawn.y = _groundY;
+            _player.Initialize(mainCamera, spawn, YawOf(facing));
+            _lastPlayerPos = _player.transform.position;
+            LockPlayer(true);
+        }
+
+        private void SetupAudio()
+        {
+            _sfx = gameObject.AddComponent<AudioSource>();
+            _sfx.playOnAwake = false;
+            _sfx.spatialBlend = 0f;
+
+            _stepAudio = gameObject.AddComponent<AudioSource>();
+            _stepAudio.playOnAwake = false;
+            _stepAudio.spatialBlend = 0f;
+            _stepAudio.volume = 0.32f;
+
+            AddLoop("HW_FountainAudio", W(FountainB, 1.0f), HaremWalkAudio.FountainLoop, Evening ? 0.4f : 0.5f, 16f);
+            if (Evening)
+            {
+                AddLoop("HW_CricketsA", W(6.0f, 4.0f, 0.5f), HaremWalkAudio.CricketLoop, 0.55f, 24f);
+                AddLoop("HW_CricketsB", W(16.0f, 18.0f, 0.5f), HaremWalkAudio.CricketLoop, 0.4f, 24f).pitch = 1.07f;
+            }
+        }
+
+        private AudioSource AddLoop(string name, Vector3 pos, AudioClip clip, float volume, float maxDist)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.position = pos;
+            AudioSource a = go.AddComponent<AudioSource>();
+            a.clip = clip;
+            a.loop = true;
+            a.playOnAwake = false;
+            a.spatialBlend = 1f;
+            a.rolloffMode = AudioRolloffMode.Linear;
+            a.minDistance = 1.5f;
+            a.maxDistance = maxDist;
+            a.volume = volume;
+            a.time = Random.Range(0f, clip.length * 0.9f);
+            a.Play();
+            return a;
+        }
+
+        private void PlayAt(AudioClip clip, Vector3 pos, float volume, float pitch = 1f)
+        {
+            if (clip == null) return;
+            GameObject go = new GameObject("HW_OneShot");
+            go.transform.position = pos;
+            AudioSource a = go.AddComponent<AudioSource>();
+            a.clip = clip;
+            a.spatialBlend = 0.85f;
+            a.rolloffMode = AudioRolloffMode.Linear;
+            a.minDistance = 1.5f;
+            a.maxDistance = 20f;
+            a.volume = volume;
+            a.pitch = pitch;
+            a.Play();
+            Destroy(go, clip.length / Mathf.Max(0.1f, pitch) + 0.2f);
+        }
+
+        // ------------------------------------------------------------------
+        // Hedef işareti
+        // ------------------------------------------------------------------
+
+        private void BuildGuide()
+        {
+            _guideMat = TrainingVisualUtils.CreateMaterial(new Color(1f, 0.85f, 0.45f), 0.4f, 0f, new Color(1.4f, 1.0f, 0.4f));
+            GameObject g = TrainingVisualUtils.CreatePart("HW_Guide", PrimitiveType.Cube, transform,
+                Vector3.zero, new Vector3(45f, 0f, 45f), new Vector3(0.13f, 0.13f, 0.13f), _guideMat);
+            _guide = g.transform;
+            _guide.gameObject.SetActive(false);
+        }
+
+        private void UpdateGuide()
+        {
+            if (_guide == null) return;
+            bool finalLeg = _leg >= _legs.Count - 1;
+            bool stalled = _legTime > stallHintSeconds;
+            Vector3 target;
+            bool show;
+            if (finalLeg)
+            {
+                target = _goalDoor.transform.position + Vector3.up * 3.05f + _goalDoor.transform.forward * 0.15f;
+                show = FlatDistance(_player.transform.position, _goalStand) < 16f || stalled;
+            }
+            else
+            {
+                target = W(_legs[_leg].Target, 2.1f);
+                show = stalled;
+            }
+            show &= !_finishing;
+            if (_guide.gameObject.activeSelf != show) _guide.gameObject.SetActive(show);
+            if (!show) return;
+            float bob = Mathf.Sin(Time.time * 2.6f) * 0.06f;
+            _guide.position = target + Vector3.up * bob;
+            _guide.rotation = Quaternion.Euler(45f, Time.time * 70f, 45f);
+        }
+
+        // ------------------------------------------------------------------
+        // Gündüz rotası
+        // ------------------------------------------------------------------
+
+        private static readonly Color Skin = new Color(0.82f, 0.62f, 0.48f);
+        // Saklambaç'taki cariyelerin renkleri (gül, petrol mavisi, hardal) — aynı kadınlar
+        private static readonly Color RoseCloth = new Color(0.78f, 0.45f, 0.52f);
+        private static readonly Color RoseVeil = new Color(0.93f, 0.88f, 0.78f);
+        private static readonly Color TealCloth = new Color(0.22f, 0.40f, 0.50f);
+        private static readonly Color TealVeil = new Color(0.12f, 0.16f, 0.22f);
+        private static readonly Color MustardCloth = new Color(0.66f, 0.48f, 0.16f);
+        private static readonly Color MustardVeil = new Color(0.40f, 0.14f, 0.26f);
+
+        private void BuildDayScene()
+        {
+            Transform root = new GameObject("HW_DayScene").transform;
+            root.SetParent(transform, false);
+
+            // 1) Harem ağası, kol B'de iki bekleme sedirinin arasında, kuzey duvarının önünde durur;
+            //    yanından geçerken döner, eğilip selam verir (yolu kesmez).
+            _agha = HaremWalkFigure.Create("HaremAgasi", W(9.3f, 26.2f), 1.8f, new Color(0.42f, 0.16f, 0.14f),
+                new Color(0.55f, 0.40f, 0.30f), new Color(0.93f, 0.91f, 0.86f), HaremWalkFigure.Pose.Standing,
+                HaremWalkFigure.Headwear.TallHat, root);
+            _agha.FacePoint(W(9.3f, 24.0f));
+            AddMoment(new Vector2(9.3f, CorridorBY), 4.6f, AghaRoutine);
+
+            // 2) Hardal giysili cariye kendi odasında oturur (Saklambaç'taki Concubine_3), kapısından geçerken bakar.
+            if (_hasLocation && _loc.Marker("NPC_Concubine_03") != null)
+            {
+                Vector3 seat = _loc.MarkerPosition("NPC_Concubine_03");
+                _concubineMustard = HaremWalkFigure.Create("Cariye_Hardal", seat, 1.6f, MustardCloth, Skin, MustardVeil,
+                    HaremWalkFigure.Pose.Seated, HaremWalkFigure.Headwear.Veil, root);
+                _concubineMustard.FacePoint(W(10.5f, 30.15f));
+                AddMoment(new Vector2(10.5f, 26.0f), 3.0f, MustardNodRoutine);
+            }
+
+            // 3) Avluda çamaşır seren iki cariye (gül ve petrol mavisi) — koridorun kemerlerinden görünür.
+            Material wood = LocMaterial("wood_light", new Color(0.62f, 0.46f, 0.30f), 0.2f);
+            Material rope = TrainingVisualUtils.CreateMaterial(new Color(0.75f, 0.70f, 0.58f), 0.1f);
+            HaremWalkProps.BuildLaundryLine(W(4.9f, 18.0f), W(8.9f, 18.0f), wood, rope, root);
+            _laundryRose = HaremWalkFigure.Create("Cariye_Gul", W(6.2f, 17.35f), 1.6f, RoseCloth, Skin, RoseVeil,
+                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            _laundryRose.FacePoint(W(6.2f, 19f));
+            _laundryRose.SetArmRaise(0.92f, 0.85f);
+            _laundryTeal = HaremWalkFigure.Create("Cariye_Petrol", W(7.95f, 16.95f), 1.6f, TealCloth, Skin, TealVeil,
+                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            _laundryTeal.FacePoint(W(6.2f, 17.35f));
+            _laundryTeal.Talk(4f);
+            // Yarıçap 7 m: kol B'den değil, kol A'nın avluya bakan kemerlerinden geçerken tetiklenir.
+            AddMoment(new Vector2(6.9f, 18.0f), 7.0f, LaundryRoutine);
+
+            // 4) Şadırvanın kenarında kumrular; yaklaşınca havalanır.
+            _birds = HaremWalkBirds.Create(W(FountainB), 1.58f, 0.755f, 7, root);
+            AddMoment(FountainB, 4.2f, BirdsRoutine);
+
+            // 5) Avluya girince kardeşin bahçeden seslenir (yön bildirir).
+            Moment call = AddMoment(FountainB, 0f, SiblingCallRoutine);
+            call.Condition = p => p.x > 2.2f && p.y < CourtyardMaxY;
+        }
+
+        private IEnumerator AghaRoutine()
+        {
+            _agha.SetLooking(true, _player.transform.position);
+            yield return new WaitForSeconds(0.35f);
+            _agha.SetBow(true);
+            Say(SpeakerAgha + "“Hanım annenize geçmiş olsun, şehzadem. Bahçe kapısı açık, buyurun.”", 4.0f, _agha);
+            float t = 0f;
+            while (t < 14f && !_finishing)
+            {
+                t += Time.deltaTime;
+                if (t > 1.8f) _agha.SetBow(false);
+                bool near = FlatDistance(_agha.transform.position, _player.transform.position) < 6.5f;
+                _agha.SetLooking(near, _player.transform.position);
+                yield return null;
+            }
+            _agha.SetLooking(false, Vector3.zero);
+        }
+
+        private IEnumerator MustardNodRoutine()
+        {
+            float t = 0f;
+            _concubineMustard.Nod();
+            while (t < 5f)
+            {
+                t += Time.deltaTime;
+                _concubineMustard.SetLooking(true, _player.transform.position);
+                yield return null;
+            }
+            _concubineMustard.SetLooking(false, Vector3.zero);
+        }
+
+        private IEnumerator LaundryRoutine()
+        {
+            _laundryTeal.Talk(4.2f);
+            Say(SpeakerConcubine + "“…kalfa duymasın ama, bu çarşaflar akşama kurumazsa yine bize kızacak.”", 4.2f, _laundryTeal);
+            yield return new WaitForSeconds(3.6f);
+            _laundryRose.SetArmRaise(0.2f, 0.2f);
+            _laundryRose.SetLooking(true, _player.transform.position);
+            Say(SpeakerConcubine + "“Şşt! Şehzade geçiyor.”", 2.4f, _laundryRose);
+            yield return new WaitForSeconds(0.5f);
+            _laundryTeal.SetLooking(true, _player.transform.position);
+            _laundryRose.SetBow(true);
+            _laundryTeal.SetBow(true);
+            yield return new WaitForSeconds(1.8f);
+            _laundryRose.SetBow(false);
+            _laundryTeal.SetBow(false);
+            float t = 0f;
+            while (t < 4f)
+            {
+                t += Time.deltaTime;
+                _laundryRose.SetLooking(true, _player.transform.position);
+                _laundryTeal.SetLooking(true, _player.transform.position);
+                yield return null;
+            }
+            // İşlerine dönerler.
+            _laundryRose.SetLooking(false, Vector3.zero);
+            _laundryTeal.SetLooking(false, Vector3.zero);
+            _laundryRose.SetArmRaise(0.92f, 0.85f);
+            _laundryTeal.Talk(3f);
+        }
+
+        private IEnumerator BirdsRoutine()
+        {
+            _birds.Scatter(_player.transform.position);
+            _hud.ShowAmbient("(Şadırvanın kenarındaki kumrular pır pır havalanıyor.)", 3.0f);
+            yield break;
+        }
+
+        private IEnumerator SiblingCallRoutine()
+        {
+            yield return new WaitForSeconds(0.6f);
+            Say(SpeakerSiblingFar + "“Ağabeeey! Aşıkları dizdik, nerede kaldın?”", 3.4f, null);
+        }
+
+        // ------------------------------------------------------------------
+        // Akşam rotası
+        // ------------------------------------------------------------------
+
+        private static readonly Vector2 Lamp1B = new Vector2(-1.15f, 12.0f);
+        private static readonly Vector2 Lamp2B = new Vector2(-1.15f, 19.4f);
+
+        private void BuildEveningScene()
+        {
+            Transform root = new GameObject("HW_EveningScene").transform;
+            root.SetParent(transform, false);
+            Material brass = LocMaterial("gold", new Color(0.78f, 0.62f, 0.30f), 0.5f);
+
+            // 0) Lala: oyuncuyla birlikte bahçe kapısından girdi, birkaç adım arkadan izler.
+            Transform gd = _gardenDoor.transform;
+            Vector3 lalaPos = gd.position + gd.forward * 0.75f + gd.right * 0.85f;
+            lalaPos.y = _groundY;
+            _lala = HaremWalkFigure.Create("Lala", lalaPos, 1.75f, new Color(0.36f, 0.13f, 0.24f), Skin,
+                new Color(0.93f, 0.88f, 0.76f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
+            _lala.FacePoint(lalaPos + gd.forward);
+
+            // 1) Kandilci: kol A'da ayaklı kandilleri birer birer yakar.
+            _lamp1 = HaremWalkLamp.Create("HW_StandLamp_1", W(Lamp1B), brass, root);
+            _lamp2 = HaremWalkLamp.Create("HW_StandLamp_2", W(Lamp2B), brass, root);
+            _lampLighter = HaremWalkFigure.Create("Kandilci", W(0.25f, Lamp1B.y), 1.7f, new Color(0.36f, 0.30f, 0.22f), Skin,
+                new Color(0.75f, 0.68f, 0.55f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
+            _lampLighter.FacePoint(W(Lamp1B));
+            _lampLighter.AttachToRightHand(BuildTaper(brass), Vector3.zero, Vector3.zero);
+            _lampLighter.SetArmRaise(0f, 0.68f);
+            // Avludan kemere yaklaşırken tetiklenir: kandilci kemerin hemen içinde, kemerden görünür.
+            Moment lampMoment = AddMoment(Vector2.zero, 0f, LampLighterRoutine);
+            lampMoment.Condition = p => p.x < 5.5f && p.y > 7.5f && p.y < 14f;
+
+            // 2) Petrol mavisi cariye (Saklambaç'taki Concubine_2) kendi odasının kapısında: "Hayırlı geceler".
+            _goodnightConcubine = HaremWalkFigure.Create("Cariye_Petrol", W(-1.0f, 15.5f), 1.6f, TealCloth, Skin, TealVeil,
+                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            _goodnightConcubine.FacePoint(W(1.0f, 15.5f));
+            AddMoment(new Vector2(-0.3f, 15.5f), 2.4f, GoodnightRoutine);
+
+            // 3) Dua köşesinde diz çökmüş yaşlı bir kalfa (sessiz).
+            HaremWalkFigure kalfa = HaremWalkFigure.Create("Kalfa_Dua", W(-2.55f, 21.5f), 1.5f, new Color(0.22f, 0.20f, 0.26f),
+                new Color(0.76f, 0.58f, 0.46f), new Color(0.92f, 0.90f, 0.86f), HaremWalkFigure.Pose.Kneeling,
+                HaremWalkFigure.Headwear.Veil, root);
+            kalfa.FacePoint(W(-3.4f, 21.5f));
+            kalfa.SetPraying(true);
+
+            // 4) Dadı iki küçüğü çocuk odasına götürür (kol B -> çocuk odası kapısı, x = 4.5).
+            _childSibling = HaremWalkFigure.Create("Kardes", W(7.4f, 25.1f), 1.05f, new Color(0.20f, 0.42f, 0.72f), Skin,
+                new Color(0.62f, 0.12f, 0.14f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
+            _childOther = HaremWalkFigure.Create("Cocuk", W(8.1f, 25.9f), 1.1f, new Color(0.28f, 0.58f, 0.40f), Skin,
+                new Color(0.24f, 0.16f, 0.10f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root);
+            _nanny = HaremWalkFigure.Create("Dadi", W(9.0f, CorridorBY), 1.62f, new Color(0.45f, 0.18f, 0.20f), Skin,
+                new Color(0.93f, 0.88f, 0.78f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root);
+            _childSibling.FacePoint(W(0f, CorridorBY));
+            _childOther.FacePoint(W(0f, CorridorBY));
+            _nanny.FacePoint(W(0f, CorridorBY));
+            _childSibling.SetSleepy(true);
+            Moment kids = AddMoment(Vector2.zero, 0f, ChildrenRoutine);
+            kids.Condition = p => p.x < LegAHalf && p.y > 15.5f;
+        }
+
+        /// <summary>Kandilcinin elindeki uzun fitilli çubuk (ucu yanar).</summary>
+        private Transform BuildTaper(Material brass)
+        {
+            Transform t = new GameObject("Taper").transform;
+            TrainingVisualUtils.CreatePart("Stick", PrimitiveType.Cylinder, t,
+                new Vector3(0f, -0.28f, 0f), Vector3.zero, new Vector3(0.025f, 0.3f, 0.025f), brass);
+            Material flame = TrainingVisualUtils.CreateMaterial(new Color(1f, 0.75f, 0.35f), 0.1f, 0f, new Color(3.2f, 1.8f, 0.6f));
+            TrainingVisualUtils.CreatePart("TaperFlame", PrimitiveType.Sphere, t,
+                new Vector3(0f, -0.61f, 0f), Vector3.zero, new Vector3(0.04f, 0.07f, 0.04f), flame);
+            return t;
+        }
+
+        private IEnumerator LampLighterRoutine()
+        {
+            _lamp1.Ignite();
+            PlayAt(HaremWalkAudio.StepGrass, _lamp1.FlamePosition, 0.5f, 2.2f);   // fitil tutuşması: kısa "fış"
+            yield return new WaitForSeconds(0.6f);
+            _lampLighter.SetArmRaise(0f, 0.15f);
+            _lampLighter.SetLooking(true, _player.transform.position);
+            _lampLighter.SetBow(true);
+            Say(SpeakerLamp + "“Akşam-ı şerifler hayrolsun, şehzadem.”", 2.8f, _lampLighter);
+            yield return new WaitForSeconds(1.5f);
+            _lampLighter.SetBow(false);
+            yield return new WaitForSeconds(0.6f);
+            _lampLighter.SetLooking(false, Vector3.zero);
+            // Bir sonraki kandile yürür (cariyenin önünden, koridorun ortasından).
+            _lampLighter.WalkPath(1.25f, W(0.25f, 14.4f), W(0.25f, Lamp2B.y));
+            while (_lampLighter.IsWalking) yield return null;
+            _lampLighter.TurnToward(W(Lamp2B));
+            yield return new WaitForSeconds(0.4f);
+            _lampLighter.SetArmRaise(0f, 0.68f);
+            yield return new WaitForSeconds(0.7f);
+            _lamp2.Ignite();
+            PlayAt(HaremWalkAudio.StepGrass, _lamp2.FlamePosition, 0.5f, 2.2f);
+            yield return new WaitForSeconds(1.2f);
+            _lampLighter.SetArmRaise(0f, 0.1f);
+        }
+
+        private IEnumerator GoodnightRoutine()
+        {
+            _goodnightConcubine.SetLooking(true, _player.transform.position);
+            yield return new WaitForSeconds(0.2f);
+            _goodnightConcubine.SetBow(true);
+            Say(SpeakerConcubine + "“Hayırlı geceler şehzadem.”", 3.0f, _goodnightConcubine);
+            yield return new WaitForSeconds(1.6f);
+            _goodnightConcubine.SetBow(false);
+            yield return new WaitForSeconds(0.8f);
+            // Odasına döner.
+            _goodnightConcubine.SetLooking(false, Vector3.zero);
+            _goodnightConcubine.WalkPath(0.9f, W(-2.6f, 15.5f), W(-3.4f, 16.2f));
+        }
+
+        private IEnumerator ChildrenRoutine()
+        {
+            _nanny.WalkPath(1.15f, W(5.6f, 25.3f), W(5.3f, 27.4f), W(5.6f, 28.6f));
+            _childSibling.WalkPath(1.15f, W(4.9f, 25.4f), W(4.6f, 27.6f), W(3.0f, 29.6f));
+            _childOther.WalkPath(1.2f, W(5.2f, 25.75f), W(4.9f, 27.6f), W(4.3f, 29.7f));
+            yield return new WaitForSeconds(1.4f);
+            Say(SpeakerSibling + "“Ağabey… yarın yine saklambaç oynar mıyız?”", 3.4f, _childSibling);
+            yield return new WaitForSeconds(2.6f);
+            _nanny.Talk(2.6f);
+            Say(SpeakerNanny + "“Haydi kuzularım, doğru yatağa.”", 2.8f, _nanny);
+            while (_nanny.IsWalking) yield return null;
+            _nanny.TurnToward(W(3.6f, 30.2f));
+            while (_childSibling.IsWalking || _childOther.IsWalking) yield return null;
+            _childSibling.TurnToward(W(2.75f, 31.0f));
+            _childOther.TurnToward(W(4.05f, 31.0f));
+        }
+
+        // ------------------------------------------------------------------
+        // Rota ayakları (görev paneli)
+        // ------------------------------------------------------------------
+
+        private void BuildLegs()
+        {
+            _legs.Clear();
+            Vector2 goal = ToB(_goalStand);
+            if (!Evening)
+            {
+                _legs.Add(new Leg
+                {
+                    Objective = "Bahçeye çık",
+                    Detail = "Kardeşlerin bahçede bekliyor. Koridor boyunca yürü, köşeden sola dön.",
+                    Hint = "(Koridorun sonundan sola dön.)",
+                    Target = new Vector2(0.2f, CorridorBY),
+                    PassRule = 1
+                });
+                _legs.Add(new Leg
+                {
+                    Objective = "Avluya geç",
+                    Detail = "Avluya açılan kemer koridorun sol yanında, şadırvanın hizasında.",
+                    Hint = "(Avlu kemeri, koridorun şadırvana bakan yanında.)",
+                    Target = new Vector2(0.9f, CourtArchY),
+                    PassRule = 2
+                });
+                _legs.Add(new Leg
+                {
+                    Objective = "Bahçe kapısına git",
+                    Detail = "Şadırvanın ardındaki kapı saray bahçesine açılıyor.",
+                    Hint = "(Bahçe kapısı avlunun öbür ucunda, şadırvanın ardında.)",
+                    Target = goal,
+                    PassRule = 0
+                });
+            }
+            else
+            {
+                _legs.Add(new Leg
+                {
+                    Objective = "Uyku vakti — odana git",
+                    Detail = "Avludan geç; karşıdaki kemerden koridora gir.",
+                    Hint = "(Avlunun karşısındaki kemer koridora açılıyor.)",
+                    Target = new Vector2(1.2f, CourtArchY),
+                    PassRule = 1
+                });
+                _legs.Add(new Leg
+                {
+                    Objective = "Uyku vakti — odana git",
+                    Detail = "Kemerden girince sağa dön. Odan, koridorun sonundaki kapı.",
+                    Hint = "(Odan koridorun sonundaki kapı.)",
+                    Target = goal,
+                    PassRule = 0
+                });
+            }
+            _leg = 0;
+            _legTime = 0f;
+        }
+
+        private void ShowLegObjective()
+        {
+            if (_leg < 0 || _leg >= _legs.Count) return;
+            ObjectiveHUD.Set(_legs[_leg].Objective, _legs[_leg].Detail);
+        }
+
+        private bool LegPassed(Leg leg, Vector2 p)
+        {
+            switch (leg.PassRule)
+            {
+                case 1: return Mathf.Abs(p.x) < LegAHalf && p.y < CorridorBY - 0.6f && p.y > -0.2f;
+                case 2: return p.x > 1.9f && p.y < CourtyardMaxY;
+                default: return false;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Akış
+        // ------------------------------------------------------------------
+
+        private IEnumerator IntroRoutine()
+        {
+            ShowLegObjective();
+
+            if (Evening)
+            {
+                // Bahçe kapısı arkanda kapanır.
+                _gardenDoor.SetOpenImmediate(40f);
+                _hud.FadeTo(0f, 1.1f);
+                yield return new WaitForSeconds(0.35f);
+                _gardenDoor.SwingTo(0f, 0.8f);
+                yield return new WaitForSeconds(0.8f);
+                PlayAt(HaremWalkAudio.DoorThud, _gardenDoor.Center, 0.9f);
+                LockPlayer(false);
+                _started = true;
+                yield return new WaitForSeconds(0.4f);
+                _lalaFollow = true;
+                if (_sfx != null) _sfx.PlayOneShot(HaremWalkAudio.DistantCall, 0.7f);
+                _hud.ShowAmbient("(Uzaktan yatsı ezanı yükseliyor.)", 4.5f);
+                yield return new WaitForSeconds(0.9f);
+                Say(SpeakerLala + "“Haydi şehzadem, odana kadar ben de geliyorum. Oyalanmak yok.”", 3.4f, _lala);
+            }
+            else
+            {
+                // Annenin odasının kapısı arkanda kapanır.
+                Transform door = _hasLocation ? _loc.Find("Door_Exit") : null;
+                Vector3 doorPos = door != null ? door.position : W(19.8f, CorridorBY, 1.5f);
+                PlayAt(HaremWalkAudio.DoorThud, doorPos, 0.9f);
+                _hud.FadeTo(0f, 1.0f);
+                yield return new WaitForSeconds(0.7f);
+                LockPlayer(false);
+                _started = true;
+                yield return new WaitForSeconds(0.3f);
+                Say(SpeakerMother + "“Koşma, aslanım… Düşersin.”", 3.0f, null);
+            }
+        }
+
+        private void Update()
+        {
+            if (_hud != null) _hud.Tick(Time.deltaTime);
+            if (_leaving) return;
+
+            if (GameInput.ExitPressed)
+            {
+                LeaveToHub();
+                return;
+            }
+            if (!_started || _finishing) return;
+
+            float dt = Time.deltaTime;
+            Vector2 p = ToB(_player.transform.position);
+
+            // Rota ayakları
+            _legTime += dt;
+            if (_leg < _legs.Count - 1 && LegPassed(_legs[_leg], p))
+            {
+                _leg++;
+                _legTime = 0f;
+                _hintsGiven = 0;
+                ShowLegObjective();
+            }
+            if (_legTime > stallHintSeconds && _hintsGiven == 0 || _legTime > stallHintSeconds * 2.5f && _hintsGiven == 1)
+            {
+                _hintsGiven++;
+                _hud.ShowAmbient(_legs[_leg].Hint, 3.6f);
+            }
+
+            // Anlar
+            for (int i = 0; i < _moments.Count; i++)
+            {
+                Moment m = _moments[i];
+                if (m.Fired) continue;
+                bool hit = m.Condition != null ? m.Condition(p) : (p - m.Center).magnitude <= m.Radius;
+                if (!hit) continue;
+                m.Fired = true;
+                StartCoroutine(m.Run());
+            }
+
+            UpdateGuide();
+            UpdateDoorPrompt();
+        }
+
+        /// <summary>Lala oyuncunun yürüdüğü yoldan (iz noktaları) gelir: duvarlardan geçmez, 2 m geride kalır.</summary>
+        private void UpdateLalaFollow()
+        {
+            if (!_lalaFollow || _lala == null || _player == null) return;
+            Vector3 pp = _player.transform.position;
+            if (_trail.Count == 0 || FlatDistance(_trail[_trail.Count - 1], pp) > 0.5f) _trail.Add(pp);
+
+            Vector3 lp = _lala.transform.position;
+            while (_trail.Count > 1 && FlatDistance(lp, _trail[0]) < 0.35f) _trail.RemoveAt(0);
+            float dist = FlatDistance(lp, pp);
+            if (dist > 2.0f && _trail.Count > 0 && !_finishing)
+            {
+                float speed = dist > 4.5f ? 4.4f : (dist > 2.8f ? 3.1f : 1.7f);
+                _lala.WalkPath(speed, _trail[0]);
+                _lala.SetLooking(false, pp);
+            }
+            else
+            {
+                _lala.StopWalking();
+                _lala.SetLooking(true, pp);
+            }
+        }
+
+        private void UpdateDoorPrompt()
+        {
+            Vector3 pp = _player.transform.position;
+            bool near = FlatDistance(pp, _goalStand) < doorReach;
+            if (near && mainCamera != null)
+            {
+                Vector3 to = _goalDoor.Center - mainCamera.transform.position;
+                near = Vector3.Dot(mainCamera.transform.forward, to.normalized) > 0.3f;
+            }
+            _hud.SetPrompt(near ? GameInput.Hint("[E] Kapıyı aç", "[X] Kapıyı aç") : null);
+            if (near && GameInput.InteractPressed && !MissionBriefing.BlocksInput)
+            {
+                StartCoroutine(FinishRoutine());
+                return;
+            }
+
+            // Gündüz kendi odanın kapısının önünden geçersin: açmaya çalışırsan küçük bir hatırlatma.
+            if (!Evening && GameInput.InteractPressed && Time.time > _otherDoorLineTime
+                && FlatDistance(pp, _princeDoor.FrontPoint(0.85f)) < doorReach)
+            {
+                _otherDoorLineTime = Time.time + 5f;
+                _hud.ShowAmbient("(Senin odan. Şimdi değil; kardeşlerin bahçede bekliyor.)", 3.0f);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            ResolvePlayerCollision();
+            UpdateLalaFollow();
+        }
+
+        /// <summary>Kapı açılır, içeriden ışık vurur, bir adım atılır, ekran kısa sürede kararır ve hedef sahne açılır.</summary>
+        private IEnumerator FinishRoutine()
+        {
+            if (_finishing) yield break;
+            _finishing = true;
+            _hud.SetPrompt(null);
+            _hud.SetCrosshairVisible(false);
+            if (_guide != null) _guide.gameObject.SetActive(false);
+            LockPlayer(true);
+            ObjectiveHUD.Set(Evening ? "Odana giriyorsun" : "Bahçeye çıkıyorsun", "");
+
+            PlayAt(HaremWalkAudio.DoorCreak, _goalDoor.Center, 0.9f);
+
+            // Kapıyı çekerken kanadın süpürmediği yana (menteşenin karşısına) bir adım, sonra açılan aralığa.
+            // Kilitliyken FirstPersonController kamerayı güncellemez; kamerayı burada sürüyoruz.
+            Transform door = _goalDoor.transform;
+            Vector3 fwd = door.forward;
+            fwd.y = 0f;
+            fwd.Normalize();
+            Vector3 right = door.right;
+            right.y = 0f;
+            right.Normalize();
+            Vector3 start = _player.transform.position;
+            Vector3 p1 = door.position + right * 0.45f + fwd * 1.25f;
+            Vector3 p2 = door.position + right * 0.12f + fwd * 0.3f;
+            p1.y = start.y;
+            p2.y = start.y;
+            Quaternion rot0 = mainCamera != null ? mainCamera.transform.rotation : Quaternion.identity;
+
+            float t = 0f;
+            bool swung = false;
+            bool faded = false;
+            while (t < 1.6f)
+            {
+                t += Time.deltaTime;
+                Vector3 pos = t < 0.9f
+                    ? Vector3.Lerp(start, p1, Mathf.SmoothStep(0f, 1f, t / 0.9f))
+                    : Vector3.Lerp(p1, p2, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.9f) / 0.7f)));
+                _player.transform.position = pos;
+                _lastPlayerPos = pos;
+                if (mainCamera != null)
+                {
+                    Vector3 cam = pos + Vector3.up * eyeHeight;
+                    mainCamera.transform.position = cam;
+                    Quaternion look = Quaternion.LookRotation(_goalDoor.Center + Vector3.up * 0.1f - cam, Vector3.up);
+                    mainCamera.transform.rotation = Quaternion.Slerp(rot0, look, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.7f)));
+                }
+                if (!swung && t > 0.3f)
+                {
+                    swung = true;
+                    _goalDoor.SwingTo(72f, 0.95f);
+                }
+                if (!faded && t > 1.0f)
+                {
+                    faded = true;
+                    _hud.FadeTo(1f, 0.55f);
+                }
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.25f);
+            _lines.Clear();
+            _hud.HideSubtitle();
+            GoToTarget();
+        }
+
+        private void GoToTarget()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            if (!string.IsNullOrEmpty(_targetScene) && Application.CanStreamedLevelBeLoaded(_targetScene))
+            {
+                MiniGameSession.EnterMiniGame(_targetScene, _targetId, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                return;
+            }
+            Debug.LogWarning("[HaremWalk] Hedef sahne Build Settings'te yok: " + _targetScene + " — hub'a dönülüyor.");
+            MiniGameSession.ReturnToHub();
+        }
+
+        private void LeaveToHub()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            MiniGameSession.ReturnToHub();
+        }
+
+        // ------------------------------------------------------------------
+        // Altyazı
+        // ------------------------------------------------------------------
+
+        private void Say(string text, float seconds, HaremWalkFigure speaker)
+        {
+            if (_finishing) return;
+            _lines.Enqueue(new Line { Text = text, Seconds = seconds, Speaker = speaker });
+            if (!_lineRunning) StartCoroutine(LineRoutine());
+        }
+
+        private IEnumerator LineRoutine()
+        {
+            _lineRunning = true;
+            while (_lines.Count > 0 && !_finishing)
+            {
+                Line l = _lines.Dequeue();
+                _hud.ShowSubtitle(l.Text, l.Seconds);
+                if (l.Speaker != null) l.Speaker.Talk(l.Seconds * 0.8f);
+                // Yanından geçilen yeni bir an varsa satır en az 1.8 sn gösterildikten sonra ona yer açar:
+                // altyazılar yürüyüşün gerisinde kalmaz.
+                float shown = 0f;
+                while (shown < l.Seconds + 0.15f && !_finishing)
+                {
+                    if (_lines.Count > 0 && shown >= Mathf.Min(1.8f, l.Seconds)) break;
+                    shown += Time.deltaTime;
+                    yield return null;
+                }
+            }
+            _lineRunning = false;
+        }
+
+        // ------------------------------------------------------------------
+        // Oyuncu çarpışması ve ayak sesi (FirstPersonController duvarlarla çarpışmaz)
+        // ------------------------------------------------------------------
+
+        private void ResolvePlayerCollision()
+        {
+            if (_player == null) return;
+
+            Vector3 cur = _player.transform.position;
+            Vector3 move = cur - _lastPlayerPos;
+            move.y = 0f;
+            if (move.sqrMagnitude < 0.0000001f)
+            {
+                _lastPlayerPos = cur;
+                return;
+            }
+
+            Vector3 pos = _lastPlayerPos;
+            Vector3 remaining = move;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                float len = remaining.magnitude;
+                if (len < 0.0001f) break;
+                Vector3 dir = remaining / len;
+                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+
+                RaycastHit hit;
+                if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    float travel = Mathf.Max(0f, hit.distance - 0.02f);
+                    pos += dir * travel;
+                    remaining -= dir * travel;
+                    Vector3 n = hit.normal;
+                    n.y = 0f;
+                    if (n.sqrMagnitude > 0.0001f)
+                    {
+                        n.Normalize();
+                        remaining -= Vector3.Dot(remaining, n) * n;
+                    }
+                }
+                else
+                {
+                    pos += remaining;
+                    remaining = Vector3.zero;
+                    break;
+                }
+            }
+
+            Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+            Vector3 delta = resolved - cur;
+            if (delta.sqrMagnitude > 0.0000001f)
+            {
+                _player.transform.position = resolved;
+                if (mainCamera != null) mainCamera.transform.position += delta;
+            }
+
+            // Ayak sesi: avluda çim, koridorda taş
+            Vector3 stepMove = resolved - _lastPlayerPos;
+            stepMove.y = 0f;
+            _stepAccum += stepMove.magnitude;
+            float stride = GameInput.SprintHeld ? 0.95f : 0.7f;
+            if (_stepAccum >= stride && !_finishing)
+            {
+                _stepAccum = 0f;
+                Vector2 b = ToB(resolved);
+                bool grass = b.x > 1.9f && b.y < CourtyardMaxY;
+                if (_stepAudio != null)
+                {
+                    _stepAudio.pitch = Random.Range(0.88f, 1.1f);
+                    _stepAudio.PlayOneShot(grass ? HaremWalkAudio.StepGrass : HaremWalkAudio.StepStone, grass ? 0.8f : 0.6f);
+                }
+            }
+            _lastPlayerPos = resolved;
+        }
+
+        // ------------------------------------------------------------------
+        // Yardımcılar
+        // ------------------------------------------------------------------
+
+        private Moment AddMoment(Vector2 center, float radius, System.Func<IEnumerator> run)
+        {
+            Moment m = new Moment { Center = center, Radius = radius, Run = run };
+            _moments.Add(m);
+            return m;
+        }
+
+        private void LockPlayer(bool locked)
+        {
+            if (_player == null) return;
+            _player.SetInputLocked(locked);
+            if (!locked)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+    }
+}

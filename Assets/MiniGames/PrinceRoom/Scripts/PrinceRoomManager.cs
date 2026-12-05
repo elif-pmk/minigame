@@ -139,19 +139,7 @@ namespace MiniGames.PrinceRoom
             _hud.FadeTo(0f, 0.9f);
             yield return new WaitForSeconds(0.6f);
 
-            ObjectiveHUD.Set("Uyku vakti", "Odana geldin. Lala arkandan geliyor.");
-            yield return MissionBriefing.ShowAndWait(
-                "UYKU VAKTİ",
-                "Gün bitti, odana geldin. Yarın yine erkenden kalkacaksın.",
-                new[]
-                {
-                    "İstersen önce odanda dolaş: tahta atına, tahta kılıcına ya da pencereye bakıp <b>E / X</b>'e bas.",
-                    "Hazır olunca yatağına git, yorgana bak ve <b>E / X</b> ile yat."
-                },
-                GameInput.Hint(
-                    "Yürü: WASD   •   Bak: Fare   •   Etkileşim / Yat: E   •   Kart: H   •   Çıkış: Tab",
-                    "Yürü: Sol çubuk   •   Bak: Sağ çubuk   •   Etkileşim / Yat: X   •   Kart: Menu   •   Çıkış: View"));
-
+            // Nasıl oynanır kartı yok: geçiş sahnesi, görev paneli ve ipuçları yeterli.
             _hud.SetGameplayUiVisible(true);
             ObjectiveHUD.Set("Lala'yı dinle", "Kapıda seni uğurluyor.");
 

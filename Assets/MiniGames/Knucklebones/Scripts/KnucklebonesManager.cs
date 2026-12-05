@@ -16,7 +16,10 @@ namespace MiniGames.Knucklebones
     {
         public const string LocationName = "PalaceGarden";
 
-        /// <summary>Hikâye zincirinde sonraki adım: uyku vakti, şehzadenin odası (rüyaya geçiş oradaki yatakta).</summary>
+        /// <summary>
+        /// Hikâye zincirinde sonraki oyun: uyku vakti, şehzadenin odası (rüyaya geçiş oradaki yatakta).
+        /// Araya akşam harem yürüyüşü girer: bahçenin harem kapısı → (HaremWalk, akşam rotası) → bu sahne.
+        /// </summary>
         public const string NextSceneName = "PrinceRoom_Scene";
         public const string NextMiniGameId = "prince_room";
 
@@ -91,6 +94,13 @@ namespace MiniGames.Knucklebones
         private float _assistRadius = 0.30f;
         private float _assistPull = 0.65f;
         private float _siblingChanceScale = 1f;
+
+        // Uyku vakti epilogu: oyuncu ayağa kalkar ve bahçenin harem kapısına yürür (birinci şahıs).
+        private FirstPersonController _walker;
+        private bool _walkMode;
+        private Vector3 _lastWalkPos;
+        private const float WalkerRadius = 0.3f;
+        private const float WalkerProbeHeight = 0.9f;
 
         private void Start()
         {
@@ -376,6 +386,13 @@ namespace MiniGames.Knucklebones
             if (GameInput.ExitPressed)
             {
                 LeaveGame();
+                return;
+            }
+
+            if (_walkMode)
+            {
+                // Harem kapısına yürüyüş: kamera ve hareket FirstPersonController'da.
+                if (_hud != null) _hud.Tick(dt);
                 return;
             }
 
@@ -1039,29 +1056,147 @@ namespace MiniGames.Knucklebones
             _hud.ShowSubtitle("Lala", "Olmaz. Yarın erken kalkacaksınız. Haydi, herkes odasına.");
             _sibling.SetBow(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetBow(true);
-            ObjectiveHUD.Set("Uyku vakti — odana git", "Lala seni odana götürüyor.");
+            ObjectiveHUD.Set("Uyku vakti — odana git", "Bahçenin harem kapısına yürü; Lala önden gidiyor.");
             yield return new WaitForSeconds(3.2f);
             _hud.HideSubtitle();
 
-            // Ekran yavaşça kararır, kısa ara yazı.
-            yield return FadeRoutine(0f, 1f, 2.4f);
-            yield return CaptionRoutine("Akşam ezanı okunurken saray yavaş yavaş sustu.\n"
-                                        + "<size=30>Ellerinde hâlâ annenin adaçayının kokusu vardı…</size>");
+            // Oyuncu ayağa kalkar ve bahçenin harem kapısına (MK_Exit) yürür; Lala ve çocuklar önden gider.
+            yield return WalkToHaremGateRoutine();
+
+            // Kapıda kısa kararma; akşam harem yürüyüşü (bahçe kapısı → odanın kapısı) başlar.
+            yield return FadeRoutine(0f, 1f, 0.9f);
 
             if (_leaving) yield break;
             _leaving = true;
+            _walkMode = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            if (Application.CanStreamedLevelBeLoaded(NextSceneName))
+            MiniGames.HaremWalk.HaremWalkRoute.Go(MiniGames.HaremWalk.HaremWalkRoute.Route.ToPrinceRoom,
+                NextSceneName, NextMiniGameId);
+        }
+
+        /// <summary>
+        /// Epilog yürüyüşü: atış noktasından bahçenin harem kapısına (MK_Exit) birinci şahıs yürüyüş.
+        /// Lala kapının yanında bekler, çocuklar kapıdan geçip gider. Takılınca Lala seslenir; 60 sn sonra kendiliğinden geçilir.
+        /// </summary>
+        private IEnumerator WalkToHaremGateRoutine()
+        {
+            Vector3 behind = _throwPoint - _center;
+            behind.y = 0f;
+            behind = behind.sqrMagnitude > 0.01f ? behind.normalized : Vector3.back;
+            Vector3 gate = FlatAtGround(_hasLocation && _loc != null
+                ? _loc.MarkerPosition("Exit", _throwPoint + behind * 7f)
+                : _throwPoint + behind * 7f);
+            Vector3 inward = _center - gate;
+            inward.y = 0f;
+            inward = inward.sqrMagnitude > 0.01f ? inward.normalized : Vector3.forward;
+            Vector3 side = Vector3.Cross(Vector3.up, inward);
+
+            // Lala kapının iç yanında bekler; kardeş ve çocuklar kapıdan çıkıp gider.
+            _sibling.SetBow(false);
+            for (int i = 0; i < _children.Count; i++) _children[i].SetBow(false);
+            StartCoroutine(WalkFigure(_lala, gate + inward * 1.3f + side * 1.1f, 4.2f, false));
+            StartCoroutine(WalkFigure(_sibling, gate - inward * 0.6f, 4.6f, true));
+            for (int i = 0; i < _children.Count; i++)
             {
-                MiniGameSession.EnterMiniGame(NextSceneName, NextMiniGameId, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                StartCoroutine(WalkFigure(_children[i], gate - inward * 0.6f + side * (0.3f * (i - 1)), 4.0f + i * 0.5f, true));
             }
-            else
+
+            if (_heldBone != null) _heldBone.SetActive(false);
+            if (_aimMarker != null) _aimMarker.SetActive(false);
+            _hud.SetPowerVisible(false);
+            _hud.SetTurn("");
+
+            GameObject walkerGo = new GameObject("KB_Walker");
+            _walker = walkerGo.AddComponent<FirstPersonController>();
+            _walker.eyeHeight = eyeHeight + 0.15f;
+            _walker.walkSpeed = 3.0f;
+            _walker.sprintSpeed = 4.6f;
+            _walker.jumpVelocity = 0f;
+            mainCamera.fieldOfView = 66f;
+            _walker.Initialize(mainCamera, FlatAtGround(_throwPoint), _baseYaw + _yaw);
+            _lastWalkPos = _walker.transform.position;
+            _walkMode = true;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            bool hinted = false;
+            float t = 0f;
+            while (!_leaving)
             {
-                Debug.LogWarning("[Knucklebones] Sonraki sahne Build Settings'te yok: " + NextSceneName + " — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
+                t += Time.deltaTime;
+                Vector3 p = _walker.transform.position;
+                float dx = p.x - gate.x;
+                float dz = p.z - gate.z;
+                if (dx * dx + dz * dz < 2.0f * 2.0f || t > 60f) break;
+                if (!hinted && t > 20f)
+                {
+                    hinted = true;
+                    _hud.ShowSubtitle("Lala", "Bu taraftan, şehzadem. Harem kapısı burada.");
+                }
+                yield return null;
             }
+            _walker.SetInputLocked(true);
+            _hud.HideSubtitle();
+        }
+
+        private void LateUpdate()
+        {
+            if (_walkMode) ResolveWalkerCollision();
+        }
+
+        /// <summary>FirstPersonController duvarlarla çarpışmaz: hareketi küre süpürmesiyle duvar boyunca kaydırır.</summary>
+        private void ResolveWalkerCollision()
+        {
+            if (_walker == null) return;
+            Vector3 cur = _walker.transform.position;
+            Vector3 move = cur - _lastWalkPos;
+            move.y = 0f;
+            if (move.sqrMagnitude < 0.0000001f)
+            {
+                _lastWalkPos = cur;
+                return;
+            }
+
+            Vector3 pos = _lastWalkPos;
+            Vector3 remaining = move;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                float len = remaining.magnitude;
+                if (len < 0.0001f) break;
+                Vector3 dir = remaining / len;
+                Vector3 origin = new Vector3(pos.x, cur.y + WalkerProbeHeight, pos.z);
+                RaycastHit hit;
+                if (Physics.SphereCast(origin, WalkerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore)
+                    && hit.rigidbody == null)
+                {
+                    float travel = Mathf.Max(0f, hit.distance - 0.02f);
+                    pos += dir * travel;
+                    remaining -= dir * travel;
+                    Vector3 n = hit.normal;
+                    n.y = 0f;
+                    if (n.sqrMagnitude > 0.0001f)
+                    {
+                        n.Normalize();
+                        remaining -= Vector3.Dot(remaining, n) * n;
+                    }
+                }
+                else
+                {
+                    pos += remaining;
+                    remaining = Vector3.zero;
+                    break;
+                }
+            }
+
+            Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+            Vector3 delta = resolved - cur;
+            if (delta.sqrMagnitude > 0.0000001f)
+            {
+                _walker.transform.position = resolved;
+                if (mainCamera != null) mainCamera.transform.position += delta;
+            }
+            _lastWalkPos = resolved;
         }
 
         private IEnumerator SunsetRoutine(float duration)

@@ -10,7 +10,7 @@ namespace MiniGames.SageTea
     /// ADAÇAYI (Chapter I): annenin loş odası. Saklambaç'tan sonra kardeşle annenin yanına gelinir; başı ağrıyan
     /// anneye adaçayı demlenir: raftan kurusunu al → mangalın közünü yelle, su kaynasın → adaçayını ibriğe at →
     /// demlenirken annenle konuş, fincanı al → fincana dök → yavaşça annene götür. Anne içer, teşekkür eder;
-    /// kapıdan çıkınca hikâye Aşık Kemiği'ne (bahçe) geçer.
+    /// kapıdan çıkınca harem koridoru ve avlusundan yürüyerek bahçeye gidilir (HaremWalk, gündüz rotası), oradan Aşık Kemiği.
     /// Başarısızlık yok: çay uzun süre taşınırsa soğur, anne nazikçe tazelemeni ister (ikinci seferde soğumaz);
     /// bir adımda uzun süre takılınca anne ipucu verir ve hedef işaretçisi belirginleşir.
     /// Her şey çalışma zamanında kurulur; sahnede yalnızca kamera, bir ışık ve bu bileşen bulunur.
@@ -20,7 +20,10 @@ namespace MiniGames.SageTea
         public const string LocationName = "MotherRoom";
         public const string PrefsDoneKey = "sage_tea_done";
 
-        /// <summary>Hikâye zincirinde sonraki adım: saray bahçesi (Aşık Kemiği). Değerler Knucklebones_Def.asset ile aynı.</summary>
+        /// <summary>
+        /// Hikâye zincirinde sonraki oyun: saray bahçesi (Aşık Kemiği). Değerler Knucklebones_Def.asset ile aynı.
+        /// Araya harem koridoru yürüyüşü (HaremWalk, gündüz rotası) girer; yürüyüş bitince bu sahne açılır.
+        /// </summary>
         public const string NextSceneName = "Knucklebones_Scene";
         public const string NextMiniGameId = "knucklebones";
 
@@ -754,22 +757,13 @@ namespace MiniGames.SageTea
             LockPlayer(true);
             _hud.SetPrompt(null);
             _hud.SetHold(-1f);
-            _hud.FadeTo(1f, 1.2f);
+            // Kısa kararma: ara yazı yok, yürüyüş sahnesi kapının koridor tarafında açılır.
+            _hud.FadeTo(1f, 0.7f);
             float t = 0f;
-            while (t < 1.3f)
+            while (t < 0.8f)
             {
                 t += Time.deltaTime;
                 if (_hud != null) _hud.Tick(Time.deltaTime);
-                yield return null;
-            }
-
-            const string caption = "Saray bahçesinde kardeşlerin aşıkları çoktan dizmişti…";
-            t = 0f;
-            while (t < 2.8f)
-            {
-                t += Time.deltaTime;
-                float a = t < 0.8f ? t / 0.8f : (t > 2.2f ? (2.8f - t) / 0.6f : 1f);
-                _hud.SetCaption(caption, a);
                 yield return null;
             }
             LeaveGame(true);
@@ -966,7 +960,7 @@ namespace MiniGames.SageTea
                     break;
                 case Goal.Exit:
                     obj = "Kardeşlerin bahçede seni bekliyor";
-                    detail = "Kapıdan çık.";
+                    detail = "Kapıdan çık; harem koridorundan bahçeye yürü.";
                     break;
                 default:
                     obj = "";
@@ -1580,11 +1574,13 @@ namespace MiniGames.SageTea
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            // Bitince hikâye Aşık Kemiği'ne geçer; Tab / View geliştirici kısayolu olarak hub'a döner.
-            if (completed && Application.CanStreamedLevelBeLoaded(NextSceneName))
+            // Bitince harem koridorundan bahçeye yürünür (HaremWalk, gündüz), oradan Aşık Kemiği açılır.
+            // HaremWalk ya da Aşık Kemiği Build Settings'te yoksa Go() sıradakine / hub'a düşer.
+            // Tab / View geliştirici kısayolu olarak hub'a döner.
+            if (completed)
             {
-                MiniGameSession.EnterMiniGame(NextSceneName, NextMiniGameId, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                MiniGames.HaremWalk.HaremWalkRoute.Go(MiniGames.HaremWalk.HaremWalkRoute.Route.ToGarden,
+                    NextSceneName, NextMiniGameId);
                 return;
             }
             MiniGameSession.ReturnToHub();

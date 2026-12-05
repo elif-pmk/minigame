@@ -9,6 +9,7 @@
 | Ahır — Hayvanları Sev (Chapter I açılışı) | `Assets/MiniGames/Stable/` | `Stable_Scene` | `MainWorld` | `(0, 0, -28)` | Derleniyor (proje kopyasıyla `dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
 | Annenin Odası — Adaçayı | `Assets/MiniGames/SageTea/` | `SageTea_Scene` | `MainWorld` | `(-40, 0, -34)` | Derleniyor (proje kopyasıyla `dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
 | Şehzadenin Odası — Uyku Vakti (Chapter I sonu, Rüya Alemi'ne geçiş) | `Assets/MiniGames/PrinceRoom/` | `PrinceRoom_Scene` | `MainWorld` | `(40, 0, -34)` | Derleniyor (Unity DLL'lerine karşı `dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
+| Harem Koridoru — Yürüyüş (zincir geçişi: gündüz annenin odası → bahçe, akşam bahçe → şehzadenin odası) | `Assets/MiniGames/HaremWalk/` | `HaremWalk_Scene` | `MainWorld` | `(-40, 0, -14)` | Derleniyor (`dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
 | Aşık Kemiği | `Assets/MiniGames/Knucklebones/` | `Knucklebones_Scene` | `MainWorld` | `(-26, 0, -16)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Saklambaç | `Assets/MiniGames/HideAndSeek/` | `HideAndSeek_Scene` | `MainWorld` | `(-36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Tambur ve Gazel | `Assets/MiniGames/TamburGazel/` | `TamburGazel_Scene` | `MainWorld` | `(36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
@@ -28,7 +29,8 @@ Oyun hikâye sırasıyla ilerler; hub portalları yalnızca geliştirme kısayol
 (Core değişmedi); böylece zincirin sonunda oyuncu hub'da oyuna girdiği yere döner. Sıradaki oyunun sahne/id değeri
 `Resources/MiniGames/<Oyun>_Def.asset`'ten okunur. Tab / View her oyunda doğrudan hub'a döndürür.
 
-Sıra: **Ahır → Tambur ve Gazel → Saklambaç → Adaçayı → Aşık Kemiği → Şehzadenin Odası (uyku, E ile yatağa yat) → Rüya Alemi**
+Sıra: **Ahır → Tambur ve Gazel → Saklambaç → Adaçayı → Harem yürüyüşü (gündüz) → Aşık Kemiği → harem kapısına yürü →
+Harem yürüyüşü (akşam) → Şehzadenin Odası (uyku, E ile yatağa yat) → Rüya Alemi**. Hiçbir geçişte ışınlanma yok.
 
 - **Ahır** (`Stable`): kart → "Hayvanları sev ve besle" (3 hayvan sev + yem kovasını alıp 2 at/tay besle) → çiftçi Hasan
   can çekişen Akça kısrağı gösterir (fazla yemden) → konuşmadan 20 sn sonra (hayvan görevi bitmediyse en fazla +45 sn)
@@ -37,11 +39,18 @@ Sıra: **Ahır → Tambur ve Gazel → Saklambaç → Adaçayı → Aşık Kemi�
   "Odadan çık" (LalaStudy `MK_Exit` kapısı) → kararma → Saklambaç. Hub portalından açılsa da aynı akış.
 - **Saklambaç sonu**: kardeş "annemin başı yine ağrıyormuş" der → "Annene uğra" → kararma → Adaçayı.
 - **Adaçayı** (`SageTea`, mekân `MotherRoom`): konuş → kavanozdan adaçayı → közü yelle (E basılı) → adaçayını ibriğe at →
-  demlenme (bu arada tepsiden fincan) → dök (E basılı) → anneye götür → anne içer → kapıdan çık → Aşık Kemiği.
+  demlenme (bu arada tepsiden fincan) → dök (E basılı) → anneye götür → anne içer → kapıdan çık → Harem yürüyüşü (gündüz).
   Başarısızlık yok: uzun taşınan çay soğur, anne tazeletir (ikincide soğumaz); 25 sn takılınca ipucu + büyüyen hedef işareti.
   Kardeşin selamı `hideseek_found`'a göre değişir. PlayerPrefs: `sage_tea_done`.
 - **Aşık Kemiği sonu**: büyük abi "Yeter oyun. Yarın şafakta talime." → gün batımı → Lala "Uyku vakti, şehzadem" →
-  "Uyku vakti — odana git" → kararma + ara yazı → Şehzadenin Odası (`PrinceRoom_Scene`); rüyaya geçiş oradaki yatakta.
+  "Uyku vakti — odana git" → oyuncu bahçede harem kapısına (`MK_Exit`) yürür → kısa kararma → Harem yürüyüşü (akşam).
+- **Harem yürüyüşü** (`HaremWalk`, mekân `HaremCorridor`): rota `MiniGames.HaremWalk.HaremWalkRoute.Go(route, hedefSahne, id)` ile verilir.
+  Gündüz: annenin kapısı (`Door_Exit`) → koridor → avlu → avlunun doğu duvarındaki bahçe kapısı → Aşık Kemiği (harem ağası,
+  çamaşır seren cariyeler, kumrular). Akşam: bahçe kapısı → avlu → kol A'nın kuzey ucundaki oda kapısı → Şehzadenin Odası
+  (Lala arkadan gelir, kandilci, yatsı ezanı, uykulu kardeşler). Kapıda "[E] Kapıyı aç". Bahçe ve oda kapıları mekânda yok,
+  düz duvara çalışma zamanında kurulur. Portaldan açılırsa gündüz rotası gelir.
+- **Şehzadenin Odası** (`PrinceRoom`): kapıdan girilmiş gibi başlar (kart yok) → Lala "Hayırlı geceler" → kapı kapanır →
+  "Uyku vakti — yatağına yat" (isteğe bağlı: tahta at, tahta kılıç, pencere) → [E] Yat → kandiller kısılır → Rüya Alemi.
 - Sonraki sahne Build Settings'te yoksa zincir hub'a döner (takılı kalınmaz).
 - PlayerPrefs (Ahır): `stable_animals_loved` (sevilen/beslenen hayvan sayısı), `stable_comforted_dying_horse` (0/1) — finalde
   "hayvan sevgisi" bağı için.
@@ -54,7 +63,7 @@ Her mekân `Assets/Locations/<Mekan>/Resources/Locations/<Mekan>.fbx` olarak dur
 | Mekân | Senaryodaki yeri | Kullanan mini oyun |
 |---|---|---|
 | `Stable` | Ahır + çiftlik avlusu (Chapter I açılış) | Ahır — Hayvanları Sev |
-| `HaremCorridor` | Harem koridoru + odalar | Saklambaç |
+| `HaremCorridor` | Harem koridoru + odalar | Saklambaç, Harem Koridoru — Yürüyüş |
 | `MotherRoom` | Annenin odası (adaçayı) | Annenin Odası — Adaçayı |
 | `PalaceGarden` | Saray bahçesi | Aşık Kemiği |
 | `Talimhane` | Talim avlusu (Chapter I ve II) | — (Elif'in Okçuluk/Kılıç oyunları kullanabilir) |
