@@ -1,0 +1,217 @@
+using UnityEngine;
+
+namespace MiniGames.FinalScenes
+{
+    public struct CorporateQuestion
+    {
+        public string AppName;
+        public string Sender;
+        public string Badge;
+        public string Prompt;
+        public string[] Options;
+    }
+
+    public struct ManagerLine
+    {
+        public string Text;
+        public float Duration;
+        public bool DarkenVignette;
+    }
+
+    /// <summary>
+    /// Final sahnesi ("600 yıl sonra...") için tüm diyaloglar, plaza/angarya soruları,
+    /// üst üste yığılan bildirim metinleri ve gayipten gelen final sorusu.
+    /// </summary>
+    public static class FinalOfficeDialogueData
+    {
+        public const string TimeJumpTitle = "600 yıl sonra…";
+        public const string TimeJumpSubtitle = "";
+
+        public const string SpeakerManager = "<color=#8CC4FF><b>Müdür</b></color>\n";
+        public const string SpeakerThought = "<color=#C7D2E6><i>İç Ses</i></color>\n";
+
+        public static readonly ManagerLine[] ManagerLines = new ManagerLine[]
+        {
+            new ManagerLine
+            {
+                Text = "“Günaydın… ya da iyi akşamlar mı demeliyim, saate bakmadım bile. Harika görünüyorsun.”",
+                Duration = 4.2f,
+                DarkenVignette = false
+            },
+            new ManagerLine
+            {
+                Text = "“Çok vaktini almayacağım, ufak bir aksiyonumuz var. Üst yönetim üçüncü çeyrek verimlilik raporunu sabahki sync’te öne çekti.”",
+                Duration = 5.0f,
+                DarkenVignette = false
+            },
+            new ManagerLine
+            {
+                Text = "“Geçen dönemin 47 sayfalık ham tablosunu yeni kurumsal şablona geçirip, yönetici özetini revize edip, bir de sunum deck’ine aktarman lazım.”",
+                Duration = 5.4f,
+                DarkenVignette = false
+            },
+            new ManagerLine
+            {
+                Text = "“Biliyorum teknik olarak senin scope’unda değil ama ekipte bu işi senin kadar sahiplenecek kimse yok. Senden beklentimiz büyük…”",
+                Duration = 5.0f,
+                DarkenVignette = true
+            },
+            new ManagerLine
+            {
+                Text = "“EOD’ye kadar drive’a atarsan süper olur. Hadi kolay gelsin, güveniyorum sana!”",
+                Duration = 4.2f,
+                DarkenVignette = true
+            }
+        };
+
+        public static readonly CorporateQuestion[] CorporateQuestions = new CorporateQuestion[]
+        {
+            new CorporateQuestion
+            {
+                AppName = "İnsan Kaynakları Portalı",
+                Sender = "İK — Zorunlu Haftalık Anket",
+                Badge = "ZORUNLU",
+                Prompt = "Dosyalara erişmeden önce haftalık ‘Çalışan Mutluluğu ve Bağlılığı’ anketini doldurmalısınız.\n\nŞirket kültürümüzü tek bir ifadeyle nasıl tanımlarsınız?",
+                Options = new string[]
+                {
+                    "Dinamik ve çevik",
+                    "Aile gibiyiz",
+                    "Çözüm odaklı",
+                    "Sinerjik ve vizyoner"
+                }
+            },
+            new CorporateQuestion
+            {
+                AppName = "PlazaChat — Acil Mesaj",
+                Sender = "Müdür (Çevrimiçi)",
+                Badge = "ACİL",
+                Prompt = "Selam, o 47 sayfalık rapordaki 3. sütunun rengini ‘kurumsal lacivert’ yerine ‘güven veren gece mavisi’ yapar mısın? Paydaşlar aksiyon bekliyor.",
+                Options = new string[]
+                {
+                    "Hemen hallediyorum",
+                    "Tabii, önceliğime aldım",
+                    "Şu an üzerindeyim",
+                    "Gün sonuna hazır"
+                }
+            },
+            new CorporateQuestion
+            {
+                AppName = "Kurumsal Takvim",
+                Sender = "Üst Yönetim Asistanlığı",
+                Badge = "19:30",
+                Prompt = "Yeni Zorunlu Davet: ‘Toplantıların Verimliliğini Değerlendirme Ön Toplantısı’ (Bugün 19:30 — Mesai dışı).\n\nKatılım durumunuzu onaylayın.",
+                Options = new string[]
+                {
+                    "Katılıyorum",
+                    "Memnuniyetle",
+                    "Ajandama aldım",
+                    "Kesinlikle oradayım"
+                }
+            },
+            new CorporateQuestion
+            {
+                AppName = "Operasyon & Evrak Takip",
+                Sender = "Finans Otomasyon",
+                Badge = "GECİKTİ",
+                Prompt = "Geçen ayın gider fişlerinin kopyasının yedeğini PDF’ten Excel’e, Excel’den tekrar PDF’e çevirip ıslak imzalı olarak tarattın mı?",
+                Options = new string[]
+                {
+                    "Hemen yapıyorum",
+                    "Tekrar taratıyorum",
+                    "Aksiyona aldım",
+                    "Kontrol edip dönüyorum"
+                }
+            },
+            new CorporateQuestion
+            {
+                AppName = "PlazaChat — Grup Kanalı (#acil-revize)",
+                Sender = "Müdür + 14 kişi sizi etiketledi",
+                Badge = "99+",
+                Prompt = "Bu rapor biter bitmez gelecek yılın yol haritasının ön taslağının yönetici özetini de tek slayta sığdırabilir misin? Hafta sonu müsait misin?",
+                Options = new string[]
+                {
+                    "Tabii, hallederim",
+                    "Ekip için hazırım",
+                    "Planıma ekledim",
+                    "Sorun değil, bende"
+                }
+            }
+        };
+
+        public static readonly string[] SpamToastTitles = new string[]
+        {
+            "Müdür • PlazaChat",
+            "İK Bildirimi",
+            "Takvim Hatırlatıcı",
+            "KPI Paneli",
+            "Yönetim Kurulu CC",
+            "Onay Sistemi",
+            "Revize Takip",
+            "Otomatik E-posta",
+            "Paydaş Portalı",
+            "Mesai Sistemi"
+        };
+
+        public static readonly string[] SpamToastBodies = new string[]
+        {
+            "2 dakikalık quick call müsait misin?",
+            "KPI hedefin %14 yukarı güncellendi.",
+            "CC’deki direktörü eklemeyi unutmuşsun.",
+            "Rapor_SON_FINAL_v4_rev2.xlsx onay bekliyor.",
+            "Hafta sonu ufak bir sync atabilir miyiz?",
+            "Buna bir göz atabilir misin? Çok acil.",
+            "Mesai dışı izin talebin reddedildi.",
+            "Ekipte bu işi senden başka sahiplenen yok.",
+            "18 yeni okunmamış e-posta.",
+            "Sunum fontunu 11.5’ten 11’e çeker misin?"
+        };
+
+        public const string VoidQuestion = "Şu an ne yapıyorsun?";
+
+        public static readonly string[] VoidOptions = new string[]
+        {
+            "Oyun oynuyorum",
+            "Emin değilim",
+            "Çalışıyorum",
+            "Çalışmaya çalışıyorum"
+        };
+
+        public const string VoidPunchline = "Peki bunu neden yapıyorsun?";
+
+        public static string GetSealThought()
+        {
+            int animalsLoved = PlayerPrefs.GetInt("stable_animals_loved", 0);
+            int comfortedHorse = PlayerPrefs.GetInt("stable_comforted_dying_horse", 0);
+
+            if (comfortedHorse > 0)
+            {
+                return "Masadaki tek canlı şey bu küçük fok biblosu… Nedense içimde çok eski bir ahırın kokusu, bir atın sıcak nefesi yankılanıyor.";
+            }
+            if (animalsLoved > 0)
+            {
+                return "Bu gri masada bana gülümseyen tek şey bu küçük fok… Bir zamanlar en çok hayvanlarla ilgilenirken mutlu olurdum sanki.";
+            }
+            return "Bütün bu gri masada bana gülümseyen tek şey bu küçük fok biblosu. Neden bilmem, ona bakınca biraz nefes alabiliyorum.";
+        }
+
+        public static string GetCoffeeThought()
+        {
+            int sageDone = PlayerPrefs.GetInt("sage_tea_done", 0);
+            if (sageDone > 0)
+            {
+                return "Karton bardaktaki kahve buz gibi olmuş. Aklıma nedense sıcak bir fincan adaçayı geldi…";
+            }
+            return "Karton bardaktaki kahve buz gibi olmuş. Ne zaman aldığımı bile hatırlamıyorum.";
+        }
+
+        public static string GetWindowThought()
+        {
+            return "Karşıdaki bütün camların arkasında aynı floresan ışığı, aynı ekranlar… Kimse dışarı bakmıyor.";
+        }
+
+        public static string GetClockThought()
+        {
+            return "Saat 18:47. Mesai çoktan bitmiş ama kimsenin kalkmaya niyeti yok.";
+        }
+    }
+}
