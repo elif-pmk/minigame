@@ -171,8 +171,9 @@ namespace Game.MainGame
                 new Color(1f, 1f, 1f, 0.8f));
             dot.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
 
-            // Sağ üst keşfedilen lokasyonlar listesi (sol üst ortak görev panelinin)
+            // Sağ üst keşfedilen lokasyonlar listesi (tüm portalları sığdıracak dinamik yükseklik)
             ObjectiveHUD.TopOffset = 100f;
+            float listHeight = Mathf.Clamp(54f + _portals.Count * 22f, 220f, 520f);
             RectTransform listPanel = TrainingHUDBuilder.CreatePanel(
                 "LocationsListPanel",
                 _hud.RootRect,
@@ -180,14 +181,14 @@ namespace Game.MainGame
                 new Vector2(1f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(-22f, -118f),
-                new Vector2(360f, 220f),
-                new Color(0.06f, 0.08f, 0.11f, 0.72f));
+                new Vector2(390f, listHeight),
+                new Color(0.06f, 0.08f, 0.11f, 0.76f));
 
             _locationsListText = TrainingHUDBuilder.CreateText(
                 "LocationsListText",
                 listPanel,
                 "",
-                17f,
+                15f,
                 FontStyles.Normal,
                 new Color(0.90f, 0.93f, 0.96f, 1f),
                 TextAlignmentOptions.TopLeft,
