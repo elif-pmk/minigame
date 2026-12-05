@@ -19,6 +19,7 @@
 | Ormanda Yaban Domuzu Kovalamacası (FPS, yolsuz sisli sabah ormanı, yakalayamaz) | `Assets/MiniGames/BoarChase/` | `BoarChase_Scene` | `MainWorld` | `(0, 0, 42)` | Hazır |
 | Divan Kararları & Tebdil-i Kıyafet Çarşı (5 belge kararı, çarşıda esnaf dinleme, yankesici müdahalesi) | `Assets/MiniGames/DivanCouncil/` | `DivanCouncil_Scene` | `MainWorld` | `(42, 0, 30)` | Hazır |
 | Yankesici Takibi & Veba Salgını (Kalabalıkta takip, kimlik açıklama, halk önünde hüküm, hekim istişaresi ve erzak/ilaç dağıtımı) | `Assets/MiniGames/PickpocketAndPlague/` | `PickpocketPlague_Scene` | `MainWorld` | `(42, 0, -4)` | Hazır |
+| Kabustan Kaçış (Canavar Sultan takibi, koridor engelleri/kapılar, taht salonunda ilk abinin kılıcıyla yüzleşme, sabah uyanışı ve pencereden şehre bakış) | `Assets/MiniGames/NightmareEscape/` | `NightmareEscape_Scene` | `DreamWorld` | `(0, 0, 22)` | Hazır |
 
 ## Notlar & Sonraki Adımlar
 - Ana oyun şimdilik boş arazi (`MainWorld_Scene`) olarak kuruldu; ileride çevre ve hikâye öğeleriyle birleştirilecek.
