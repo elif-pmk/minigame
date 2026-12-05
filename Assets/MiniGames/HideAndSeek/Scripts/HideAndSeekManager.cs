@@ -241,11 +241,12 @@ namespace MiniGames.HideAndSeek
             }
         }
 
+        /// <summary>Hikâye gün saati: Chapter I'in ortası, öğle (yüksek, nötr güneş).</summary>
+        public const StoryTimeOfDay.Stage TimeOfDay = StoryTimeOfDay.Stage.Noon;
+
         private void ConfigureAtmosphere()
         {
-            RenderSettings.fog = false;
-            // üç tonlu ortam ışığı: tavan aydınlık, alt yüzler koyu -> kutular hacimli görünür
-            LocationAtmosphere.SetAmbient(new Color(0.40f, 0.37f, 0.33f, 1f));
+            StoryTimeOfDay.Preset tod = StoryTimeOfDay.Get(TimeOfDay);
 
             Light sun = null;
             Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
@@ -263,11 +264,12 @@ namespace MiniGames.HideAndSeek
                 sun = sunGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
             }
-            sun.color = new Color(1f, 0.95f, 0.84f, 1f);
-            sun.intensity = 1.1f;
-            sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(58f, -25f, 0f);
-            RenderSettings.sun = sun;
+            // Ortam üç tonlu (tavan aydınlık, alt yüzler koyu); koridorlar çatı altında, avlu açık: hafif pus (HaremWalk ile aynı).
+            // Kuzey: eski el ayarındaki güneş yönü (yaw -25) öğle güneyine denk gelecek biçimde.
+            StoryTimeOfDay.Apply(sun, tod, -25f - 180f - tod.Azimuth);
+            StoryTimeOfDay.ApplyAmbient(tod, 0.85f);
+            StoryTimeOfDay.ApplyFog(tod, 0.6f);
+            sun.intensity = tod.SunIntensity * 0.8f;
         }
 
         private void SetupCamera()
@@ -282,7 +284,7 @@ namespace MiniGames.HideAndSeek
             }
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = 70f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Day);
+            StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
         }
 
         private void SetupPlayer()
@@ -329,7 +331,8 @@ namespace MiniGames.HideAndSeek
                 Light l = go.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.color = new Color(1f, 0.72f, 0.42f, 1f);
-                l.intensity = 1.6f;
+                // Öğle: kandiller kısık (çatı altındaki koridorlara yalnızca biraz sıcak dolgu).
+                l.intensity = 2.1f * StoryTimeOfDay.LampFactor(StoryTimeOfDay.Get(TimeOfDay), 0.4f);
                 l.range = 6f;
                 l.shadows = LightShadows.None;
             }

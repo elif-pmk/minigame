@@ -8,20 +8,18 @@ using UnityEngine.InputSystem;
 namespace MiniGames.Knucklebones
 {
     /// <summary>
-    /// Aşık Kemiği (Çocukluk Rutini): saray bahçesinde kardeşle aşık vurma oyunu.
-    /// Kazanınca Lala'nın "Aferin şehzadem" sözüyle ekranın kenarları kararır (anlatı vuruşu).
+    /// Aşık Kemiği (Çocukluk Rutini): saray bahçesinde kardeşle aşık vurma oyunu. Tam 3 tur oynanır; maç
+    /// galibiyet, beraberlik ya da mağlubiyetle biter. Her sonucun kendi kısa tepkisi vardır; Lala'nın sözüyle
+    /// ekranın kenarları kararır (galibiyette hafif, mağlubiyette daha güçlü — gizli baskı).
+    /// Aşık kardeşe, çocuklara ya da Lala'ya değerse atış faul sayılır ve o kişinin tepkisi oynar.
+    /// Sonunda Büyük Abin gelir: İmparator gelmiştir; şehzade bahçe kapısından harem üzerinden divana gider.
     /// Her şey çalışma zamanında kurulur; sahne neredeyse boştur.
     /// </summary>
     public class KnucklebonesManager : MonoBehaviour
     {
         public const string LocationName = "PalaceGarden";
 
-        /// <summary>
-        /// Hikâye zincirinde sonraki oyun: uyku vakti, şehzadenin odası (rüyaya geçiş oradaki yatakta).
-        /// Araya akşam harem yürüyüşü girer: bahçenin harem kapısı → (HaremWalk, akşam rotası) → bu sahne.
-        /// </summary>
-        public const string NextSceneName = "PrinceRoom_Scene";
-        public const string NextMiniGameId = "prince_room";
+        private enum MatchOutcome { Win, Draw, Loss }
 
         [Header("Oyun Ayarları")]
         public int bonesPerTur = 7;
@@ -84,18 +82,22 @@ namespace MiniGames.Knucklebones
         private int _throwIndex;
         private bool _leaving;
 
-        // Uyarlanır zorluk: her kayıpta ve üst üste ıskalamada oyun kolaylaşır; 3 kayıptan sonra kardeş pes eder.
-        private const int LossesBeforeConcession = 3;
-        private int _losses;
+        // Hafif uyarlanır yardım: üst üste ıskalamada yeşil bölge biraz genişler (sonucu zorlamaz).
         private int _missStreak;
         private float _sweetMin = 0.45f;
         private float _sweetMax = 0.70f;
         private float _chargeSpeed = 0.75f;
         private float _assistRadius = 0.30f;
         private float _assistPull = 0.65f;
-        private float _siblingChanceScale = 1f;
 
-        // Uyku vakti epilogu: oyuncu ayağa kalkar ve bahçenin harem kapısına yürür (birinci şahıs).
+        // Aşık birine değerse: faul + kişiye özel tepki. Sayılar epilogdaki bazı cümleleri değiştirir.
+        private const float PersonHitRadius = 0.6f;
+        private int _siblingHits;
+        private int _lalaHits;
+        private readonly int[] _childHits = new int[3];
+        private bool _lalaWarned;
+
+        // İmparator epilogu: oyuncu ayağa kalkar ve bahçenin harem kapısına yürür (birinci şahıs), oradan divana.
         private FirstPersonController _walker;
         private bool _walkMode;
         private Vector3 _lastWalkPos;
@@ -104,6 +106,13 @@ namespace MiniGames.Knucklebones
 
         private void Start()
         {
+            // Chapter II: harem yürüyüşü (sabah) bahçeden geçişi ister — oyun yok, talimhaneye yürünür.
+            if (ConsumePassFlag())
+            {
+                StartGardenPass();
+                return;
+            }
+
             LoadWorld();
             ConfigureLighting();
             SetupCamera();
@@ -122,21 +131,29 @@ namespace MiniGames.Knucklebones
         }
 
         /// <summary>
-        /// Sahnede pişirilmiş ışık yok; Skybox ortam ışığı çalışma zamanında neredeyse siyah kalıyor ve
-        /// bahçe duvarlarının / ağaçların tam güçlü gölgeleri oyun alanını karartıyordu.
-        /// Aydınlık bir öğleden sonra: üç renkli ortam ışığı, yüksek güneş, yumuşak ve yarı saydam gölge, gölgesiz dolgu ışığı.
+        /// Hikâye gün saati (StoryTimeOfDay). Chapter I: ikindi sonu (sıcak, ~25°); oyun sonunda altın saate yumuşakça
+        /// iner (<see cref="SunsetRoutine"/>, kararmaz). Chapter II geçişi: sabah. Bahçenin pusulası gerçek (güney = harem
+        /// kapısı, kuzey = abinin kapısı); oyuncu kuzeye bakar, ikindi güneşi sol arkasından gelir.
+        /// </summary>
+        private StoryTimeOfDay.Stage _todStage = StoryTimeOfDay.Stage.LateAfternoon;
+        private StoryTimeOfDay.Preset _tod;
+        private float _todNorthYaw;
+        private UnityEngine.Rendering.Volume _todVolume;
+        private const float GardenAmbient = 1.1f;      // açık bahçe: oyun alanı okunaklı kalsın
+        private const float GardenShadow = 0.72f;      // duvar/ağaç gölgeleri oyun alanını karartmasın
+
+        /// <summary>
+        /// Sahnede pişirilmiş ışık yok; Skybox ortam ışığı çalışma zamanında neredeyse siyah kalıyor.
+        /// Üç tonlu ortam ışığı, güneş (StoryTimeOfDay), yumuşak ve yarı saydam gölge, gölgesiz dolgu ışığı.
         /// </summary>
         private void ConfigureLighting()
         {
-            RenderSettings.fog = false;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.78f, 0.80f, 0.84f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.62f, 0.58f, 0.50f, 1f);
-            RenderSettings.ambientGroundColor = new Color(0.36f, 0.32f, 0.26f, 1f);
-            RenderSettings.ambientIntensity = 1f;
+            ComputePassBasis();
+            _todNorthYaw = Mathf.Atan2(_passNorth.x, _passNorth.z) * Mathf.Rad2Deg;
+            _tod = StoryTimeOfDay.Get(_todStage);
 
             Light sun = null;
-            Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            Light[] lights = FindObjectsByType<Light>();
             for (int i = 0; i < lights.Length; i++)
             {
                 if (lights[i].type != LightType.Directional) continue;
@@ -149,30 +166,37 @@ namespace MiniGames.Knucklebones
                 sun = sunGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
             }
-
-            // Güneş oyuncunun arkasından-yanından, yüksekten: oyun alanı aydınlık, duvar gölgeleri kısa.
-            Vector3 toCenter = _center - _throwPoint;
-            toCenter.y = 0f;
-            float playYaw = toCenter.sqrMagnitude > 0.01f ? Mathf.Atan2(toCenter.x, toCenter.z) * Mathf.Rad2Deg : 0f;
-            sun.transform.rotation = Quaternion.Euler(62f, playYaw + 35f, 0f);
-            sun.color = new Color(1f, 0.95f, 0.86f, 1f);
-            sun.intensity = 1.35f;
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.55f;
             sun.shadowBias = 0.05f;
             sun.shadowNormalBias = 0.4f;
-            RenderSettings.sun = sun;
 
-            // Gölgede kalan yüzleri aydınlatan gölgesiz karşı ışık.
+            // Gölgede kalan yüzleri aydınlatan gölgesiz karşı ışık (güneşin karşısından).
             GameObject fillGo = new GameObject("KB_FillLight");
             fillGo.transform.SetParent(transform, false);
-            fillGo.transform.rotation = Quaternion.Euler(35f, playYaw + 200f, 0f);
             Light fill = fillGo.AddComponent<Light>();
             fill.type = LightType.Directional;
-            fill.color = new Color(0.78f, 0.84f, 1f, 1f);
-            fill.intensity = 0.35f;
             fill.shadows = LightShadows.None;
             _fill = fill;
+
+            ApplyTimeOfDay(sun, _tod);
+        }
+
+        /// <summary>Güneş, ortam, sis ve dolgu ışığını bir gün saati ön ayarına göre kurar (geçişte her kare çağrılır).</summary>
+        private void ApplyTimeOfDay(Light sun, StoryTimeOfDay.Preset p)
+        {
+            if (sun != null)
+            {
+                StoryTimeOfDay.Apply(sun, p, _todNorthYaw);
+                sun.shadowStrength = p.ShadowStrength * GardenShadow;
+            }
+            StoryTimeOfDay.ApplyAmbient(p, GardenAmbient);
+            StoryTimeOfDay.ApplyFog(p, 0.7f);
+            if (_fill != null)
+            {
+                _fill.transform.rotation = Quaternion.Euler(35f, _todNorthYaw + p.Azimuth + 25f, 0f);
+                StoryTimeOfDay.ApplyFill(_fill, p, 1.3f);
+            }
+            if (_todVolume != null) StoryTimeOfDay.UpdatePostFx(_todVolume, p);
+            if (mainCamera != null && mainCamera.clearFlags == CameraClearFlags.SolidColor) mainCamera.backgroundColor = p.SkyColor;
         }
 
         private void OnDisable()
@@ -286,7 +310,8 @@ namespace MiniGames.Knucklebones
 
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = _baseFov;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Day);
+            StoryTimeOfDay.ApplyBackground(mainCamera, _tod);
+            _todVolume = StoryTimeOfDay.ApplyPostFx(mainCamera, _tod);
             ApplyCameraTransform();
         }
 
@@ -412,14 +437,14 @@ namespace MiniGames.Knucklebones
             Vector2 padLook = GameInput.GamepadLook * (0.6f * Time.deltaTime);
             if (padLook.sqrMagnitude > 0f)
             {
-                _yaw = Mathf.Clamp(_yaw + padLook.x, -110f, 110f);
+                _yaw = Mathf.Clamp(_yaw + padLook.x, -175f, 175f);
                 _pitch = Mathf.Clamp(_pitch - padLook.y * 0.7f, -35f, 60f);
             }
 
             if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
             Vector2 delta = mouse.delta.ReadValue();
             const float sens = 0.12f;
-            _yaw = Mathf.Clamp(_yaw + delta.x * sens, -110f, 110f);
+            _yaw = Mathf.Clamp(_yaw + delta.x * sens, -175f, 175f);
             _pitch = Mathf.Clamp(_pitch - delta.y * sens, -35f, 60f);
         }
 
@@ -632,7 +657,6 @@ namespace MiniGames.Knucklebones
             yield return new WaitForSeconds(0.7f);
 
             float chance = _siblingScore > _playerScore ? siblingHitChance * 0.65f : siblingHitChance;
-            chance *= _siblingChanceScale;
             Vector3 from = _sibling.HandPosition;
             Vector3 dirFrom = _center - _siblingPos;
             dirFrom.y = 0f;
@@ -720,16 +744,27 @@ namespace MiniGames.Knucklebones
 
         private IEnumerator SettleAndScore(Rigidbody thrown, bool byPlayer)
         {
-            yield return new WaitForSeconds(0.9f);
-
+            const float minFlight = 0.9f;
             float elapsed = 0f;
             float stable = 0f;
-            while (elapsed < 6f && stable < 0.5f)
+            KnucklebonesNpcFigure hitPerson = null;
+            while (elapsed < minFlight + 6f && (elapsed < minFlight || stable < 0.5f))
             {
                 float dt = Time.deltaTime;
                 elapsed += dt;
-                stable = AllStill(thrown) ? stable + dt : 0f;
+                if (byPlayer && thrown != null)
+                {
+                    hitPerson = DetectPersonHit(thrown);
+                    if (hitPerson != null) break;
+                }
+                if (elapsed >= minFlight) stable = AllStill(thrown) ? stable + dt : 0f;
                 yield return null;
+            }
+
+            if (hitPerson != null)
+            {
+                yield return FoulRoutine(thrown, hitPerson);
+                yield break;
             }
 
             int gain = 0;
@@ -780,21 +815,155 @@ namespace MiniGames.Knucklebones
         }
 
         // ------------------------------------------------------------------
+        // Aşık birine değerse: faul + kişiye özel tepki
+        // ------------------------------------------------------------------
+
+        private int TotalPeopleHits
+        {
+            get { return _siblingHits + _lalaHits + _childHits[0] + _childHits[1] + _childHits[2]; }
+        }
+
+        /// <summary>
+        /// Oyuncunun attığı aşık kardeşe, bir çocuğa ya da Lala'ya değdi mi / yanlarına (~0.6 m) mı düştü?
+        /// Figürlerdeki tetik kapsülü (temas) ve düz mesafe birlikte kullanılır.
+        /// </summary>
+        private KnucklebonesNpcFigure DetectPersonHit(Rigidbody thrown)
+        {
+            Vector3 p = thrown.position;
+            KnucklebonesNpcFigure best = null;
+            float bestDist = PersonHitRadius;
+            for (int i = -2; i < _children.Count; i++)
+            {
+                KnucklebonesNpcFigure fig = i == -2 ? _sibling : (i == -1 ? _lala : _children[i]);
+                if (fig == null || !fig.gameObject.activeInHierarchy) continue;
+                if (fig.ConsumeTouch(thrown)) return fig;
+                if (p.y - _groundY > fig.Height + 0.15f) continue;
+                float d = FlatDistance(p, fig.transform.position);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = fig;
+                }
+            }
+            return best;
+        }
+
+        private IEnumerator FoulRoutine(Rigidbody thrown, KnucklebonesNpcFigure fig)
+        {
+            // Aşık kişiden sekip yere düşer.
+            if (thrown != null)
+            {
+                Vector3 away = thrown.position - fig.transform.position;
+                away.y = 0f;
+                away = away.sqrMagnitude > 0.0001f ? away.normalized : -fig.transform.forward;
+                thrown.linearVelocity = away * 1.1f + Vector3.up * 0.9f;
+                thrown.angularVelocity = Random.onUnitSphere * 6f;
+            }
+            PlaySfx("arrow_hit", 0.55f, 0.75f);
+
+            fig.FacePoint(_throwPoint);
+            fig.PlayFlinch();
+            _hud.ShowBanner("Faul! Atış geçersiz", new Color(1f, 0.62f, 0.38f), 1.8f);
+
+            string speaker;
+            string line;
+            int childIndex = _children.IndexOf(fig);
+            bool othersLaugh = true;
+            if (fig == _sibling)
+            {
+                _siblingHits++;
+                speaker = "Kardeşin";
+                line = _siblingHits == 1 ? "Ay! Bilerek yaptın!"
+                    : _siblingHits == 2 ? "Yine mi?! Anneme söyleyeceğim, ağabey!"
+                    : "Yeter ama! Kafamı değil, aşıkları vuracaksın!";
+            }
+            else if (fig == _lala)
+            {
+                _lalaHits++;
+                speaker = "Lala";
+                line = _lalaHits == 1 ? "Şehzadem! Bir daha olmasın."
+                    : "Şehzadem… Bir şehzade hedefini şaşırmaz. Aşıklar orada.";
+                othersLaugh = false;
+                for (int i = 0; i < _children.Count; i++) _children[i].SetBow(true);
+                _sibling.SetBow(true);
+            }
+            else
+            {
+                int n = childIndex >= 0 ? ++_childHits[childIndex] : 1;
+                speaker = "Çocuk";
+                line = n == 1 ? "Şehzadem, bana değil, aşıklara!"
+                    : n == 2 ? "Ay! Yine mi şehzadem? Bu sefer gerçekten acıdı!"
+                    : "Ben biraz geri çekileyim, şehzadem. Siz aşıklara atın.";
+                if (n >= 3 && childIndex >= 0)
+                {
+                    Vector3 back = fig.transform.position - _center;
+                    back.y = 0f;
+                    back = back.sqrMagnitude > 0.01f ? back.normalized : Vector3.back;
+                    StartCoroutine(WalkFigure(fig, fig.transform.position + back * 0.8f, 1.0f, false));
+                }
+            }
+            _hud.ShowSubtitle(speaker, line);
+
+            // Diğer çocuklar kıkırdar (Lala'ya değdiyse herkes susar).
+            if (othersLaugh)
+            {
+                for (int i = 0; i < _children.Count; i++)
+                {
+                    if (_children[i] != fig) _children[i].SetJoy(true);
+                }
+                if (fig != _sibling) _sibling.SetJoy(true);
+            }
+            yield return new WaitForSeconds(1.4f);
+            for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(false);
+            _sibling.SetJoy(false);
+            yield return new WaitForSeconds(1.2f);
+
+            // İkinci faulde (Lala'nın kendisine değmediyse) Lala bir kez araya girer.
+            if (fig != _lala && !_lalaWarned && TotalPeopleHits >= 2)
+            {
+                _lalaWarned = true;
+                _hud.ShowSubtitle("Lala", "Şehzadem, aşıklara at. Hedefini şaşırma.");
+                yield return new WaitForSeconds(2.4f);
+            }
+            _hud.HideSubtitle();
+
+            // Herkes yerine döner; faul atışında halkadan çıkan aşık sayılmaz.
+            for (int i = 0; i < _children.Count; i++)
+            {
+                _children[i].SetBow(false);
+                _children[i].FacePoint(_center);
+            }
+            _sibling.SetBow(false);
+            _sibling.FacePoint(_center);
+            _lala.FacePoint(_throwPoint);
+
+            for (int i = _targets.Count - 1; i >= 0; i--)
+            {
+                Rigidbody rb = _targets[i];
+                if (rb == null || IsOutsideCircle(rb.position))
+                {
+                    if (rb != null) Destroy(rb.gameObject);
+                    _targets.RemoveAt(i);
+                }
+            }
+            if (thrown != null) Destroy(thrown.gameObject);
+            RefreshScoreText();
+        }
+
+        // ------------------------------------------------------------------
         // Maç akışı
         // ------------------------------------------------------------------
 
         private void RefreshScoreText()
         {
             if (_hud == null) return;
-            string turLabel = _tur > turCount ? "Tur " + _tur + " (eşitlik)" : "Tur " + _tur + "/" + turCount;
-            _hud.SetScore(turLabel + "   Atış " + Mathf.Clamp(_throwIndex, 1, throwsPerTur) + "/" + throwsPerTur
+            _hud.SetScore("Tur " + _tur + "/" + turCount + "   Atış " + Mathf.Clamp(_throwIndex, 1, throwsPerTur) + "/" + throwsPerTur
                           + "\nSen: " + _playerScore + "    Kardeşin: " + _siblingScore);
         }
 
         private string ProgressDetail()
         {
-            string turLabel = _tur > turCount ? "Eşitlik turu" : "Tur " + _tur + "/" + turCount;
-            return turLabel + "  •  Halkada " + _targets.Count + " aşık\nSen " + _playerScore + " – " + _siblingScore + " Kardeşin";
+            return "Tur " + _tur + "/" + turCount + "  •  Halkada " + _targets.Count + " aşık\nSen " + _playerScore + " – " + _siblingScore + " Kardeşin";
         }
 
         private void SetObjectivePlayerTurn()
@@ -807,19 +976,18 @@ namespace MiniGames.Knucklebones
         }
 
         /// <summary>
-        /// Zorluğu kayıp sayısına ve üst üste ıskalamaya göre ayarlar: yeşil bölge genişler, güç çubuğu yavaşlar,
-        /// nişan yardımı güçlenir, kardeşin isabeti düşer.
+        /// Üst üste ıskalamada hafif yardım: yeşil bölge biraz genişler, güç çubuğu yavaşlar, nişan yardımı güçlenir.
+        /// Sonucu zorlamaz — maç kaybedilebilir de.
         /// </summary>
         private void ApplyAssist()
         {
-            float level = Mathf.Clamp(_losses + Mathf.Min(_missStreak, 3) * 0.5f, 0f, 4f);
+            float level = Mathf.Min(_missStreak, 3) * 0.5f;
             float widen = level * 0.055f;
             _sweetMin = Mathf.Max(0.18f, 0.45f - widen);
             _sweetMax = Mathf.Min(0.94f, 0.70f + widen);
             _chargeSpeed = Mathf.Max(0.42f, 0.75f * (1f - 0.11f * level));
             _assistRadius = 0.30f + 0.12f * level;
             _assistPull = Mathf.Min(0.95f, 0.65f + 0.08f * level);
-            _siblingChanceScale = Mathf.Max(0.15f, 1f - 0.28f * _losses);
             if (_hud != null) _hud.SetSweetZone(_sweetMin, _sweetMax);
         }
 
@@ -838,7 +1006,8 @@ namespace MiniGames.Knucklebones
                     "Sol tıkı basılı tut: alttaki GÜÇ çubuğu dolup boşalır. Çubuk <color=#7BE38A>yeşil bölgedeyken</color> bırak. "
                         + "Yeşilin altında bırakırsan kısa, üstünde bırakırsan uzun düşer.",
                     "Vurup <b>halkanın dışına çıkardığın her aşık 1 puan</b>. Kardeşinle sırayla atarsınız (her turda 3'er atış).",
-                    "3 turun sonunda puanın kardeşininkinden az değilse kazanırsın. Kaybedersen oyun bir sonraki sefere kolaylaşır."
+                    "Aşığı halkaya at: birine değerse atış <b>faul</b> sayılır, puan almazsın.",
+                    "<b>3 tur</b> oynanır. Sonunda puanı fazla olan kazanır; eşitse berabere biter."
                 },
                 GameInput.Hint(
                     "Nişan: Fare   •   Fırlat: Sol tık / Space (basılı tut, bırak)   •   Kurallar: H   •   Çıkış: Tab",
@@ -846,80 +1015,54 @@ namespace MiniGames.Knucklebones
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
 
-            while (true)
+            _playerScore = 0;
+            _siblingScore = 0;
+            _tur = 0;
+            _throwIndex = 1;
+
+            _hud.ShowBanner("AŞIK KEMİĞİ", new Color(1f, 0.88f, 0.55f), 2.2f);
+            yield return new WaitForSeconds(1.2f);
+
+            // Tam 3 tur; eşitlik turu yok.
+            int rounds = Mathf.Max(1, turCount);
+            for (int r = 0; r < rounds; r++)
             {
-                _playerScore = 0;
-                _siblingScore = 0;
-                _tur = 0;
+                _tur = r + 1;
                 _throwIndex = 1;
+                RefreshScoreText();
+                _hud.ShowBanner(_tur == rounds ? "SON TUR" : "TUR " + _tur, new Color(1f, 0.88f, 0.55f), 1.4f);
+                yield return SpawnTargets();
 
-                _hud.ShowBanner("AŞIK KEMİĞİ", new Color(1f, 0.88f, 0.55f), 2.2f);
-                yield return new WaitForSeconds(1.2f);
-
-                bool playing = true;
-                while (playing)
+                for (int s = 0; s < throwsPerTur; s++)
                 {
-                    _tur++;
-                    _throwIndex = 1;
+                    _throwIndex = s + 1;
                     RefreshScoreText();
-                    _hud.ShowBanner("TUR " + _tur, new Color(1f, 0.88f, 0.55f), 1.4f);
-                    yield return SpawnTargets();
 
-                    for (int s = 0; s < throwsPerTur; s++)
-                    {
-                        _throwIndex = s + 1;
-                        RefreshScoreText();
+                    _hud.SetTurn("SIRA SENDE");
+                    SetObjectivePlayerTurn();
+                    yield return PlayerThrow();
+                    if (_targets.Count == 0) break;
 
-                        _hud.SetTurn("SIRA SENDE");
-                        SetObjectivePlayerTurn();
-                        yield return PlayerThrow();
-                        if (_targets.Count == 0) break;
-
-                        _hud.SetTurn("SIRA KARDEŞİNDE");
-                        ObjectiveHUD.Set("Kardeşinin atışını izle", ProgressDetail());
-                        yield return SiblingThrow();
-                        if (_targets.Count == 0) break;
-                    }
-
-                    _hud.SetTurn("");
-                    ClearTargets();
-                    yield return new WaitForSeconds(0.5f);
-
-                    if (_tur >= turCount && _playerScore != _siblingScore) playing = false;
-                    else if (_tur >= turCount + 2) playing = false;
+                    _hud.SetTurn("SIRA KARDEŞİNDE");
+                    ObjectiveHUD.Set("Kardeşinin atışını izle", ProgressDetail());
+                    yield return SiblingThrow();
+                    if (_targets.Count == 0) break;
                 }
 
-                if (_playerScore >= _siblingScore)
-                {
-                    yield return WinSequence();
-                    yield break;
-                }
-
-                _losses++;
-                _missStreak = 0;
-                ApplyAssist();
-
-                if (_losses >= LossesBeforeConcession)
-                {
-                    // Beceri yüzünden kimse burada takılı kalmasın: kardeş pes eder, hikâye devam eder.
-                    yield return ConcedeSequence();
-                    yield return WinSequence();
-                    yield break;
-                }
-
-                yield return LoseSequence();
+                _hud.SetTurn("");
+                ClearTargets();
+                yield return new WaitForSeconds(0.5f);
             }
-        }
 
-        private IEnumerator ConcedeSequence()
-        {
-            _hud.SetTurn("");
-            ObjectiveHUD.Set("Kardeşini dinle", "");
-            _sibling.SetJoy(true);
-            _hud.ShowSubtitle("Kardeşin", "Peki peki, yoruldum! Bu sefer sen kazandın sayılır.");
-            yield return new WaitForSeconds(2.6f);
-            _sibling.SetJoy(false);
-            _hud.HideSubtitle();
+            MatchOutcome outcome = _playerScore > _siblingScore ? MatchOutcome.Win
+                : (_playerScore == _siblingScore ? MatchOutcome.Draw : MatchOutcome.Loss);
+
+            if (outcome == MatchOutcome.Win) yield return WinSequence();
+            else if (outcome == MatchOutcome.Draw) yield return DrawSequence();
+            else yield return LossSequence();
+
+            yield return ElderArrivesRoutine();
+            yield return EmperorEpilogue();
         }
 
         private IEnumerator SpawnTargets()
@@ -959,13 +1102,32 @@ namespace MiniGames.Knucklebones
         // Anlatı vuruşu
         // ------------------------------------------------------------------
 
-        private IEnumerator WinSequence()
+        private void PrepareOutcome(string title, string detail)
         {
             _hud.SetTurn("");
             _hud.SetPowerVisible(false);
-            ObjectiveHUD.Set("Kazandın!", "Sen " + _playerScore + " – " + _siblingScore + " Kardeşin");
+            ObjectiveHUD.Set(title, "Sen " + _playerScore + " – " + _siblingScore + " Kardeşin" + (detail != null ? "\n" + detail : ""));
+        }
 
-            // 1) Çocukça sevinç
+        /// <summary>Kenar kararmasını (vinyet) mevcut değerinden hedef alfaya yumuşakça götürür.</summary>
+        private IEnumerator VignetteTo(float targetAlpha, float duration)
+        {
+            float from = _hud.VignetteAlpha;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                _hud.SetVignetteAlpha(Mathf.Lerp(from, targetAlpha, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration))));
+                yield return null;
+            }
+            _hud.SetVignetteAlpha(targetAlpha);
+        }
+
+        /// <summary>Galibiyet: çocukça sevinç, sonra Lala'nın "Aferin şehzadem" sözüyle kenarlar kararır.</summary>
+        private IEnumerator WinSequence()
+        {
+            PrepareOutcome("Kazandın!", null);
+
             _hud.ShowBanner("Yendim! Yendim!", new Color(1f, 0.82f, 0.35f), 3.2f);
             _sibling.SetJoy(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(true);
@@ -975,31 +1137,83 @@ namespace MiniGames.Knucklebones
 
             yield return new WaitForSeconds(1.8f);
 
-            // 2) Lala'nın sesi: kenarlar kararır, sevinç söner
+            // Lala'nın sesi: kenarlar kararır, sevinç söner.
             _hud.ShowSubtitle("Lala", "Aferin şehzadem. Böyle alt et hepsini.");
             StopJoyAudio();
             _sibling.SetJoy(false);
             _sibling.SetBow(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(false);
 
-            float dur = 2.5f;
-            float t = 0f;
-            while (t < dur)
-            {
-                t += Time.deltaTime;
-                _hud.SetVignette01(Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur)));
-                yield return null;
-            }
-            _hud.SetVignette01(1f);
-
+            yield return VignetteTo(_hud.VignetteMax, 2.5f);
             yield return new WaitForSeconds(1.6f);
             _hud.HideSubtitle();
             yield return new WaitForSeconds(0.9f);
+        }
 
-            // 3) Büyük abi
+        /// <summary>Beraberlik: kardeş rövanş ister; Lala'nın soğuk "Hm."u kenarları hafifçe karartır.</summary>
+        private IEnumerator DrawSequence()
+        {
+            PrepareOutcome("Berabere", null);
+
+            _hud.ShowBanner("Berabere!", new Color(0.95f, 0.90f, 0.75f), 2.8f);
+            _sibling.SetJoy(true);
+            _hud.ShowSubtitle("Kardeşin", "Berabere! Yarın rövanş!");
+            PlaySfx("round_complete", 0.4f, 1.1f);
+            yield return new WaitForSeconds(2.2f);
+            _sibling.SetJoy(false);
+
+            _lala.FacePoint(_throwPoint);
+            _hud.ShowSubtitle("Lala", "Berabere mi? Hm.");
+            for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_lala.transform.position);
+            yield return VignetteTo(_hud.VignetteMax * 0.5f, 2.0f);
+            yield return new WaitForSeconds(1.4f);
+            _hud.HideSubtitle();
+            for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_center);
+            yield return new WaitForSeconds(0.8f);
+        }
+
+        /// <summary>Mağlubiyet: kardeş neşeyle takılır; Lala'nın hayal kırıklığı kenarları daha da karartır.</summary>
+        private IEnumerator LossSequence()
+        {
+            PrepareOutcome("Kaybettin", null);
+
+            _hud.ShowBanner("Kardeşin kazandı", new Color(0.80f, 0.86f, 1f), 3.0f);
+            _sibling.SetJoy(true);
+            for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(true);
+            StartJoyAudio();
+            _hud.ShowSubtitle("Kardeşin", "Yendim! Ağabeyimi yendim! Gördünüz mü?");
+            yield return new WaitForSeconds(2.2f);
+            _hud.ShowSubtitle("Kardeşin", "Yarın da yenerim, bak!");
+            yield return new WaitForSeconds(1.6f);
+
+            // Lala: sevinç bir anda söner, kenarlar galibiyettekinden daha koyu kararır.
+            StopJoyAudio();
+            _sibling.SetJoy(false);
+            _sibling.SetBow(true);
+            for (int i = 0; i < _children.Count; i++)
+            {
+                _children[i].SetJoy(false);
+                _children[i].SetBow(true);
+            }
+            _lala.FacePoint(_throwPoint);
+            _hud.ShowSubtitle("Lala", "Bir şehzade kardeşine yenilmez… Bunu unutma, şehzadem.");
+            yield return VignetteTo(_hud.VignetteStrong, 3.0f);
+            yield return new WaitForSeconds(1.8f);
+            _hud.HideSubtitle();
+            for (int i = 0; i < _children.Count; i++) _children[i].SetBow(false);
+            yield return new WaitForSeconds(0.9f);
+        }
+
+        /// <summary>Büyük Abin kuzey kapısından gelir: İmparator gelmiştir, babası divanda bekler.</summary>
+        private IEnumerator ElderArrivesRoutine()
+        {
             _elder.gameObject.SetActive(true);
             _elder.FacePoint(_throwPoint);
-            _hud.ShowSubtitle("Büyük Abi", "Yeter oyun. Yarın şafakta talime.");
+            for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_elder.transform.position);
+            _sibling.FacePoint(_elder.transform.position);
+            _hud.ShowSubtitle("Büyük Abin", "Yeter oyun. İmparator geldi; babam divanda bizi bekliyor.");
+            ObjectiveHUD.Set("İmparator geldi", "Büyük Abin seni çağırıyor.");
+
             Vector3 startPos = _elder.transform.position;
             Vector3 toPlayer = _throwPoint - startPos;
             toPlayer.y = 0f;
@@ -1013,21 +1227,20 @@ namespace MiniGames.Knucklebones
             }
 
             yield return new WaitForSeconds(1.0f);
-            yield return BedtimeEpilogue();
         }
 
         // ------------------------------------------------------------------
-        // Uyku vakti epilogu: akşam olur, Lala çocukları yatağa yollar, şehzadenin odasına geçilir.
-        // (Rüyaya geçiş odadaki yatakta yapılır; burada yapılmaz.)
+        // Epilog: İmparator saraya gelmiştir. Büyük Abin divana döner, gün akşama döner, Lala şehzadeyi babasının
+        // divanına çağırır; bahçe kapısından harem üzerinden divana geçilir. (Tüm sonuçlar için aynı.)
         // ------------------------------------------------------------------
 
-        private IEnumerator BedtimeEpilogue()
+        private IEnumerator EmperorEpilogue()
         {
             _hud.HideSubtitle();
             _hud.SetTurn("");
-            ObjectiveHUD.Set("Akşam oluyor", "Güneş saray duvarlarının ardına iniyor.");
+            ObjectiveHUD.Set("İmparator geldi", "Babam divanda bekliyor.");
 
-            // Büyük abi döner ve gider.
+            // Büyük abi döner ve divana gider.
             if (_elder != null && _elder.gameObject.activeSelf)
             {
                 StartCoroutine(WalkFigure(_elder, _elderPos, 2.6f, true));
@@ -1036,7 +1249,18 @@ namespace MiniGames.Knucklebones
             _sibling.SetBow(false);
             _sibling.FacePoint(_throwPoint);
 
-            // Gün batımı: güneş alçalır ve kızıllaşır, ortam ışığı söner, vinyet hafifler.
+            // Kardeşe aşık attıysan küser: arkasını döner.
+            if (_siblingHits > 0)
+            {
+                Vector3 awayPoint = _siblingPos + (_siblingPos - _throwPoint);
+                _sibling.FacePoint(awayPoint);
+                _hud.ShowSubtitle("Kardeşin", _siblingHits >= 2
+                    ? "Seninle konuşmuyorum. Başım hâlâ acıyor."
+                    : "Hâlâ acıyor, haberin olsun…");
+                StartCoroutine(HideSubtitleLater(2.6f));
+            }
+
+            // Akşamüstü ışığı (sürekli ve yumuşak; gün saati ayarı tek yerde: SunsetRoutine).
             yield return SunsetRoutine(5.5f);
 
             // Lala oyuncunun yanına gelir.
@@ -1048,22 +1272,32 @@ namespace MiniGames.Knucklebones
             yield return WalkFigure(_lala, lalaStop, 2.4f, false);
             _lala.FacePoint(_throwPoint);
 
-            _hud.ShowSubtitle("Lala", "Güneş battı. Uyku vakti, şehzadem.");
+            _hud.ShowSubtitle("Lala", "Şehzadem! Baban seni divana çağırıyor. İmparator gelmiş, çabuk!");
             yield return new WaitForSeconds(2.8f);
             _sibling.FacePoint(_lala.transform.position);
-            _hud.ShowSubtitle("Kardeşin", "Bir el daha, Lala… Olmaz mı?");
+            _hud.ShowSubtitle("Kardeşin", "İmparator mu? Ben de gelebilir miyim?");
             yield return new WaitForSeconds(2.4f);
-            _hud.ShowSubtitle("Lala", "Olmaz. Yarın erken kalkacaksınız. Haydi, herkes odasına.");
+            _hud.ShowSubtitle("Lala", "Sen annenin yanına. Haydi çocuklar, siz de annelerinize.");
             _sibling.SetBow(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetBow(true);
-            ObjectiveHUD.Set("Uyku vakti — odana git", "Bahçenin harem kapısına yürü; Lala önden gidiyor.");
-            yield return new WaitForSeconds(3.2f);
+            yield return new WaitForSeconds(3.0f);
+
+            // Oyunda birilerine aşık attıysan Lala bunu bir kez hatırlatır.
+            if (_lalaHits > 0 || TotalPeopleHits >= 3)
+            {
+                _hud.ShowSubtitle("Lala", "Bugünkü kemik atışlarını babana anlatmayacağım, şehzadem. Bu seferlik.");
+                yield return new WaitForSeconds(3.0f);
+            }
+
+            ObjectiveHUD.Set("Divana git — İmparator geldi", "Bahçe kapısından hareme, oradan divana.");
             _hud.HideSubtitle();
 
             // Oyuncu ayağa kalkar ve bahçenin harem kapısına (MK_Exit) yürür; Lala ve çocuklar önden gider.
             yield return WalkToHaremGateRoutine();
 
-            // Kapıda kısa kararma; akşam harem yürüyüşü (bahçe kapısı → odanın kapısı) başlar.
+            // Kapıda kısa kararma; bahçe kapısı yalnızca harem avlusuna açılır: harem yürüyüşü (avlu → kol A → harem
+            // kapısı) → Mabeyn → divan (Chapter I: İmparator babayı sefere çağırır). Divan bitince Mabeyn → harem →
+            // şehzadenin odası (DivanCall tarafı kurar).
             yield return FadeRoutine(0f, 1f, 0.9f);
 
             if (_leaving) yield break;
@@ -1071,8 +1305,10 @@ namespace MiniGames.Knucklebones
             _walkMode = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            MiniGames.HaremWalk.HaremWalkRoute.Go(MiniGames.HaremWalk.HaremWalkRoute.Route.ToPrinceRoom,
-                NextSceneName, NextMiniGameId);
+            PlayerPrefs.SetString("divan_mode", "ch1");
+            PlayerPrefs.Save();
+            MiniGames.HaremWalk.HaremWalkRoute.Go(MiniGames.HaremWalk.HaremWalkRoute.Route.ToHaremEntrance,
+                "DivanCall_Scene", "divan_call");
         }
 
         /// <summary>
@@ -1199,45 +1435,27 @@ namespace MiniGames.Knucklebones
             _lastWalkPos = resolved;
         }
 
+        /// <summary>
+        /// İkindi sonundan altın saate tek, sürekli geçiş (StoryTimeOfDay: LateAfternoon → GoldenHour): güneş alçalır ve
+        /// turunculaşır, ortam ısınır; kararmaz — asıl gün batımı divanda, İmparator gelince. Bahçedeki tüm gün saati
+        /// değişimi buradadır (ayrı, ani bir karartma adımı yoktur).
+        /// </summary>
         private IEnumerator SunsetRoutine(float duration)
         {
             Light sun = RenderSettings.sun;
-            Color sunC0 = sun != null ? sun.color : Color.white;
-            float sunI0 = sun != null ? sun.intensity : 1f;
-            Quaternion sunR0 = sun != null ? sun.transform.rotation : Quaternion.identity;
-            Quaternion sunR1 = sun != null
-                ? Quaternion.Euler(11f, sun.transform.eulerAngles.y - 20f, 0f)
-                : Quaternion.identity;
-
-            Color sky0 = RenderSettings.ambientSkyColor;
-            Color eq0 = RenderSettings.ambientEquatorColor;
-            Color gr0 = RenderSettings.ambientGroundColor;
-            Color sky1 = new Color(0.40f, 0.34f, 0.44f, 1f);
-            Color eq1 = new Color(0.42f, 0.28f, 0.22f, 1f);
-            Color gr1 = new Color(0.14f, 0.11f, 0.10f, 1f);
-
-            float fillI0 = _fill != null ? _fill.intensity : 0f;
+            StoryTimeOfDay.Preset from = _tod;
+            StoryTimeOfDay.Preset to = StoryTimeOfDay.Get(StoryTimeOfDay.Stage.GoldenHour);
+            // Kenar kararması sonuca göre farklıdır (galibiyet / beraberlik / mağlubiyet): bulunduğu yerden hafifler, sıçramaz.
+            float vig0 = _hud.VignetteAlpha;
 
             float t = 0f;
             while (t < duration)
             {
                 t += Time.deltaTime;
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
-                if (sun != null)
-                {
-                    sun.color = Color.Lerp(sunC0, new Color(1f, 0.52f, 0.28f, 1f), k);
-                    sun.intensity = Mathf.Lerp(sunI0, 0.6f, k);
-                    sun.transform.rotation = Quaternion.Slerp(sunR0, sunR1, k);
-                }
-                RenderSettings.ambientSkyColor = Color.Lerp(sky0, sky1, k);
-                RenderSettings.ambientEquatorColor = Color.Lerp(eq0, eq1, k);
-                RenderSettings.ambientGroundColor = Color.Lerp(gr0, gr1, k);
-                if (_fill != null)
-                {
-                    _fill.intensity = Mathf.Lerp(fillI0, 0.18f, k);
-                    _fill.color = Color.Lerp(new Color(0.78f, 0.84f, 1f, 1f), new Color(0.55f, 0.58f, 0.95f, 1f), k);
-                }
-                _hud.SetVignette01(Mathf.Lerp(1f, 0.55f, k));
+                _tod = StoryTimeOfDay.Lerp(from, to, k);
+                ApplyTimeOfDay(sun, _tod);
+                _hud.SetVignetteAlpha(Mathf.Lerp(vig0, vig0 * 0.6f, k));
                 yield return null;
             }
         }
@@ -1295,19 +1513,6 @@ namespace MiniGames.Knucklebones
             _hud.SetCaption(null, 0f);
         }
 
-        private IEnumerator LoseSequence()
-        {
-            _hud.SetTurn("");
-            ObjectiveHUD.Set("Yeniden dene", "Bu sefer yeşil bölge daha geniş, nişan yardımı daha güçlü.");
-            _hud.ShowBanner("Kaybettin...", new Color(0.85f, 0.85f, 0.9f), 2.0f);
-            string line = _losses == 1
-                ? "Olmadı şehzadem. Acele etme; çubuk yeşildeyken bırak."
-                : "Bir daha. Sarı işareti aşıkların hemen önüne koy.";
-            _hud.ShowSubtitle("Lala", line);
-            yield return new WaitForSeconds(3.0f);
-            _hud.HideSubtitle();
-        }
-
         private void StartJoyAudio()
         {
             _joyActive = true;
@@ -1332,6 +1537,285 @@ namespace MiniGames.Knucklebones
                 idx++;
                 yield return new WaitForSeconds(0.34f);
             }
+        }
+
+        // ------------------------------------------------------------------
+        // Chapter II — bahçeden geçiş ("knucklebones_mode" = "ch2_pass")
+        // Harem yürüyüşü (sabah) bahçe kapısında bu anahtarı bırakır. Oyun kurulmaz: sabah ışığında boş bahçe,
+        // yerde eski aşık halkası ve birkaç dağınık aşık (bir kerelik iç ses), çiçeklerle uğraşan bir bahçıvan.
+        // Oyuncu güney (harem) kapısından girer, bahçeyi yürüyerek geçer ve kuzeydeki abinin kapısından
+        // talimhaneye çıkar: kısa kararma → "story_chain"="ch2" → Okçuluk (Talimhane'nin güney kapısından girer).
+        // Anahtar yoksa Chapter I Aşık Kemiği değişmeden oynanır.
+        // ------------------------------------------------------------------
+
+        public const string PassModeKey = "knucklebones_mode";
+        public const string PassModeCh2 = "ch2_pass";
+        private const string StoryChainKey = "story_chain";
+        private const string StoryChainCh2 = "ch2";
+        private const string ArcheryDefResource = "MiniGames/Archery_Def";
+        private const string ArcheryFallbackScene = "ArcheryTraining_Scene";
+        private const string ArcheryFallbackId = "archery_training";
+
+        private Vector3 _passGate;
+        private Vector3 _passOrigin;
+        private Vector3 _passNorth = Vector3.forward;
+        private Vector3 _passEast = Vector3.right;
+        private float _passScale = 1f;
+        private Vector3 _passDoor;      // abinin kapısının önü (MK_NPC_BrotherElder_Enter)
+        private Vector3 _passDoorLook;  // kapı kanadının ortası
+        private KnucklebonesNpcFigure _gardener;
+
+        private static bool ConsumePassFlag()
+        {
+            string mode = PlayerPrefs.GetString(PassModeKey, string.Empty);
+            if (PlayerPrefs.HasKey(PassModeKey))
+            {
+                PlayerPrefs.DeleteKey(PassModeKey);
+                PlayerPrefs.Save();
+            }
+            return mode == PassModeCh2;
+        }
+
+        /// <summary>PalaceGarden.py koordinatı (Blender metre: x doğu, y kuzey) → Unity, zemin hizasında.</summary>
+        private Vector3 PB(float x, float y)
+        {
+            return FlatAtGround(_passOrigin + _passEast * (x * _passScale) + _passNorth * (y * _passScale));
+        }
+
+        private void StartGardenPass()
+        {
+            LoadWorld();
+            _todStage = StoryTimeOfDay.Stage.Morning;   // Chapter II: sabah ışığı
+            ConfigureLighting();
+            SetupCamera();
+            SetupAudio();
+
+            _hud = new KnucklebonesHud();
+            _hud.Build();
+            _hud.SetControlsHint(GameInput.Hint(
+                "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  E: Etkileşim  •  Tab: Çıkış",
+                "Sol çubuk: Yürü  •  Sağ çubuk: Bak  •  X: Etkileşim  •  View: Çıkış"));
+            _hud.SetFade01(1f);
+
+            BuildPassProps();
+
+            // Oyuncu harem (güney) kapısının hemen içinde, kuzeye — abinin kapısına — bakarak başlar.
+            Vector3 fbSpawn = _passGate + _passNorth * (1.4f * _passScale);
+            Vector3 spawn = FlatAtGround(_hasLocation ? _loc.MarkerPosition("PlayerSpawn", fbSpawn) : fbSpawn);
+            float yaw = Mathf.Atan2(_passNorth.x, _passNorth.z) * Mathf.Rad2Deg;
+
+            GameObject walkerGo = new GameObject("KB_Walker");
+            _walker = walkerGo.AddComponent<FirstPersonController>();
+            _walker.eyeHeight = 1.6f; // altı yıl sonra: artık çocuk değil
+            _walker.walkSpeed = 3.2f;
+            _walker.sprintSpeed = 5.0f;
+            _walker.jumpVelocity = 0f;
+            mainCamera.fieldOfView = 66f;
+            _walker.Initialize(mainCamera, spawn, yaw);
+            _lastWalkPos = _walker.transform.position;
+            _walkMode = true;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+
+            StartCoroutine(GardenPassRoutine());
+        }
+
+        private void ComputePassBasis()
+        {
+            Vector3 behind = _throwPoint - _center;
+            behind.y = 0f;
+            behind = behind.sqrMagnitude > 0.01f ? behind.normalized : Vector3.back;
+            Vector3 fbGate = _throwPoint + behind * 7f;
+            _passGate = FlatAtGround(_hasLocation ? _loc.MarkerPosition("Exit", fbGate) : fbGate);
+
+            Vector3 n = _elderPos - _passGate;
+            n.y = 0f;
+            float len = n.magnitude;
+            _passNorth = len > 0.5f ? n / len : -behind;
+            _passScale = _hasLocation && len > 0.5f ? len / 22.6f : 1f;   // Blender: MK_Exit y=-12, BrotherElder_Enter y=10.6
+            _passEast = Vector3.Cross(Vector3.up, _passNorth);
+            Vector3 toCircle = _center - _passGate;
+            if (Vector3.Dot(toCircle, _passEast) < 0f) _passEast = -_passEast; // halka Blender x=+8 (doğu)
+            _passOrigin = _passGate + _passNorth * (12f * _passScale);
+
+            _passDoor = FlatAtGround(_elderPos);
+            Transform door = _hasLocation ? _loc.Find("Door_BrotherElder") : null;
+            _passDoorLook = door != null ? door.position : _passDoor + _passNorth * (1.35f * _passScale);
+            _passDoorLook.y = _groundY + 1.25f;
+        }
+
+        /// <summary>Eski oyunun izleri (halka mekânda zaten çizili) + bahçıvan + kapının önünde hafif sıcak ışık.</summary>
+        private void BuildPassProps()
+        {
+            Transform source = _hasLocation ? _loc.Find("Knucklebone") : null;
+            _boneFactory = new KnucklebonesBoneFactory(source, boneScale, transform);
+
+            // Halkanın içinde ve kenarında unutulmuş birkaç aşık.
+            Vector3[] offsets =
+            {
+                new Vector3(0.32f, 0f, 0.18f), new Vector3(-0.46f, 0f, -0.28f),
+                new Vector3(0.12f, 0f, -0.64f), new Vector3(1.35f, 0f, 0.55f)
+            };
+            float[] yaws = { 20f, 115f, 250f, 65f };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                GameObject bone = _boneFactory.CreateVisualOnly();
+                bone.name = "KB_OldBone_" + i;
+                bone.transform.SetParent(transform, true);
+                bone.transform.position = new Vector3(_center.x + offsets[i].x, _groundY + 0.03f, _center.z + offsets[i].z);
+                bone.transform.rotation = Quaternion.Euler(0f, yaws[i], 0f) * _boneFactory.RestRotation;
+            }
+
+            Color skin = new Color(0.80f, 0.60f, 0.46f);
+            if (_hasLocation)
+            {
+                // Bahçıvan: doğudaki çiçek tarhının (Blender (7, 6)) önünde eğilmiş, çiçeklerle uğraşıyor.
+                Vector3 gp = PB(7.0f, 4.6f);
+                _gardener = KnucklebonesNpcFigure.Create("Bahcivan", gp, PB(7.0f, 6.0f), 1.68f,
+                    new Color(0.36f, 0.40f, 0.22f), skin, new Color(0.56f, 0.46f, 0.30f), transform);
+                _gardener.SetBow(true);
+            }
+
+            // Abinin kapısı: önünde hafif, sıcak bir ışık — bahçenin öbür ucundan seçilsin.
+            GameObject lightGo = new GameObject("KB_BrotherDoorGlow");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.transform.position = _passDoorLook - _passNorth * 0.9f + Vector3.up * 0.9f;
+            Light glow = lightGo.AddComponent<Light>();
+            glow.type = LightType.Point;
+            glow.color = new Color(1f, 0.82f, 0.55f, 1f);
+            glow.range = 4.5f;
+            glow.intensity = 1.6f;
+            glow.shadows = LightShadows.None;
+        }
+
+        private IEnumerator GardenPassRoutine()
+        {
+            yield return null;
+            ObjectiveHUD.Set("Talimhaneye git", "Abinin kapısından geç — bahçenin kuzey ucunda.");
+            yield return FadeRoutine(1f, 0f, 0.9f);
+
+            bool memoryShown = false;
+            bool hinted = false;
+            float t = 0f;
+            while (!_leaving)
+            {
+                t += Time.deltaTime;
+                Vector3 p = _walker.transform.position;
+
+                // Eski aşık halkası: yanına gelince ya da uzaktan ona bakınca bir kerelik iç ses.
+                if (!memoryShown)
+                {
+                    Vector3 toC = _center - p;
+                    toC.y = 0f;
+                    float d = toC.magnitude;
+                    Vector3 look = mainCamera.transform.forward;
+                    look.y = 0f;
+                    bool looking = d > 0.1f && d < 11f && t > 2.5f && look.sqrMagnitude > 0.001f
+                                   && Vector3.Dot(look.normalized, toC / d) > 0.94f;
+                    if (d < 4.5f || looking)
+                    {
+                        memoryShown = true;
+                        StartCoroutine(CaptionRoutine("Burada en son… altı yıl önce oynamıştık."));
+                    }
+                }
+
+                // Uzun süre takılırsa bahçıvan yolu gösterir.
+                if (!hinted && t > 40f)
+                {
+                    hinted = true;
+                    if (_gardener != null)
+                    {
+                        _gardener.SetBow(false);
+                        _gardener.FacePoint(p);
+                    }
+                    _hud.ShowSubtitle("Bahçıvan", "Ağabeyiniz talimhaneye geçti, şehzadem. Kuzeydeki kapıdan.");
+                    StartCoroutine(HideSubtitleLater(4.2f));
+                }
+
+                bool near = FlatDistance(p, _passDoor) < 2.2f * Mathf.Max(0.5f, _passScale);
+                _hud.SetPrompt(near ? GameInput.Hint("[E] Kapıdan geç", "[X] Kapıdan geç") : null);
+                if (near && GameInput.InteractPressed) break;
+                yield return null;
+            }
+            if (_leaving) yield break;
+
+            _hud.SetPrompt(null);
+            _hud.HideSubtitle();
+            _walker.SetInputLocked(true);
+            ObjectiveHUD.Set("Talimhaneye geçiyorsun", "");
+            if (_sfx != null)
+            {
+                _sfx.pitch = 1f;
+                AudioClip creak = MiniGames.HaremWalk.HaremWalkAudio.DoorCreak;
+                if (creak != null) _sfx.PlayOneShot(creak, 0.85f);
+            }
+
+            // Kapıya bir adım; ekran kısa sürede kararır. (Kilitliyken FirstPersonController kamerayı sürmez.)
+            Transform cam = mainCamera.transform;
+            Vector3 from = cam.position;
+            Quaternion fromRot = cam.rotation;
+            Vector3 to = Vector3.Lerp(from, new Vector3(_passDoorLook.x, from.y, _passDoorLook.z), 0.5f);
+            Vector3 lookDir = new Vector3(_passDoorLook.x, from.y - 0.1f, _passDoorLook.z) - to;
+            Quaternion toRot = lookDir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(lookDir.normalized, Vector3.up) : fromRot;
+            float k = 0f;
+            bool fading = false;
+            while (k < 1.2f)
+            {
+                k += Time.deltaTime;
+                float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k / 1.2f));
+                cam.position = Vector3.Lerp(from, to, s);
+                cam.rotation = Quaternion.Slerp(fromRot, toRot, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k / 0.6f)));
+                if (!fading && k > 0.35f)
+                {
+                    fading = true;
+                    StartCoroutine(FadeRoutine(0f, 1f, 0.8f));
+                }
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.25f);
+            EnterArcheryFromGarden();
+        }
+
+        /// <summary>Okçuluk (Elif) hikâyeden açıldığını bilsin: Talimhane'nin güney kapısından girilir, bitince Kılıç'a geçilir.</summary>
+        private void EnterArcheryFromGarden()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            _walkMode = false;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            string scene = ArcheryFallbackScene;
+            string id = ArcheryFallbackId;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(ArcheryDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                id = def.miniGameId;
+            }
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogWarning("[Knucklebones] Bahçe geçişi: " + scene + " Build Settings'te yok — hub'a dönülüyor.");
+                MiniGameSession.ReturnToHub();
+                return;
+            }
+            PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
+            PlayerPrefs.Save();
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+        }
+
+        private IEnumerator HideSubtitleLater(float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            if (_hud != null) _hud.HideSubtitle();
+        }
+
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x;
+            float dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
         // ------------------------------------------------------------------

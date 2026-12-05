@@ -250,16 +250,18 @@ namespace MiniGames.SageTea
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 120f;
             mainCamera.fieldOfView = 68f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Warm);
+            StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
         }
+
+        /// <summary>Hikâye gün saati: Saklambaç'tan (öğle) sonra, öğleden sonranın başı.</summary>
+        public const StoryTimeOfDay.Stage TimeOfDay = StoryTimeOfDay.Stage.EarlyAfternoon;
 
         private void ConfigureAtmosphere()
         {
-            RenderSettings.fog = false;
             RenderSettings.skybox = null;
             RenderSettings.reflectionIntensity = 0.3f;
-            // Perdeleri yarı kapalı, loş, sıcak bir oda: üç tonlu, düşük ortam ışığı.
-            LocationAtmosphere.SetAmbient(new Color(0.23f, 0.17f, 0.125f, 1f), 1.25f, 0.45f);
+            // Kepenkleri yarı kapalı, loş bir oda: dış ortam ışığının küçük bir payı (StoryTimeOfDay), sis yok.
+            StoryTimeOfDay.ApplyInterior(StoryTimeOfDay.Get(TimeOfDay), 0.45f);
 
             // Sahnede kalmış güneş ışığı oda içinde istenmez (oda kandil, köz ve pencere sızıntısıyla aydınlanır).
             Light[] lights = FindObjectsByType<Light>();
@@ -275,6 +277,9 @@ namespace MiniGames.SageTea
             root.SetParent(transform, false);
 
             Vector3 roomCenterFloor = Vector3.Lerp(_spawn, Flat(_motherSeat), 0.45f);
+            StoryTimeOfDay.Preset tod = StoryTimeOfDay.Get(TimeOfDay);
+            float sunK = tod.SunIntensity / 1.35f;                       // pencere sızıntısı güneşle
+            float lampK = StoryTimeOfDay.LampFactor(tod, 0.6f);           // gündüz kandil/mum kısık
 
             List<Transform> markers = _loc.FindAllWithPrefix("MK_Light_");
             bool any = markers.Count > 0;
@@ -284,7 +289,7 @@ namespace MiniGames.SageTea
                 Vector3 p = markers[i].position;
                 if (n.Contains("Lamp"))
                 {
-                    AddFlame("Lamp", root, p, 1.5f, 6f, true);
+                    AddFlame("Lamp", root, p, 1.5f * lampK, 6f, true);
                 }
                 else if (n.Contains("Brazier"))
                 {
@@ -293,7 +298,7 @@ namespace MiniGames.SageTea
                 }
                 else if (n.Contains("Candle"))
                 {
-                    AddFlame("Candle", root, p, 0.9f, 3.0f, false);
+                    AddFlame("Candle", root, p, 0.9f * lampK, 3.0f, false);
                 }
                 else if (n.Contains("Window"))
                 {
@@ -304,8 +309,8 @@ namespace MiniGames.SageTea
                     go.transform.position = p + inward.normalized * 0.4f;
                     Light fill = go.AddComponent<Light>();
                     fill.type = LightType.Point;
-                    fill.color = new Color(1f, 0.86f, 0.64f, 1f);
-                    fill.intensity = 0.45f;
+                    fill.color = Color.Lerp(tod.SunColor, new Color(1f, 0.86f, 0.64f, 1f), 0.5f);
+                    fill.intensity = 0.45f * sunK;
                     fill.range = 3.0f;
                     fill.shadows = LightShadows.None;
 
@@ -319,8 +324,8 @@ namespace MiniGames.SageTea
                     beam.type = LightType.Spot;
                     beam.spotAngle = 38f;
                     beam.innerSpotAngle = 14f;
-                    beam.color = new Color(1f, 0.84f, 0.58f, 1f);
-                    beam.intensity = 1.4f;
+                    beam.color = Color.Lerp(tod.SunColor, new Color(1f, 0.84f, 0.58f, 1f), 0.4f);
+                    beam.intensity = 1.4f * sunK;
                     beam.range = 5f;
                     beam.shadows = LightShadows.None;
                 }
@@ -334,7 +339,7 @@ namespace MiniGames.SageTea
                     _brazierLight = AddFlame("Brazier", root, bp + Vector3.up * 0.5f, 0.9f, 3.4f, false);
                     _brazierLight.color = new Color(1f, 0.45f, 0.18f, 1f);
                 }
-                if (!any) AddFlame("Lamp", root, roomCenterFloor + Vector3.up * 2.5f, 1.5f, 6f, true);
+                if (!any) AddFlame("Lamp", root, roomCenterFloor + Vector3.up * 2.5f, 1.5f * Mathf.Max(lampK, 0.8f), 6f, true);
             }
         }
 

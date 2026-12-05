@@ -8,7 +8,7 @@ namespace MiniGames.TamburGazel
 {
     /// <summary>
     /// Lala'nın dershanesini kurar: Blender mekânını (LalaStudy) yükler, işaretçi konumlarını okur,
-    /// akşam ışıklandırmasını (sıcak kandil ışıkları) ekler. Mekân yüklenemezse basit bir yedek oda kurar.
+    /// gün ışığını (cumbadan güneş, kısık kandiller; StoryTimeOfDay) ekler. Mekân yüklenemezse basit bir yedek oda kurar.
     /// Not: FBX eksen dönüşümü nedeniyle işaretçi rotasyonlarına güvenilmez; yönler hep iki nokta arasından hesaplanır.
     /// </summary>
     public class LalaStudyEnvironment : MonoBehaviour
@@ -16,7 +16,11 @@ namespace MiniGames.TamburGazel
         public const string LocationName = "LalaStudy";
 
         public static readonly Color DuskSkyColor = new Color(0.12f, 0.09f, 0.23f, 1f);
-        private static readonly Color AmbientColor = new Color(0.085f, 0.07f, 0.095f, 1f);
+
+        /// <summary>Hikâye gün saati: Chapter I'de Ahır ve Mabeyn'den sonra, kuşluk vakti (geç sabah) — cumbadan gün ışığı.</summary>
+        public const StoryTimeOfDay.Stage TimeOfDay = StoryTimeOfDay.Stage.LateMorning;
+        public static StoryTimeOfDay.Preset TimeOfDayPreset => StoryTimeOfDay.Get(TimeOfDay);
+        private const float InteriorAmbient = 0.5f;   // dış ortam ışığının odaya düşen payı
         private static readonly Color FlameColor = new Color(1f, 0.66f, 0.34f, 1f);
 
         public Vector3 MusicSeat { get; private set; }
@@ -48,7 +52,7 @@ namespace MiniGames.TamburGazel
                 BuildFallbackRoom();
             }
 
-            SetupEveningAmbience();
+            SetupDaylight();
             CreateLights();
         }
 
@@ -130,7 +134,8 @@ namespace MiniGames.TamburGazel
             Material clothBlue = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.22f, 0.42f), 0.10f);
             Material paperMat = TrainingVisualUtils.CreateMaterial(new Color(0.93f, 0.89f, 0.76f), 0.05f);
             Material inkMat = TrainingVisualUtils.CreateMaterial(new Color(0.05f, 0.05f, 0.07f), 0.5f);
-            Material windowMat = TrainingVisualUtils.CreateMaterial(DuskSkyColor, 0.6f, 0f, DuskSkyColor * 1.4f);
+            Color sky = TimeOfDayPreset.SkyColor;
+            Material windowMat = TrainingVisualUtils.CreateMaterial(sky, 0.6f, 0f, sky * 1.4f);
 
             // Kabuk: 8 x 7 m oda, 3.8 m tavan
             TrainingVisualUtils.CreatePart("Floor", PrimitiveType.Cube, root, new Vector3(0f, -0.1f, 0f), Vector3.zero, new Vector3(8.6f, 0.2f, 7.6f), floor);
@@ -193,22 +198,37 @@ namespace MiniGames.TamburGazel
         // ------------------------------------------------------------------
         // Işık / atmosfer
         // ------------------------------------------------------------------
-        private static void SetupEveningAmbience()
+        /// <summary>
+        /// Gün ışığı (StoryTimeOfDay): oda ortam ışığı dışarının kısılmış hali; güneş kuzeydeki cumbanın açıklığından
+        /// odaya doğru girer (gölgeli, duvarlar keser). Kandiller gündüz neredeyse sönük.
+        /// </summary>
+        private void SetupDaylight()
         {
-            LocationAtmosphere.SetAmbient(AmbientColor, 1.3f, 0.45f);
-            RenderSettings.fog = false;
+            StoryTimeOfDay.Preset p = TimeOfDayPreset;
             RenderSettings.skybox = null;
-            RenderSettings.reflectionIntensity = 0.25f;
+            RenderSettings.reflectionIntensity = 0.35f;
 
-            // Sahnede kalmış güneş ışığı varsa kapat (oda kandille aydınlanır)
-            Light[] existing = FindObjectsByType<Light>(FindObjectsSortMode.None);
+            Light sun = null;
+            Light[] existing = FindObjectsByType<Light>();
             foreach (Light l in existing)
             {
-                if (l.type == LightType.Directional)
-                {
-                    l.enabled = false;
-                }
+                if (l.type != LightType.Directional) continue;
+                if (sun == null) sun = l;
+                else l.enabled = false;
             }
+            if (sun == null)
+            {
+                GameObject sunGo = new GameObject("LS_WindowSun");
+                sunGo.transform.SetParent(transform, false);
+                sun = sunGo.AddComponent<Light>();
+                sun.type = LightType.Directional;
+            }
+
+            // Cumba kuzey duvarda (Lala'nın arkası): ışık cumbadan müzik köşesine / kapıya doğru.
+            Vector3 inward = Flat(MusicSeat - LalaSeat);
+            StoryTimeOfDay.ApplyInterior(p, InteriorAmbient, sun, inward, 0.9f);
+            sun.shadowBias = 0.05f;
+            sun.shadowNormalBias = 0.4f;
         }
 
         private void CreateLights()
@@ -238,6 +258,16 @@ namespace MiniGames.TamburGazel
             brazier.color = new Color(1f, 0.45f, 0.20f, 1f);
             // 6) Oda ortasında asılı kandil
             AddFlameLight("Lamp_Center", (musicMid + PaperCenter) * 0.5f + up * 2.2f, 1.3f, 5.5f, false);
+
+            // Gündüz: kandil ve mumlar kısık (yalnızca sıcak birer vurgu), mangal közü biraz daha canlı kalır.
+            float lampK = StoryTimeOfDay.LampFactor(TimeOfDayPreset, 0.2f);
+            float coalK = StoryTimeOfDay.LampFactor(TimeOfDayPreset, 0.6f);
+            for (int i = 0; i < _lights.Count; i++)
+            {
+                FlickerLight f = _lights[i];
+                f.BaseIntensity *= f.Light == brazier ? coalK : lampK;
+                if (f.Light != null && f.Light != brazier) f.Light.shadows = LightShadows.None; // gölgeyi güneş verir
+            }
         }
 
         private Light AddFlameLight(string name, Vector3 position, float intensity, float range, bool shadows)

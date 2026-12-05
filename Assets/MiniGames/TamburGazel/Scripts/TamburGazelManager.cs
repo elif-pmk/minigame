@@ -10,7 +10,7 @@ using UnityEngine.UI;
 namespace MiniGames.TamburGazel
 {
     /// <summary>
-    /// TAMBUR VE GAZEL — Lala'nın dershanesinde akşam faslı.
+    /// TAMBUR VE GAZEL — Lala'nın dershanesinde kuşluk vakti ders faslı.
     /// Perde 1: Tambur (ritim oyunu; zorlanınca kolaylaşır, gerekirse geçilir).
     /// Perde 2: Gazel (tamamen isteğe bağlı; puan yok, yalnızca Lala'nın yorumu değişir).
     /// Sonuç: "saray fısıltısı" + itibar; PlayerPrefs'e yazılır.
@@ -170,12 +170,13 @@ namespace MiniGames.TamburGazel
             }
 
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = LalaStudyEnvironment.DuskSkyColor;
+            // Hikâye gün saati (geç sabah): cumbadan görünen gök ve PostFx StoryTimeOfDay'den.
+            mainCamera.backgroundColor = LalaStudyEnvironment.TimeOfDayPreset.SkyColor;
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 200f;
             mainCamera.fieldOfView = musicFov;
             mainCamera.transform.SetPositionAndRotation(_musicEye, _musicLookRot);
-            Game.Locations.LocationAtmosphere.ApplyPostFx(mainCamera, Game.Locations.LocationAtmosphere.PostFx.Warm);
+            Game.Locations.StoryTimeOfDay.ApplyPostFx(mainCamera, LalaStudyEnvironment.TimeOfDayPreset);
         }
 
         private void SetupAudio()
@@ -204,7 +205,7 @@ namespace MiniGames.TamburGazel
                 OnRestartPressed,
                 ReturnToMainWorld);
 
-            _hud.ScoreText.text = "Akşam Faslı";
+            _hud.ScoreText.text = "Ders Faslı";
             _hud.AttemptsText.text = "Lala'nın Dershanesi";
             _hud.HistoryText.text = "Perde 1: Tambur  •  Perde 2: Gazel (isteğe bağlı)";
 
@@ -267,7 +268,7 @@ namespace MiniGames.TamburGazel
 
             yield return MissionBriefing.ShowAndWait(
                 "TAMBUR VE GAZEL",
-                "Akşam faslı: Lala dem tutuyor, sen tamburla ona eşlik edeceksin.",
+                "Ders faslı: Lala dem tutuyor, sen tamburla ona eşlik edeceksin.",
                 new[]
                 {
                     "Notalar tellerden aşağı akar; vuruş çizgisine geldiklerinde o telin tuşuna bas.",
@@ -278,7 +279,7 @@ namespace MiniGames.TamburGazel
                     "Tellere bas: D F J K  •  Baştan al: R  •  Gazelde kelime: 1-4 / fare, geç: G  •  Çıkış: Tab",
                     "Tellere bas: LT LB RB RT  •  Baştan al: Y  •  Gazelde kelime: yön tuşları, geç: B  •  Çıkış: View"));
 
-            SayLala("Akşam faslı, şehzadem. Hicaz'dan bir taksim geçelim.", 3.4f);
+            SayLala("Ders vakti, şehzadem. Hicaz'dan bir taksim geçelim.", 3.4f);
             _lala.Nod();
             yield return new WaitForSeconds(3.0f);
 
@@ -556,9 +557,19 @@ namespace MiniGames.TamburGazel
 
             SayLala(line, 3.0f);
             if (_lala != null) _lala.Nod();
-            yield return new WaitForSeconds(3.2f);
+            yield return new WaitForSeconds(3.4f);
 
-            ShowResult(result);
+            // Sonuç menüsü yok: Lala gazelin havasına göre tek cümleyle karşılık verir, sonra doğrudan odadan çıkış başlar.
+            string reaction = result.LalaFinalLine;
+            if (!string.IsNullOrEmpty(reaction))
+            {
+                float dur = Mathf.Clamp(reaction.Length * 0.055f, 3.6f, 9f);
+                SayLala(reaction, dur);
+                if (_lala != null) _lala.Nod(1.2f);
+                yield return new WaitForSeconds(dur + 0.3f);
+            }
+
+            yield return ExitRoomSequence();
         }
 
         private void SaveResult(GazelMoodResult result)
@@ -571,57 +582,6 @@ namespace MiniGames.TamburGazel
             PlayerPrefs.SetFloat(PrefsAccuracyKey, accuracy);
             PlayerPrefs.SetString(PrefsReputationKey, result.Reputation);
             PlayerPrefs.Save();
-        }
-
-        private void ShowResult(GazelMoodResult result)
-        {
-            _phase = Phase.Result;
-            ObjectiveHUD.Hide();
-            _hud.ControlsHintText.text = GameInput.Hint(
-                "Enter: Devam Et (Odadan Çık)  •  R: Gazeli Yeniden Yaz  •  Tab: Ana Dünyaya Dön",
-                "A: Devam Et (Odadan Çık)  •  Y: Gazeli Yeniden Yaz  •  View: Ana Dünyaya Dön");
-            ConfigureContinueButton();
-            _hud.FeedbackGroup.alpha = 0f;
-            _feedbackTimer = 0f;
-
-            Color moodTint = Color.Lerp(result.Color, Color.white, 0.5f);
-            _hud.SummaryTitleText.text = "SARAY FISILTISI";
-            _hud.SummaryScoreText.text = "Gazelin havası: " + result.MoodName;
-            _hud.SummaryScoreText.color = moodTint;
-
-            StringBuilder sb = new StringBuilder();
-            sb.Append("<i>").Append(result.Whisper).Append("</i>\n\n");
-
-            IReadOnlyList<GazelOption> chosen = _gazel.ChosenOptions;
-            if (chosen.Count > 0)
-            {
-                sb.Append("Kelimeler: ");
-                for (int i = 0; i < chosen.Count; i++)
-                {
-                    if (i > 0) sb.Append(", ");
-                    sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(Color.Lerp(GazelData.MoodColor(chosen[i].Mood), Color.white, 0.45f)))
-                      .Append('>').Append(chosen[i].Word).Append("</color>");
-                }
-                sb.Append('\n');
-            }
-            else
-            {
-                sb.Append("Kâğıt boş kaldı.\n");
-            }
-
-            sb.Append("Saraydaki adın: <b>").Append(result.Reputation).Append("</b>");
-            if (_hasRhythmResult)
-            {
-                sb.Append("   •   Tambur: ")
-                  .Append(_rhythmResult.Skipped ? "Lala'yla birlikte çalındı" : "fasıl tamamlandı");
-            }
-            sb.Append("\n\n");
-
-            sb.Append("<color=#E8C98A><b>Lala:</b></color> \"").Append(result.LalaFinalLine).Append("\"");
-
-            _hud.SummaryDetailsText.text = sb.ToString();
-            _hud.SummaryPanel.SetActive(true);
-            if (_lala != null) _lala.Nod(1.2f);
         }
 
         // ------------------------------------------------------------------
@@ -691,10 +651,6 @@ namespace MiniGames.TamburGazel
                     SayLala("Peki şehzadem, geçelim.", 2.0f);
                     _rhythm.SkipToEnd();
                 }
-                else if (_phase == Phase.Result)
-                {
-                    BeginExitRoom();
-                }
             }
         }
 
@@ -709,7 +665,6 @@ namespace MiniGames.TamburGazel
                     break;
 
                 case Phase.Gazel:
-                case Phase.Result:
                     _gazel.Stop();
                     _hud.SummaryPanel.SetActive(false);
                     StartGazel();
@@ -734,25 +689,6 @@ namespace MiniGames.TamburGazel
         // ------------------------------------------------------------------
         // Odadan çıkış (hikâye zinciri: Saklambaç'a geçiş)
         // ------------------------------------------------------------------
-        private void ConfigureContinueButton()
-        {
-            if (_hud == null || _hud.SummarySwitchButton == null) return;
-            _hud.SummarySwitchButton.onClick.RemoveAllListeners();
-            _hud.SummarySwitchButton.onClick.AddListener(BeginExitRoom);
-            TextMeshProUGUI label = _hud.SummarySwitchButton.GetComponentInChildren<TextMeshProUGUI>();
-            if (label != null)
-            {
-                label.text = GameInput.Hint("Odadan Çık [Enter]", "Odadan Çık [A]");
-                label.fontSize = 19f;
-            }
-        }
-
-        private void BeginExitRoom()
-        {
-            if (_phase != Phase.Result) return;
-            StartCoroutine(ExitRoomSequence());
-        }
-
         private IEnumerator ExitRoomSequence()
         {
             _phase = Phase.StandUp;
@@ -763,11 +699,11 @@ namespace MiniGames.TamburGazel
                 _gazel.Stop();
                 _gazel.SetVisible(false);
             }
-            _hud.ScoreText.text = "Akşam Faslı Bitti";
+            _hud.ScoreText.text = "Ders Faslı Bitti";
             _hud.AttemptsText.text = "Lala'nın Dershanesi";
             _hud.ControlsHintText.text = "Ayağa kalkılıyor...";
 
-            SayLala("Haydi şehzadem, bugünlük bu kadar. Küçük kardeşin kapıda seni soruyordu; harem tarafında bir oyun kurmuşlar.", 4.8f);
+            SayLala("Haydi şehzadem, bugünlük bu kadar. Kardeşin kapının önünde seni bekliyor; saklambaç diye tutturmuş.", 4.8f);
             if (_lala != null) _lala.Nod();
 
             // Yazı minderinden kalkış noktası: minderin kâğıda ters yönünde, yarım adım geride.
@@ -898,19 +834,10 @@ namespace MiniGames.TamburGazel
                 id = def.miniGameId;
             }
 
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-            if (Application.CanStreamedLevelBeLoaded(scene))
-            {
-                // Dönüş sahnesi/konumu hub'dan girilen yer olarak korunur.
-                MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
-            }
-            else
-            {
-                Debug.LogWarning("[TamburGazel] Sonraki sahne Build Settings'te yok: " + scene + " — hub'a donuluyor.");
-                MiniGameSession.ReturnToHub();
-            }
+            // Lala'nın kapısı Mabeyn avlusuna açılır; oradan harem kapısıyla Saklambaç'a (her kapı tek yere açılır).
+            // Mabeyn sahnesi yoksa MabeynRoute doğrudan Saklambaç'a, o da yoksa hub'a geçer.
+            MiniGames.MabeynWalk.MabeynRoute.Go(MiniGames.MabeynWalk.MabeynRoute.Lala, MiniGames.MabeynWalk.MabeynRoute.Harem,
+                scene, id, MiniGames.MabeynWalk.MabeynRoute.Ch1Day);
         }
 
         private void EnsureFadeOverlay()

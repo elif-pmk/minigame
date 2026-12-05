@@ -97,8 +97,10 @@ namespace MiniGames.PrinceRoom
 
             _env = gameObject.AddComponent<PrinceRoomEnvironment>();
             _env.Build();
-            if (_mode == Mode.Ch2Morning) _env.SetMorning();
-            if (_mode == Mode.Ch2Dawn) _env.SetDawn();
+            // Hikâye gün saati: Ch1 / Ch2 gecesi = gece (harem yürüyüşünün gece başından koyu), Ch2 sabahı = erken sabah,
+            // Kabus 2 sonrası = şafak.
+            _env.ApplyTimeOfDay(_mode == Mode.Ch2Morning ? StoryTimeOfDay.Stage.EarlyMorning
+                : (_mode == Mode.Ch2Dawn ? StoryTimeOfDay.Stage.Dawn : StoryTimeOfDay.Stage.Night));
 
             SetupCamera();
             SetupPlayer();
@@ -166,11 +168,10 @@ namespace MiniGames.PrinceRoom
                 camGo.AddComponent<AudioListener>();
             }
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = _mode == Mode.Ch2Morning ? PrinceRoomEnvironment.MorningColor
-                : (_mode == Mode.Ch2Dawn ? PrinceRoomEnvironment.DawnColor : PrinceRoomEnvironment.NightColor);
+            mainCamera.backgroundColor = _env.TimeOfDay.SkyColor;
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.fieldOfView = 68f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Warm);
+            StoryTimeOfDay.ApplyPostFx(mainCamera, _env.TimeOfDay);
         }
 
         private void SetupPlayer()
@@ -265,7 +266,7 @@ namespace MiniGames.PrinceRoom
             else
             {
                 _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                    "“Bugün bahçede kardeşlerini güzel yendin. Baban duysa memnun olur.”", 4.4f);
+                    "“Bugün bahçede kardeşlerini güzel yendin. Baban şafakta yola çıkıyor; duysa memnun olurdu.”", 4.4f);
                 yield return new WaitForSeconds(4.6f);
                 _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
                     "“Kandili çok yakma, erkenden uyu. Ben kapının dışındayım.”", 3.8f);
@@ -754,7 +755,7 @@ namespace MiniGames.PrinceRoom
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            // Harem koridoru, sabah rotası: oda kapısı → avlu → bahçe kapısı → Okçuluk (talimhane).
+            // Harem koridoru, sabah rotası: oda kapısı → avlu → bahçe kapısı → saray bahçesi → abinin kapısı → Okçuluk (talimhane).
             string scene;
             string id;
             HaremWalkRoute.ResolveFromDefinition(HaremWalkRoute.TrainingFallbackId, HaremWalkRoute.TrainingFallbackScene,

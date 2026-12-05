@@ -93,22 +93,21 @@ namespace MiniGames.SwordTraining
         private IEnumerator Start()
         {
             _storyMode = ConsumeStoryFlag();
+            if (_storyMode) _storyDuel = SwordTalimhaneStory.Create(this); // Yalın: hikâyede Talimhane + rakip ağabey
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndSword();
+            if (_storyDuel != null) _storyDuel.AfterCameraSetup(mainCamera);
             SetupAudio();
             BuildSwordHUD();
+            if (_storyDuel != null) _storyDuel.AttachHud(_hud.RootRect);
             ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
             StartNewRound();
-            if (_storyMode)
-            {
-                ShowFeedback("AĞABEYİN", "“Kuklayı ben tutuyorum. Ona vuramayan bana hiç vuramaz.”", new Color(0.96f, 0.82f, 0.48f));
-                _feedbackTimer = 5f;
-            }
+            if (_storyDuel != null) _storyDuel.SayIntro();
 
             yield return MissionBriefing.ShowAndWait(
                 "KILIÇ İDMANI",
-                "Talim avlusunda kuklaya kılıç darbeleri vuruyorsun.",
-                new[]
+                _storyDuel != null ? SwordTalimhaneStory.BriefingIntro : "Talim avlusunda kuklaya kılıç darbeleri vuruyorsun.",
+                _storyDuel != null ? SwordTalimhaneStory.BriefingSteps(strikesPerRound) : new[]
                 {
                     "Kuklada parlayan bölgeye bak: SOL, ÜST ya da SAĞ (sol üstteki GÖREV panelinde de yazar).",
                     "Alttaki çubukta beyaz imleç gidip gelir; yeşil ya da altın bölgeye geldiğinde o yöne vur.",
@@ -128,7 +127,8 @@ namespace MiniGames.SwordTraining
         public void BuildArenaHierarchyIfNeeded()
         {
             Transform arenaRoot = transform.Find("SwordArena_Root");
-            if (arenaRoot == null)
+            bool storyLocation = _storyDuel != null && _storyDuel.UsesLocation; // hikâyede arena yerine Talimhane
+            if (arenaRoot == null && !storyLocation)
             {
                 GameObject rootGo = new GameObject("SwordArena_Root");
                 rootGo.transform.SetParent(transform, false);
@@ -185,6 +185,11 @@ namespace MiniGames.SwordTraining
                     new Vector3(-2.9f, 3.1f, 3.7f), Vector3.zero, new Vector3(0.75f, 1.6f, 0.05f), bannerMat);
             }
 
+            if (_storyDuel != null)
+            {
+                _storyDuel.BuildOpponent(); // hikâyede kukla yok: karşıda ağabey
+                return;
+            }
             if (dummy == null)
             {
                 dummy = FindFirstObjectByType<TrainingDummyVisual>();
@@ -251,7 +256,7 @@ namespace MiniGames.SwordTraining
             }
 
             mainCamera.transform.position = new Vector3(0f, 1.78f, -2.05f);
-            mainCamera.transform.LookAt(dummy.DummyCenterWorld + new Vector3(0f, 0.12f, 0f));
+            if (dummy != null) mainCamera.transform.LookAt(dummy.DummyCenterWorld + new Vector3(0f, 0.12f, 0f));
             mainCamera.fieldOfView = 56f;
 
             GameObject swordGo = new GameObject("FirstPersonSword");
@@ -410,6 +415,7 @@ namespace MiniGames.SwordTraining
             _strikeSabotages.Clear();
 
             _missEvaluator.ResetRound(strikesPerRound, maxScorePerStrike, deliberateMissConfig);
+            if (_storyDuel != null) _storyDuel.OnRoundStarted();
 
             if (_hud != null)
             {
@@ -473,7 +479,9 @@ namespace MiniGames.SwordTraining
                 detail += "\nKolaylık " + _assistLevel + ". seviye: imleç daha yavaş, bölgeler daha geniş";
                 if (_assistLevel >= 2) detail += ", yanlış yön affedilir";
             }
-            ObjectiveHUD.Set("Kuklanın " + GetDirectionWord(_targetDirection) + " bölgesine vur", detail);
+            ObjectiveHUD.Set(_storyDuel != null
+                ? "Ağabeyinin " + GetDirectionWord(_targetDirection) + " açığına vur"
+                : "Kuklanın " + GetDirectionWord(_targetDirection) + " bölgesine vur", detail);
         }
 
         private void PrepareNextStrike()
@@ -506,6 +514,7 @@ namespace MiniGames.SwordTraining
             {
                 dummy.SetActiveZone(_targetDirection, true);
             }
+            if (_storyDuel != null) _storyDuel.OnStrikeReady(_targetDirection);
 
             if (_directionPromptText != null)
             {
@@ -747,6 +756,7 @@ namespace MiniGames.SwordTraining
             {
                 dummy.SetActiveZone(_targetDirection, false);
             }
+            if (_storyDuel != null) _storyDuel.OnStrikeReleased();
 
             int strikeRoundId = _roundId;
             _swordVisual.PlaySwing(
@@ -762,6 +772,8 @@ namespace MiniGames.SwordTraining
                     if (strikeRoundId != _roundId) return;
                     if (!_roundFinished)
                     {
+                        // Hikâye: ağabey ara sıra karşı hamle yapar; bitince PrepareNextStrike oradan çağrılır.
+                        if (_storyDuel != null && _storyDuel.TryStartCounter(_strikeIndex, _strikesRemaining, PrepareNextStrike)) return;
                         PrepareNextStrike();
                     }
                 });
@@ -813,6 +825,7 @@ namespace MiniGames.SwordTraining
             }
 
             ShowFeedback(title, subtitle, titleColor);
+            if (_storyDuel != null) _storyDuel.OnStrikeImpact(chosenDir, wrongDirection, decision.FinalScore, decision.SabotageType);
 
             if (_strikesRemaining <= 0)
             {
@@ -869,6 +882,11 @@ namespace MiniGames.SwordTraining
 
             if (_storyMode)
             {
+                if (_storyDuel != null)
+                {
+                    _storyDuel.OnRoundFinished();
+                    _hud.SummaryDetailsText.text += _storyDuel.SummaryLine();
+                }
                 _storyGateStart = -1f;
                 _hud.SummaryDetailsText.enableAutoSizing = true;
                 _hud.SummaryDetailsText.fontSizeMax = 22f;
@@ -898,6 +916,7 @@ namespace MiniGames.SwordTraining
         private const string StorySpeakerBrother = "<color=#F2CF7A><b>Ağabeyin:</b></color> ";
 
         private bool _storyMode;
+        private SwordTalimhaneStory _storyDuel; // yalnızca hikâye modunda (SwordTalimhaneStory.cs)
         private bool _storyAwaitContinue;
         private bool _storyLeaving;
         private float _storyGateStart = -1f;

@@ -1374,8 +1374,10 @@ namespace MiniGames.BoarChase
                 MiniGameSession.ReturnToHub();
                 yield break;
             }
-            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
-                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+            // Av dönüşü (uzun yol kararmada geçer): saraya dış kapıdan girilir, Mabeyn avlusundan divana yürünür.
+            // Mabeyn sahnesi yoksa MabeynRoute doğrudan divana geçer.
+            MiniGames.MabeynWalk.MabeynRoute.Go(MiniGames.MabeynWalk.MabeynRoute.Dis, MiniGames.MabeynWalk.MabeynRoute.Divan,
+                scene, id, MiniGames.MabeynWalk.MabeynRoute.Ch2Evening);
         }
     }
 }

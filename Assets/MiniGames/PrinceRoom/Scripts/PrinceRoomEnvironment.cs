@@ -313,60 +313,73 @@ namespace MiniGames.PrinceRoom
             light.spotAngle = angle;
             light.shadows = LightShadows.None;
             _windowLights.Add(light);
+            _windowBase.Add(new Vector2(intensity, range));
         }
 
         private readonly List<Light> _windowLights = new List<Light>();
+        private readonly List<Vector2> _windowBase = new List<Vector2>();   // (şiddet, menzil) — gece / ay ışığı
 
-        public static readonly Color MorningColor = new Color(0.62f, 0.74f, 0.88f, 1f);
+        private const float InteriorAmbient = 0.75f;   // dış ortam ışığının odaya düşen payı
+
+        /// <summary>Uygulanan hikâye gün saati (varsayılan: gece).</summary>
+        public StoryTimeOfDay.Preset TimeOfDay { get; private set; } = StoryTimeOfDay.Get(StoryTimeOfDay.Stage.Night);
 
         /// <summary>
-        /// Chapter II sabahı: kandiller sönük, pencerelerden ay yerine sıcak gün ışığı, oda aydınlık.
-        /// Build()'den sonra çağrılır.
+        /// Hikâye gün saati (StoryTimeOfDay): ortam ışığı, pencerelerden giren ışık (gece ay, gündüz güneş rengi) ve
+        /// kandiller (ön ayarın kandil çarpanı: gece yanık, sabah/şafak sönük). Build()'den sonra çağrılır.
         /// </summary>
-        public void SetMorning()
+        public void ApplyTimeOfDay(StoryTimeOfDay.Stage stage)
         {
-            _dim = 0f;
-            _dimTarget = 0f;
-            for (int i = 0; i < _flames.Count; i++)
+            StoryTimeOfDay.Preset p = StoryTimeOfDay.Get(stage);
+            TimeOfDay = p;
+
+            _dim = Mathf.Clamp01(p.Lamps);
+            _dimTarget = _dim;
+            if (_dim <= 0.001f)
             {
-                if (_flames[i].Light != null) _flames[i].Light.intensity = 0f;
+                for (int i = 0; i < _flames.Count; i++)
+                {
+                    if (_flames[i].Light != null) _flames[i].Light.intensity = 0f;
+                }
             }
+
+            float sunBoost = Mathf.Lerp(1.6f, 2.4f, Mathf.InverseLerp(0.35f, 1.15f, p.SunIntensity));
             for (int i = 0; i < _windowLights.Count; i++)
             {
                 Light l = _windowLights[i];
                 if (l == null) continue;
-                l.color = new Color(1f, 0.88f, 0.68f, 1f);
-                l.intensity *= 2.4f;
-                l.range *= 1.5f;
+                Vector2 b = _windowBase[i];
+                if (p.BelowHorizon)
+                {
+                    l.color = MoonColor;
+                    l.intensity = b.x;
+                    l.range = b.y;
+                }
+                else
+                {
+                    l.color = p.SunColor;
+                    l.intensity = b.x * sunBoost;
+                    l.range = b.y * Mathf.Lerp(1.3f, 1.5f, Mathf.InverseLerp(0.35f, 1.15f, p.SunIntensity));
+                }
             }
-            LocationAtmosphere.SetAmbient(new Color(0.34f, 0.31f, 0.27f, 1f), 1.25f, 0.6f);
-            RenderSettings.reflectionIntensity = 0.5f;
+
+            StoryTimeOfDay.ApplyInterior(p, InteriorAmbient);
+            RenderSettings.reflectionIntensity = Mathf.Lerp(0.2f, 0.5f, Mathf.InverseLerp(0.1f, 1.15f, p.SunIntensity));
         }
 
+        public static readonly Color MorningColor = new Color(0.62f, 0.74f, 0.88f, 1f);
         public static readonly Color DawnColor = new Color(0.30f, 0.38f, 0.56f, 1f);
 
-        /// <summary>
-        /// Chapter II şafağı: kandiller sönük, pencerelerden soluk mavimsi ilk ışık, oda loş ve soğuk.
-        /// Build()'den sonra çağrılır.
-        /// </summary>
+        /// <summary>Chapter II sabahı (StoryTimeOfDay.EarlyMorning): kandiller sönük, pencerelerden gün ışığı.</summary>
+        public void SetMorning()
+        {
+            ApplyTimeOfDay(StoryTimeOfDay.Stage.EarlyMorning);
+        }
+
+        /// <summary>Chapter II şafağı (StoryTimeOfDay.Dawn): kandiller sönük, pencerelerden soluk mavimsi ilk ışık.</summary>
         public void SetDawn()
         {
-            _dim = 0f;
-            _dimTarget = 0f;
-            for (int i = 0; i < _flames.Count; i++)
-            {
-                if (_flames[i].Light != null) _flames[i].Light.intensity = 0f;
-            }
-            for (int i = 0; i < _windowLights.Count; i++)
-            {
-                Light l = _windowLights[i];
-                if (l == null) continue;
-                l.color = new Color(0.66f, 0.76f, 1f, 1f);
-                l.intensity *= 1.6f;
-                l.range *= 1.3f;
-            }
-            LocationAtmosphere.SetAmbient(new Color(0.20f, 0.24f, 0.34f, 1f), 0.9f, 0.5f);
-            RenderSettings.reflectionIntensity = 0.35f;
+            ApplyTimeOfDay(StoryTimeOfDay.Stage.Dawn);
         }
 
         /// <summary>Kandilleri yavaşça kısar (1 = tam, 0 = sönük). Ay ışığı olduğu gibi kalır.</summary>

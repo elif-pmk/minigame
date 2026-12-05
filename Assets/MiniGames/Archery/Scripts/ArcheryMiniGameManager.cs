@@ -78,17 +78,29 @@ namespace MiniGames.Archery
         private IEnumerator Start()
         {
             _storyMode = ConsumeStoryFlag();
+            if (_storyMode) _talimhane = ArcheryTalimhaneStory.Create(this); // Yalın: hikâyede Talimhane mekânı + ağabey
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndBow();
+            if (_talimhane != null) _talimhane.AfterCameraSetup(mainCamera);
             SetupAudio();
             BuildArcheryHUD();
+            if (_talimhane != null) _talimhane.AttachHud(_hud.RootRect);
             ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
-            StartNewRound();
-            if (_storyMode)
+            if (_talimhane != null && _talimhane.UsesLocation)
             {
-                ShowFeedback("AĞABEYİN", "“Altı yıldır aynı tahta. Bugün ortayı bul.”", new Color(0.96f, 0.82f, 0.48f));
-                _feedbackTimer = 5f;
+                // Yalın: bahçeden (abinin kapısı) gelindi — güney kapıdan atış yerine yürü; tur ancak varınca başlar.
+                _hud.SummaryPanel.SetActive(false);
+                _hud.FeedbackGroup.alpha = 0f;
+                yield return _talimhane.WalkInRoutine(new[]
+                {
+                    _bowVisual != null ? _bowVisual.gameObject : null,
+                    _crosshairRoot != null ? _crosshairRoot.gameObject : null,
+                    _drawBarContainer
+                });
+                if (_talimhane.LeftDuringWalk) yield break;
             }
+            StartNewRound();
+            if (_talimhane != null) _talimhane.SayIntro();
 
             yield return MissionBriefing.ShowAndWait(
                 "OKÇULUK İDMANI",
@@ -113,7 +125,8 @@ namespace MiniGames.Archery
         public void BuildArenaHierarchyIfNeeded()
         {
             Transform arenaRoot = transform.Find("ArcheryArena_Root");
-            if (arenaRoot == null)
+            bool storyLocation = _talimhane != null && _talimhane.UsesLocation; // hikâyede arena yerine Talimhane
+            if (arenaRoot == null && !storyLocation)
             {
                 GameObject rootGo = new GameObject("ArcheryArena_Root");
                 rootGo.transform.SetParent(transform, false);
@@ -353,6 +366,7 @@ namespace MiniGames.Archery
             _shotSabotages.Clear();
 
             _missEvaluator.ResetRound(arrowsPerRound, maxScorePerArrow, deliberateMissConfig);
+            if (_talimhane != null) _talimhane.OnRoundStarted();
 
             if (target != null)
             {
@@ -626,7 +640,8 @@ namespace MiniGames.Archery
             Vector3 finalLandingWorld = target.LocalToTargetFaceWorld(finalLocalHit);
             if (isMiss)
             {
-                finalLandingWorld.z = 2.95f;
+                if (_talimhane != null) finalLandingWorld = _talimhane.MissLanding(finalLandingWorld);
+                else finalLandingWorld.z = 2.95f;
             }
 
             // Yay sesi ve kasıtlı sapma anında bilek titremesi
@@ -699,6 +714,7 @@ namespace MiniGames.Archery
             }
 
             ShowFeedback(title, subtitle, titleColor);
+            if (_talimhane != null) _talimhane.OnArrowLanded(decision.FinalScore, decision.SabotageType, _arrowsRemaining);
 
             if (_arrowsRemaining <= 0)
             {
@@ -752,6 +768,7 @@ namespace MiniGames.Archery
 
             if (_storyMode)
             {
+                if (_talimhane != null) _talimhane.OnRoundFinished();
                 _storyGateStart = -1f;
                 _hud.SummaryDetailsText.enableAutoSizing = true;
                 _hud.SummaryDetailsText.fontSizeMax = 22f;
@@ -781,6 +798,7 @@ namespace MiniGames.Archery
         private const string StorySpeakerBrother = "<color=#F2CF7A><b>Ağabeyin:</b></color> ";
 
         private bool _storyMode;
+        private ArcheryTalimhaneStory _talimhane; // yalnızca hikâye modunda (ArcheryTalimhaneStory.cs)
         private bool _storyAwaitContinue;
         private bool _storyLeaving;
         private float _storyGateStart = -1f;
@@ -813,6 +831,7 @@ namespace MiniGames.Archery
         private IEnumerator StoryContinueRoutine()
         {
             _storyLeaving = true;
+            if (_talimhane != null) _talimhane.OnLeavingToRing();
             ObjectiveHUD.Set("Kum avluya geçiyorsun", "");
             RectTransform rt = TrainingHUDBuilder.CreatePanel("StoryFade", _hud.RootRect, Vector2.zero, Vector2.one,
                 new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));

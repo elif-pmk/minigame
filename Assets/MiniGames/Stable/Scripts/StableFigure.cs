@@ -9,7 +9,7 @@ namespace MiniGames.Stable
         Farmer,
         Lord,
         ElderBrother,
-        MiddleBrother
+        YoungerBrother
     }
 
     /// <summary>
@@ -17,7 +17,7 @@ namespace MiniGames.Stable
     /// ama yürüyebilsin diye bacak ve kollar ayrı pivotlu). Yürürken bacak/kol sallar, hafifçe iner-kalkar;
     /// konuşurken başını sallar, işaret ederken sağ kolunu kaldırır.
     /// Lord baba: koyu kırmızı kaftan, kürk yaka, sorguçlu büyük kavuk, sakal. Büyük abi: yeşil kaftan, kavuk, kılıç.
-    /// Ortanca abi: lacivert kaftan, kırmızı börk, hançer. Çiftçi: keten gömlek, kahverengi yelek, keçe külah, önlük.
+    /// Küçük abi: lacivert kaftan, kırmızı börk, hançer. Çiftçi: keten gömlek, kahverengi yelek, keçe külah, önlük.
     /// </summary>
     public class StableFigure : MonoBehaviour
     {
@@ -54,7 +54,7 @@ namespace MiniGames.Stable
             {
                 case StableFigureStyle.Lord: f._h = 1.86f; break;
                 case StableFigureStyle.ElderBrother: f._h = 1.74f; break;
-                case StableFigureStyle.MiddleBrother: f._h = 1.58f; break;
+                case StableFigureStyle.YoungerBrother: f._h = 1.58f; break;
                 default: f._h = 1.72f; break;
             }
             f.Build(style);
@@ -88,7 +88,7 @@ namespace MiniGames.Stable
                     hatMain = new Color(0.93f, 0.91f, 0.85f); hatAccent = new Color(0.16f, 0.34f, 0.24f);
                     beard = new Color(0.20f, 0.14f, 0.10f);
                     break;
-                case StableFigureStyle.MiddleBrother:
+                case StableFigureStyle.YoungerBrother:
                     robe = new Color(0.16f, 0.22f, 0.45f); robeDark = new Color(0.10f, 0.14f, 0.30f);
                     sash = new Color(0.85f, 0.75f, 0.50f); legs = new Color(0.18f, 0.12f, 0.08f);
                     hatMain = new Color(0.62f, 0.12f, 0.12f); hatAccent = new Color(0.85f, 0.75f, 0.50f);
@@ -168,7 +168,7 @@ namespace MiniGames.Stable
                 TrainingVisualUtils.CreatePart("SwordHilt", PrimitiveType.Cube, _visual,
                     new Vector3(-H * 0.135f, H * 0.6f, H * 0.09f), new Vector3(20f, 0f, -8f), new Vector3(H * 0.07f, H * 0.012f, H * 0.012f), sashMat);
             }
-            else if (style == StableFigureStyle.MiddleBrother)
+            else if (style == StableFigureStyle.YoungerBrother)
             {
                 // Kuşakta hançer
                 TrainingVisualUtils.CreatePart("Dagger", PrimitiveType.Cube, _visual,
@@ -232,7 +232,7 @@ namespace MiniGames.Stable
                     TrainingVisualUtils.CreatePart("KavukTop", PrimitiveType.Cylinder, _headPivot,
                         new Vector3(0f, H * 0.175f, 0f), Vector3.zero, new Vector3(H * 0.065f, H * 0.025f, H * 0.065f), hatAccentMat);
                     break;
-                case StableFigureStyle.MiddleBrother:
+                case StableFigureStyle.YoungerBrother:
                     TrainingVisualUtils.CreatePart("Bork", PrimitiveType.Cylinder, _headPivot,
                         new Vector3(0f, H * 0.15f, -H * 0.01f), new Vector3(-6f, 0f, 0f), new Vector3(H * 0.11f, H * 0.06f, H * 0.11f), hatMat);
                     TrainingVisualUtils.CreatePart("BorkBand", PrimitiveType.Cylinder, _headPivot,

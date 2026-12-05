@@ -8,7 +8,8 @@ namespace MiniGames.HaremWalk
     ///  - ToGarden:     Adaçayı'ndan sonra (gündüz) annenin odası kapısı → koridor → avlu → bahçe kapısı → Aşık Kemiği.
     ///  - ToPrinceRoom: Aşık Kemiği'nden sonra (akşam) bahçe kapısı → avlu → koridor → şehzadenin odası → PrinceRoom.
     ///    (Chapter II akşamı da bu rotayı kullanır: DivanCall "prince_room_mode"="ch2_night" bırakıp çağırır.)
-    ///  - ToTraining:   Chapter II sabahı, şehzadenin odası kapısı → koridor → avlu → bahçe kapısı → Okçuluk (talimhane).
+    ///  - ToTraining:   Chapter II sabahı, şehzadenin odası kapısı → koridor → avlu → bahçe kapısı → saray bahçesi
+    ///    (Aşık Kemiği sahnesi, geçiş modu) → abinin kapısı → Okçuluk (talimhane). Bkz. <see cref="EnterTrainingThroughGarden"/>.
     /// Çağıran oyun <see cref="Go"/> ile rotayı ayarlar ve yürüyüş sahnesini açar. Sahne portalla ya da editörde
     /// doğrudan açılırsa (bekleyen rota yoksa) varsayılan gündüz rotası kullanılır; hedef Knucklebones_Def'ten okunur.
     /// </summary>
@@ -19,7 +20,57 @@ namespace MiniGames.HaremWalk
             ToGarden = 0,
             ToPrinceRoom = 1,
             /// <summary>Chapter II sabahı: şehzadenin odası kapısı → koridor → avlu → bahçe kapısı → talimhane (Okçuluk).</summary>
-            ToTraining = 2
+            ToTraining = 2,
+            /// <summary>Chapter I akşamı (Aşık Kemiği'nden sonra): bahçe kapısı → avlu → kemer → kol A → harem ana kapısı (Door_Entrance) → Mabeyn (harem→divan).</summary>
+            ToHaremEntrance = 3,
+            /// <summary>Mabeyn'den harem ana kapısından (Door_Entrance) girip kol A'yı kuzeye yürü → şehzadenin odası kapısı → PrinceRoom.</summary>
+            FromEntranceToPrinceRoom = 4
+        }
+
+        // Mabeyn avlusu sözleşmesi (MabeynWalk okur ve siler). Derleme bağımlılığı olmasın diye burada yerel kopya.
+        public const string MabeynFromKey = "mabeyn_from";
+        public const string MabeynToKey = "mabeyn_to";
+        public const string MabeynNextSceneKey = "mabeyn_next_scene";
+        public const string MabeynNextIdKey = "mabeyn_next_id";
+        public const string MabeynCtxKey = "mabeyn_ctx";
+        public const string MabeynFallbackScene = "MabeynWalk_Scene";
+        public const string MabeynFallbackId = "mabeyn_walk";
+
+        /// <summary>
+        /// Mabeyn avlusunu açar (from: harem|divan|lala|dis, to: aynı). Mabeyn sahnesi yoksa doğrudan son sahneye geçer.
+        /// </summary>
+        public static void EnterMabeyn(string from, string to, string nextScene, string nextId, string ctx)
+        {
+            string scene = MabeynFallbackScene;
+            string id = MabeynFallbackId;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>("MiniGames/MabeynWalk_Def");
+            if (def != null)
+            {
+                if (!string.IsNullOrEmpty(def.sceneName)) scene = def.sceneName;
+                if (!string.IsNullOrEmpty(def.miniGameId)) id = def.miniGameId;
+            }
+
+            if (Application.CanStreamedLevelBeLoaded(scene))
+            {
+                PlayerPrefs.SetString(MabeynFromKey, from);
+                PlayerPrefs.SetString(MabeynToKey, to);
+                PlayerPrefs.SetString(MabeynNextSceneKey, nextScene ?? string.Empty);
+                PlayerPrefs.SetString(MabeynNextIdKey, nextId ?? string.Empty);
+                PlayerPrefs.SetString(MabeynCtxKey, ctx ?? string.Empty);
+                PlayerPrefs.Save();
+                MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                return;
+            }
+
+            Debug.LogWarning("[HaremWalk] " + scene + " Build Settings'te yok — doğrudan sonraki sahneye geçiliyor: " + nextScene);
+            if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene))
+            {
+                MiniGameSession.EnterMiniGame(nextScene, nextId, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                return;
+            }
+            MiniGameSession.ReturnToHub();
         }
 
         public const string SceneName = "HaremWalk_Scene";
@@ -39,6 +90,10 @@ namespace MiniGames.HaremWalk
         /// </summary>
         public const string StoryChainKey = "story_chain";
         public const string StoryChainCh2 = "ch2";
+
+        /// <summary>Aşık Kemiği'ne "oyun yok, bahçeden talimhaneye geç" bilgisi (KnucklebonesManager okuyup siler).</summary>
+        public const string GardenPassKey = "knucklebones_mode";
+        public const string GardenPassCh2 = "ch2_pass";
 
         private static bool _pending;
         private static Route _route = Route.ToGarden;
@@ -65,14 +120,51 @@ namespace MiniGames.HaremWalk
 
             _pending = false;
             Debug.LogWarning("[HaremWalk] " + SceneName + " Build Settings'te yok — doğrudan hedefe geçiliyor: " + targetScene);
+            if (route == Route.ToHaremEntrance)
+            {
+                EnterMabeyn("harem", "divan", targetScene, targetId, "ch1_evening");
+                return;
+            }
+            if (route == Route.ToTraining)
+            {
+                EnterTrainingThroughGarden(targetScene, targetId);
+                return;
+            }
             if (!string.IsNullOrEmpty(targetScene) && Application.CanStreamedLevelBeLoaded(targetScene))
             {
-                if (route == Route.ToTraining)
-                {
-                    PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
-                    PlayerPrefs.Save();
-                }
                 MiniGameSession.EnterMiniGame(targetScene, targetId, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                return;
+            }
+            MiniGameSession.ReturnToHub();
+        }
+
+        /// <summary>
+        /// Chapter II sabahı, harem bahçe kapısından sonra: talimhane bahçenin (Aşık Kemiği mekânı) ardında, abinin
+        /// kapısının ötesindedir. Aşık Kemiği sahnesi geçiş modunda açılır ("knucklebones_mode"="ch2_pass"; oyun yok,
+        /// oyuncu bahçeyi yürüyerek geçer ve "story_chain"="ch2"yi kendisi bırakıp Okçuluk'u açar). Bahçe sahnesi
+        /// Build Settings'te yoksa doğrudan Okçuluk'a (anahtar burada bırakılır), o da yoksa hub'a geçilir.
+        /// </summary>
+        public static void EnterTrainingThroughGarden(string trainingScene, string trainingId)
+        {
+            string garden;
+            string gardenId;
+            ResolveFromDefinition(GardenFallbackId, GardenFallbackScene, out garden, out gardenId);
+            if (!string.IsNullOrEmpty(garden) && Application.CanStreamedLevelBeLoaded(garden))
+            {
+                PlayerPrefs.SetString(GardenPassKey, GardenPassCh2);
+                PlayerPrefs.Save();
+                MiniGameSession.EnterMiniGame(garden, gardenId, MiniGameSession.ReturnSceneName,
+                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                return;
+            }
+
+            Debug.LogWarning("[HaremWalk] Bahçe sahnesi (" + garden + ") yok — doğrudan Okçuluk'a geçiliyor.");
+            if (!string.IsNullOrEmpty(trainingScene) && Application.CanStreamedLevelBeLoaded(trainingScene))
+            {
+                PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
+                PlayerPrefs.Save();
+                MiniGameSession.EnterMiniGame(trainingScene, trainingId, MiniGameSession.ReturnSceneName,
                     MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
                 return;
             }
@@ -109,6 +201,10 @@ namespace MiniGames.HaremWalk
                 {
                     ResolveFromDefinition(TrainingFallbackId, TrainingFallbackScene, out targetScene, out targetId);
                 }
+                else if (route == Route.ToHaremEntrance)
+                {
+                    ResolveFromDefinition("divan_call", "DivanCall_Scene", out targetScene, out targetId);
+                }
                 else
                 {
                     ResolveFromDefinition(PrinceRoomFallbackId, PrinceRoomFallbackScene, out targetScene, out targetId);
@@ -117,7 +213,8 @@ namespace MiniGames.HaremWalk
             if (string.IsNullOrEmpty(targetId))
             {
                 targetId = route == Route.ToGarden ? GardenFallbackId
-                    : (route == Route.ToTraining ? TrainingFallbackId : PrinceRoomFallbackId);
+                    : (route == Route.ToTraining ? TrainingFallbackId
+                    : (route == Route.ToHaremEntrance ? "divan_call" : PrinceRoomFallbackId));
             }
         }
 

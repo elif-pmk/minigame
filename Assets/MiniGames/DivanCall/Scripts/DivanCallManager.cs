@@ -10,16 +10,17 @@ namespace MiniGames.DivanCall
     /// <summary>
     /// Divan — Sefere Çağrı (Chapter II'nin son hikâye sahnesi).
     /// Av dönüşü, akşamüstü. Lala şehzadeyi babasının divanına getirir: İmparator baldakenli koltukta, lord baba
-    /// tahtında, ağabey basamak dibinde; ortanca ağabeyin yeri boş. Oyuncu halıda yürür, İmparator inince E / X ile
+    /// tahtında, ağabey (altı yıl önceki küçük ağabey) basamak dibinde; babayla sefere gidip dönmeyen büyük ağabeyin yeri boş. Oyuncu halıda yürür, İmparator inince E / X ile
     /// eteğini öper. İmparator babayı ve ağabeyi sefere çağırır, "küçük şehzade sarayda kalsın" der. Vezirin yarım kalan
     /// "Nizam-ı âlem için…" sözü, babanın "bu ev sana emanet"i, ağabeyin omza konan eli ve iki anlamlı "Ben dönünce de
     /// göreceğiz"i, yerde bir an örümcek bacaklarına dönen gölge kardeş katli korkusunu söylemeden kurar.
     /// Divan dağılır, akşam olur; oyuncu kapıdan çıkar → Şehzadenin Odası Chapter II gecesi olarak açılsın diye
     /// "prince_room_mode" = "ch2_night" yazılır ve akşam harem yürüyüşüyle odaya gidilir (orada uyuyunca Kabus 2).
-    /// Başarısızlık yok; 25 sn takılınca Lala ipucu verir ve hedef halkası büyür. Tab / View: hub'a dön.
+    /// Başarısızlık yok; 25 sn takılınca Lala ipucu verir ve hedef halkası büyür. Davranışlar (koşma, Lala'yı geçme, eğilmeme,
+    /// basamaklar) ve küçük sürprizler DivanCallConduct.cs'te; tepkiler sahne içidir, oyun hiç bitmez. Tab / View: hub'a dön.
     /// Her şey çalışma zamanında kurulur; sahnede sadece kamera ve bu bileşen vardır.
     /// </summary>
-    public class DivanCallManager : MonoBehaviour
+    public partial class DivanCallManager : MonoBehaviour
     {
         public const string NextModeKey = "prince_room_mode";
         public const string NextModeValue = "ch2_night";
@@ -90,10 +91,12 @@ namespace MiniGames.DivanCall
 
         private void Start()
         {
+            ReadModeKey(); // "divan_mode"="ch1" → Chapter I sürümü (DivanCallChapterOne.cs); yoksa Chapter II aynen
             SetupCamera();
 
             _env = gameObject.AddComponent<DivanCallEnvironment>();
-            _env.Build(mainCamera);
+            // Hikâye gün saati: Ch1 gün batımından hemen önce girilir (Mabeyn'den), Ch2 altın saatte (av dönüşü).
+            _env.Build(mainCamera, _ch1 ? StoryTimeOfDay.Stage.PreSunset : StoryTimeOfDay.Stage.GoldenHour);
 
             SetupPlayer();
 
@@ -107,7 +110,7 @@ namespace MiniGames.DivanCall
             _shadow = DivanShadowLegs.Create(transform);
             CreateFigures();
 
-            StartCoroutine(FlowRoutine());
+            StartCoroutine(_ch1 ? FlowRoutineCh1() : FlowRoutine());
         }
 
         private void OnDisable()
@@ -136,17 +139,18 @@ namespace MiniGames.DivanCall
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 120f;
             mainCamera.fieldOfView = 66f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Warm);
+            // PostFx'i DivanCallEnvironment kurar (gün saatine göre; gün batımında güncellenir).
         }
 
         private void SetupPlayer()
         {
+            if (_ch1) eyeHeight = Ch1EyeHeight; // Chapter I: şehzade çocuk
             GameObject playerGo = new GameObject("DC_Player");
             _player = playerGo.AddComponent<FirstPersonController>();
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = HopVelocity; // küçük bir sıçrama (Lala'nın iç çekişi için, bkz. DivanCallConduct)
             _player.headBobAmount = 0.04f;
             _player.headSwayAmount = 0.035f;
 
@@ -163,17 +167,19 @@ namespace MiniGames.DivanCall
             // İmparator baldakenli koltukta, lord baba tahtında oturuyor; salona bakıyorlar.
             _emperor = DivanFigure.Create("Emperor", DivanFigureStyle.Emperor, _env.EmperorSeat, root);
             _emperor.SitAt(_env.EmperorSeat, B(3.45f, 8f));
-            _father = DivanFigure.Create("Father", DivanFigureStyle.Lord, _env.FatherSeat, root);
+            _father = DivanFigure.Create("Father", DivanFigureStyle.Lord, _env.FatherSeat, root, 0, _ch1);
             _father.SitAt(_env.FatherSeat, B(0f, 8f));
 
             // Vezir İmparatorun yanında ayakta
             _vizier = DivanFigure.Create("Vizier", DivanFigureStyle.Vizier, B(2.15f, 20.95f, 0.8f), root);
             _vizier.FacePoint(B(0.8f, 12f), true);
 
-            // Ağabey basamak dibinde, tahta dönük. Sağındaki (ortanca ağabeyin) yer boş.
-            _brother = DivanFigure.Create("ElderBrother", DivanFigureStyle.ElderBrother, _env.BrotherPos, root);
+            // Ağabey (küçük ağabey: lacivert kaftan, kırmızı börk, hançer) basamak dibinde, tahta dönük.
+            // Chapter II'de kısa sakallı, 1.78; sağındaki (büyük ağabeyin) yer boş.
+            _brother = DivanFigure.Create("YoungerBrother", DivanFigureStyle.YoungerBrother, _env.BrotherPos, root, 0, _ch1);
             _brother.FacePoint(B(-1.4f, 23f), true);
             _brother.AddBlocker(0.3f);
+            if (_ch1) CreateElderBrotherCh1(root); // Chapter I: o yer boş değil, büyük ağabey orada
 
             // Kâtip rahlesinin başında bağdaş kurmuş
             _scribe = DivanFigure.Create("Scribe", DivanFigureStyle.Scribe, _env.ScribeSeat, root);
@@ -208,6 +214,8 @@ namespace MiniGames.DivanCall
             // Lala oyuncunun sağ arkasında (kapının hemen içi)
             _lala = DivanFigure.Create("Lala", DivanFigureStyle.Lala, _env.LalaStart, root);
             _lala.FacePoint(_env.Spawn + _env.Forward * 3f, true);
+
+            CreateCuriosities(root); // Chapter I: İmparatorun tekiri (bkz. DivanCallConduct)
         }
 
         // ------------------------------------------------------------------
@@ -231,12 +239,13 @@ namespace MiniGames.DivanCall
                 },
                 "WASD / Sol Çubuk: Yürü  •  Fare / Sağ Çubuk: Bak  •  E / X: Etkileşim  •  Tab / View: Çıkış");
             ObjectiveHUD.Set("Divana gir", "Lala seni çağırdı.");
+            _env.AdvanceTimeOfDay(0.3f, 50f);   // altın saat yavaşça alçalır
             yield return new WaitForSeconds(0.7f);
 
             yield return SayWait(DivanCallHud.SpeakerLala, _lala, "“Av tozu hâlâ üstünde, şehzadem… Neyse. Bekletmeyelim.”", 3.4f, 0.1f);
 
-            _lala.WalkPath(new[] { B(1.0f, 3.0f), B(1.0f, 15.0f), B(1.9f, 15.7f) }, 1.15f);
-            Say(DivanCallHud.SpeakerLala, _lala, "“Halının ucuna, basamakların önüne kadar yürü. Ben ne yaparsam sen de onu yap.”", 4.6f);
+            _lala.WalkPath(new[] { B(1.0f, 3.0f), B(1.0f, 15.0f), B(1.9f, 15.7f) }, 1.35f);
+            Say(DivanCallHud.SpeakerLala, _lala, LalaLeadLine, 5.0f);
 
             _hud.SetGameplayUiVisible(true);
             LockPlayer(false);
@@ -272,10 +281,10 @@ namespace MiniGames.DivanCall
                 yield return null;
             }
             yield return WaitNotBusy();
-            if (_stage == Stage.WalkIn && !_bowStarted)
+            if (_stage == Stage.WalkIn && !_bowStarted && !_interlude)
             {
                 Say(DivanCallHud.SpeakerThought, null,
-                    "<i>Ağabeyimin yanındaki yer boş. Altı yıl önce orada ortanca ağabeyim dururdu.</i>", 5f);
+                    "<i>Ağabeyimin yanındaki yer boş. Altı yıl önce orada büyük ağabeyim dururdu.</i>", 5f);
             }
         }
 
@@ -283,6 +292,10 @@ namespace MiniGames.DivanCall
         private IEnumerator EmperorRiseRoutine()
         {
             _emperorRisen = true;
+            // Gün saati: Ch1'de İmparator ayağa kalkıp indiğinde GÜN BATIMI; Ch2'de güneş alçalır, batış konuşmalarda.
+            if (_ch1) _env.AdvanceTimeOfDay(1f, 6f);
+            else _env.AdvanceTimeOfDay(0.5f, 8f);
+            _lookEpoch++;
             _audio.PlayAt("thump", _guards[3] != null ? _guards[3].transform.position : B(3.3f, 16f), 0.9f);
             _audio.SetMurmur(0.04f, 1.6f);
             yield return new WaitForSeconds(0.5f);
@@ -302,6 +315,7 @@ namespace MiniGames.DivanCall
                 if (_guards[i] != null) _guards[i].Bow(1.6f, 0.5f);
             }
             _brother.Bow(1.6f, 0.6f);
+            if (_elder != null) _elder.Bow(1.6f, 0.6f);
             _vizier.Bow(1.6f, 0.8f);
             yield return new WaitForSeconds(1.2f);
 
@@ -316,6 +330,7 @@ namespace MiniGames.DivanCall
             _vizier.WalkPath(new[] { B(1.5f, 20.0f, 0.8f), B(1.4f, 19.65f, 0.8f), B(1.35f, 19.1f, 0.4f) }, 0.7f);
 
             _brother.SetLookAt(true, B(0f, 18.65f));
+            if (_elder != null) _elder.SetLookAt(true, B(0f, 18.65f));
             for (int i = 0; i < _notables.Count; i++) _notables[i].SetLookAt(true, B(0f, 18.6f));
 
             float t = 0f;
@@ -334,6 +349,8 @@ namespace MiniGames.DivanCall
 
             _emperorReady = true;
             _stageTimer = 0f;
+            _lookEpoch++;
+            ResetRefusalWatch();
             if (!_bowStarted)
             {
                 ObjectiveHUD.Set("İmparatorun önünde eğil", "Basamakların önünde dur ve E / X ile eteğini öp.");
@@ -345,6 +362,7 @@ namespace MiniGames.DivanCall
         private IEnumerator BowRoutine()
         {
             _bowStarted = true;
+            _lookEpoch++;
             _stage = Stage.Ceremony;
             LockPlayer(true, true);
             _hud.SetPrompt(null);
@@ -382,11 +400,12 @@ namespace MiniGames.DivanCall
             // 2) Diz çök
             _audio.Play("rustle", 0.9f);
             Vector3 eyeStand = kneel + Vector3.up * eyeHeight;
-            Vector3 kneelEye = kneel + _env.Forward * 0.3f + Vector3.up * 0.66f;
+            float kneelScale = _ch1 ? Ch1KneelScale : 1f; // çocuk diz çökünce göz daha alçakta
+            Vector3 kneelEye = kneel + _env.Forward * 0.3f + Vector3.up * (0.66f * kneelScale);
             yield return MoveCamera(eyeStand, cam.rotation, kneelEye, Quaternion.LookRotation(hem - kneelEye, Vector3.up), 1.1f);
 
             // 3) Eteği dudağa, sonra alna götür
-            Vector3 kissEye = kneel + _env.Forward * 0.5f + Vector3.up * 0.42f;
+            Vector3 kissEye = kneel + _env.Forward * 0.5f + Vector3.up * (0.42f * kneelScale);
             Quaternion kissRot = Quaternion.LookRotation((hem + Vector3.down * 0.05f) - kissEye, Vector3.up);
             yield return MoveCamera(kneelEye, cam.rotation, kissEye, kissRot, 0.7f);
             yield return new WaitForSeconds(0.45f);
@@ -399,14 +418,17 @@ namespace MiniGames.DivanCall
             yield return MoveCamera(cam.position, cam.rotation, eyeStand, Quaternion.LookRotation(head - eyeStand, Vector3.up), 1.4f);
             _camOverride = false;
 
-            StartCoroutine(SpeechRoutine());
+            StartCoroutine(_ch1 ? SpeechRoutineCh1() : SpeechRoutine());
         }
 
         private IEnumerator SpeechRoutine()
         {
+            _env.AdvanceTimeOfDay(1f, 40f);   // konuşmalar sürerken güneş batar
             yield return new WaitForSeconds(0.4f);
             _emperor.SetLookAt(true, _player.transform.position);
-            yield return SayWait(DivanCallHud.SpeakerEmperor, _emperor, "“Kalk, şehzade. Boyun babanın omzuna yetişmiş.”", 3.8f, 0.5f);
+            yield return SayWait(DivanCallHud.SpeakerEmperor, _emperor, _conduct.RefusedBow
+                ? "“Kalk, şehzade. Geç de olsa eğilmeyi biliyormuşsun.”"
+                : "“Kalk, şehzade. Boyun babanın omzuna yetişmiş.”", 3.8f, 0.5f);
 
             // Babaya döner: sefer
             _emperor.SetLookAt(true, _father.transform.position);
@@ -421,7 +443,7 @@ namespace MiniGames.DivanCall
             _emperor.SetLookAt(true, _brother.transform.position);
             yield return new WaitForSeconds(0.5f);
             yield return SayWait(DivanCallHud.SpeakerEmperor, _emperor,
-                "“Büyük oğlun da gelsin. Talimhanede adı çıkmış; bakalım cenk meydanında da çıkacak mı.”", 5.2f, 0.3f);
+                "“Oğlun da gelsin, Bey. Talimhanede adı çıkmış; bakalım cenk meydanında da çıkacak mı.”", 5.2f, 0.3f);
             _brother.WalkTo(_env.BrotherPos + _env.Forward * 0.35f, 0.8f);
             yield return new WaitForSeconds(0.5f);
             _brother.Bow(1.3f, 0.55f);
@@ -451,8 +473,9 @@ namespace MiniGames.DivanCall
             _emperor.Point(1.6f);
             yield return SayWait(DivanCallHud.SpeakerEmperor, _emperor, "“Sırası değil, Paşa.”", 2.6f, 0.2f);
             _vizier.Bow(1.4f, 0.8f);
-            yield return SayWait(DivanCallHud.SpeakerThought, null,
-                "<i>Nizam-ı âlem… Lala'nın kitabında görmüştüm bu sözü. Sayfanın gerisini bana okutmamıştı.</i>", 5.2f, 0.4f, false);
+            yield return SayWait(DivanCallHud.SpeakerThought, null, _conduct.ReadScribePaper
+                ? "<i>Nizam-ı âlem… Kâtibin kâğıdında da bu söz yazıyordu. Mürekkebi daha kurumamıştı.</i>"
+                : "<i>Nizam-ı âlem… Lala'nın kitabında görmüştüm bu sözü. Sayfanın gerisini bana okutmamıştı.</i>", 5.2f, 0.4f, false);
 
             _emperor.SetLookAt(false, Vector3.zero);
             _emperor.FacePoint(B(0f, 10f), false);
@@ -514,6 +537,11 @@ namespace MiniGames.DivanCall
             _father.SetLookAt(true, _player.transform.position);
             yield return new WaitForSeconds(0.4f);
             yield return SayWait(DivanCallHud.SpeakerFather, _father, "“Oğlum.”", 1.8f, 0.4f);
+            string reproach = FatherReproach();
+            if (reproach != null)
+            {
+                yield return SayWait(DivanCallHud.SpeakerFather, _father, reproach, 4.0f, 0.5f);
+            }
             yield return SayWait(DivanCallHud.SpeakerFather, _father,
                 "“Ben yokken bu ev sana emanet. Annene de kardeşlerine de sen bakacaksın.”", 5.0f, 0.2f);
             _father.Nod(1.0f);
@@ -556,6 +584,13 @@ namespace MiniGames.DivanCall
             _camDip = 0.035f;
             _shake = 0.2f;
             yield return SayWait(DivanCallHud.SpeakerBrother, _brother, "“Duydun babamı.”", 2.4f, 0.2f);
+            if (_conduct.StepTries > 0)
+            {
+                // Basamaklara yürüdüğünü o da gördü: el omuzda biraz daha sıkılaşır.
+                _audio.Play("grip", 0.9f);
+                _shake = 0.18f;
+                yield return SayWait(DivanCallHud.SpeakerBrother, _brother, "“Bir de… o basamaklardan uzak dur.”", 3.2f, 0.4f);
+            }
             yield return SayWait(DivanCallHud.SpeakerBrother, _brother, "“Ben dönene kadar kardeşlerine göz kulak ol…”", 3.8f, 0.5f);
             _audio.Play("grip", 1f);
             _camDip = 0.06f;
@@ -595,7 +630,7 @@ namespace MiniGames.DivanCall
                 yield return null;
             }
             _lala.SetLookAt(true, _player.transform.position);
-            yield return SayWait(DivanCallHud.SpeakerLala, _lala, "“Haydi şehzadem. Akşam oldu, odana dönelim.”", 3.6f, 0.3f);
+            yield return SayWait(DivanCallHud.SpeakerLala, _lala, LalaExitLine(), 4.0f, 0.3f);
 
             // Akşam: güneş batar, divan boşalır
             _env.SetDusk(1f, 12f);
@@ -638,8 +673,12 @@ namespace MiniGames.DivanCall
             _leaving = true;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            MiniGames.HaremWalk.HaremWalkRoute.Go(
-                MiniGames.HaremWalk.HaremWalkRoute.Route.ToPrinceRoom, "PrinceRoom_Scene", "prince_room");
+            // Divanın kapısı Mabeyn avlusuna açılır; avludan harem kapısıyla harem koridoruna (kol A → şehzadenin odası).
+            // Mabeyn sahnesi yoksa eski akış: akşam harem yürüyüşü → Şehzadenin Odası.
+            MiniGames.MabeynWalk.MabeynRoute.Go(MiniGames.MabeynWalk.MabeynRoute.Divan, MiniGames.MabeynWalk.MabeynRoute.Harem,
+                "HaremWalk_Scene", "harem_walk", MiniGames.MabeynWalk.MabeynRoute.Ch2Evening,
+                () => MiniGames.HaremWalk.HaremWalkRoute.Go(
+                    MiniGames.HaremWalk.HaremWalkRoute.Route.ToPrinceRoom, "PrinceRoom_Scene", "prince_room"));
         }
 
         // ------------------------------------------------------------------
@@ -653,6 +692,7 @@ namespace MiniGames.DivanCall
             if (_audio != null) _audio.Tick(dt);
             UpdateLeavers();
             UpdateScribe(dt);
+            if (_cat != null) _cat.Tick(dt, _player != null ? _player.transform.position : Vector3.zero);
             if (_leaving) return;
 
             if (GameInput.ExitPressed && !MissionBriefing.IsOpen)
@@ -670,10 +710,12 @@ namespace MiniGames.DivanCall
                     UpdateReturn(dt);
                     break;
             }
+            if (_stage == Stage.WalkIn || _stage == Stage.Return) UpdateConduct(dt);
         }
 
         private void UpdateWalkIn(float dt)
         {
+            if (_interlude) return; // eğilmeme sahnesi sürüyor (bkz. DivanCallConduct)
             float p = Progress();
             TrackProgress(p, dt);
 
@@ -683,12 +725,19 @@ namespace MiniGames.DivanCall
             }
 
             bool canBow = _emperorReady && FlatDistance(_player.transform.position, _env.Kneel) < bowDistance && LookingAt(_emperor.HeadPosition, 0.35f);
-            _hud.SetPrompt(canBow ? GameInput.Hint("[E] İmparatorun eteğini öp", "[X] İmparatorun eteğini öp") : null);
+            string curiosity = canBow ? null : CuriosityPrompt();
+            _hud.SetPrompt(canBow ? GameInput.Hint("[E] İmparatorun eteğini öp", "[X] İmparatorun eteğini öp") : curiosity);
             if (canBow && GameInput.InteractPressed && !MissionBriefing.BlocksInput)
             {
                 StartCoroutine(BowRoutine());
                 return;
             }
+            if (curiosity != null && GameInput.InteractPressed && !MissionBriefing.BlocksInput)
+            {
+                DoCuriosity();
+            }
+
+            if (UpdateRefusalWatch(dt, p)) return;
 
             if (_stageTimer > hintDelay)
             {
@@ -715,6 +764,13 @@ namespace MiniGames.DivanCall
             // Lala kapıya varınca şehzadeyi bekler
             if (_lala != null && !_lala.IsWalking) _lala.SetLookAt(true, _player.transform.position);
 
+            string curiosity = CuriosityPrompt();
+            _hud.SetPrompt(curiosity);
+            if (curiosity != null && GameInput.InteractPressed && !MissionBriefing.BlocksInput)
+            {
+                DoCuriosity();
+            }
+
             // Kapıdaki kapıkulları geçerken hafifçe eğilir
             for (int i = 0; i < 2; i++)
             {
@@ -729,12 +785,12 @@ namespace MiniGames.DivanCall
             if (!_thoughtFather && p < 12f && Time.time > _busyUntil)
             {
                 _thoughtFather = true;
-                Say(DivanCallHud.SpeakerThought, null, "<i>Ya babam dönmezse?</i>", 3.4f);
+                Say(DivanCallHud.SpeakerThought, null, _ch1 ? Ch1ReturnThought1 : "<i>Ya babam dönmezse?</i>", _ch1 ? 4.4f : 3.4f);
             }
             else if (_thoughtFather && !_thoughtThrone && p < 7.5f && Time.time > _busyUntil)
             {
                 _thoughtThrone = true;
-                Say(DivanCallHud.SpeakerThought, null,
+                Say(DivanCallHud.SpeakerThought, null, _ch1 ? Ch1ReturnThought2 :
                     "<i>Taht ağabeyime kalırsa… o zaman küçükleri ne yapar? Beni ne yapar?</i>", 5f);
             }
 
@@ -742,7 +798,7 @@ namespace MiniGames.DivanCall
             float x = Vector3.Dot(local, _env.Right);
             if (p < 1.3f && Mathf.Abs(x) < 1.8f)
             {
-                StartCoroutine(LeaveRoutine());
+                StartCoroutine(_ch1 ? LeaveRoutineCh1() : LeaveRoutine());
                 return;
             }
 

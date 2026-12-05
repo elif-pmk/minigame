@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b100000100014b108b20000000000001, type: 3}
+  m_Name: MabeynWalk_Def
+  m_EditorClassIdentifier: 
+  miniGameId: mabeyn_walk
+  displayName: "Mabeyn Avlusu — Geçiş"
+  ownerName: "Yalın"
+  description: "Harem ile selamlık arasındaki taş avlu. Her kapı tek yere açılır: harem, divan, Lala'nın odası, dış kapı. Hikâye zincirinde geçiş sahnesi; portaldan açılırsa dış kapıdan divana yürünür."
+  sceneName: MabeynWalk_Scene
+  realm: 0
+  worldPosition: {x: -14, y: 0, z: -44}
+  portalColor: {r: 0.62, g: 0.66, b: 0.72, a: 1}
+  interactRadius: 3.4

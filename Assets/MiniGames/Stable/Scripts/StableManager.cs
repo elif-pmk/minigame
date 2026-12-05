@@ -66,7 +66,7 @@ namespace MiniGames.Stable
         private const string SpeakerFarmer = "<color=#E9C98B><b>Çiftçi Hasan</b></color>\n";
         private const string SpeakerFather = "<color=#F2A65A><b>Baban</b></color>\n";
         private const string SpeakerElder = "<color=#9FD3A8><b>Büyük Abin</b></color>\n";
-        private const string SpeakerMiddle = "<color=#A9B8F0><b>Ortanca Abin</b></color>\n";
+        private const string SpeakerMiddle = "<color=#A9B8F0><b>Küçük Abin</b></color>\n";
 
         private static readonly Color BannerColor = new Color(1f, 0.86f, 0.55f, 1f);
 
@@ -94,6 +94,7 @@ namespace MiniGames.Stable
         private StableFigure _elder;
         private StableFigure _middle;
         private bool _farmerWatchesPlayer = true;
+        private bool _dyingNudge;
 
         // Oyuncu
         private FirstPersonController _player;
@@ -234,14 +235,14 @@ namespace MiniGames.Stable
             return loc.Find("Horse_01") != null || loc.Find("Goat_01") != null;
         }
 
-        /// <summary>Güneşli sabah: yumuşak gölgeli sıcak güneş, gölgesiz serin dolgu ışığı, üç tonlu ortam ışığı, hafif pus.</summary>
+        /// <summary>Hikâye gün saati: Chapter I'in ilk adımı (erken sabah, taze ve hafif serin).</summary>
+        public const StoryTimeOfDay.Stage TimeOfDay = StoryTimeOfDay.Stage.EarlyMorning;
+        private StoryTimeOfDay.Preset _tod;
+
+        /// <summary>Erken sabah (StoryTimeOfDay): alçak güneş, gölgesiz serin dolgu ışığı, üç tonlu ortam ışığı, hafif pus.</summary>
         private void ConfigureLighting()
         {
-            LocationAtmosphere.SetAmbient(new Color(0.50f, 0.47f, 0.42f, 1f), 1.4f, 0.5f);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = new Color(0.80f, 0.84f, 0.86f, 1f);
-            RenderSettings.fogDensity = 0.0055f;
+            _tod = StoryTimeOfDay.Get(TimeOfDay);
             RenderSettings.reflectionIntensity = 0.6f;
 
             Light sun = null;
@@ -260,23 +261,19 @@ namespace MiniGames.Stable
             }
 
             // Güneş avlu tarafından, alçakça (sabah): ahırın içine kapılardan ve pencerelerden ışık sızar.
+            // Sahne kuzeyi, erken sabah güneşi (doğu-güneydoğu) avlu tarafından gelecek biçimde seçildi.
             float frontYaw = Mathf.Atan2(_front.x, _front.z) * Mathf.Rad2Deg;
-            sun.transform.rotation = Quaternion.Euler(38f, frontYaw + 180f + 35f, 0f);
-            sun.color = new Color(1f, 0.92f, 0.78f, 1f);
-            sun.intensity = 1.3f;
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.7f;
+            float northYaw = frontYaw + 215f - 180f - _tod.Azimuth;
+            StoryTimeOfDay.Apply(sun, _tod, northYaw);
             sun.shadowBias = 0.05f;
             sun.shadowNormalBias = 0.4f;
-            RenderSettings.sun = sun;
 
             GameObject fillGo = new GameObject("ST_FillLight");
             fillGo.transform.SetParent(transform, false);
             fillGo.transform.rotation = Quaternion.Euler(30f, frontYaw - 30f, 0f);
             Light fill = fillGo.AddComponent<Light>();
             fill.type = LightType.Directional;
-            fill.color = new Color(0.78f, 0.85f, 1f, 1f);
-            fill.intensity = 0.3f;
+            StoryTimeOfDay.ApplyFill(fill, _tod);
             fill.shadows = LightShadows.None;
         }
 
@@ -297,12 +294,12 @@ namespace MiniGames.Stable
             else
             {
                 mainCamera.clearFlags = CameraClearFlags.SolidColor;
-                mainCamera.backgroundColor = new Color(0.62f, 0.76f, 0.9f, 1f);
+                mainCamera.backgroundColor = StoryTimeOfDay.Get(TimeOfDay).SkyColor;
             }
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 220f;
             mainCamera.fieldOfView = 70f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Day);
+            StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
         }
 
         private void SetupPlayer()
@@ -334,7 +331,8 @@ namespace MiniGames.Stable
                 Light l = go.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.color = new Color(1f, 0.84f, 0.62f, 1f);
-                l.intensity = 1.15f;
+                // Sabah: fenerler kısık (ahırın içi yine de çatı altında, biraz ışık ister).
+                l.intensity = 1.15f * StoryTimeOfDay.LampFactor(StoryTimeOfDay.Get(TimeOfDay), 0.7f);
                 l.range = 7f;
                 l.shadows = LightShadows.None;
             }
@@ -391,7 +389,7 @@ namespace MiniGames.Stable
             Vector3 side = Vector3.Cross(Vector3.up, inDir).normalized;
             _father = StableFigure.Create("Father", StableFigureStyle.Lord, _exitPalace, root);
             _elder = StableFigure.Create("BrotherElder", StableFigureStyle.ElderBrother, _exitPalace - inDir * 1.3f - side * 0.9f, root);
-            _middle = StableFigure.Create("BrotherMiddle", StableFigureStyle.MiddleBrother, _exitPalace - inDir * 1.5f + side * 0.9f, root);
+            _middle = StableFigure.Create("BrotherMiddle", StableFigureStyle.YoungerBrother, _exitPalace - inDir * 1.5f + side * 0.9f, root);
             _father.FacePoint(_fatherSpot, true);
             _elder.FacePoint(_elderSpot, true);
             _middle.FacePoint(_middleSpot, true);
@@ -451,9 +449,24 @@ namespace MiniGames.Stable
             yield return Say(_farmer, SpeakerFarmer + "Yem kovası şu çuvalların yanında. Atlara, taylara birer avuç ver; keçilerle köpekler de avluda seni bekler.", 5.6f);
             _talking = false;
 
-            // Biraz oyna; sonra çiftçi can çekişen atı göstermek ister.
-            while (!((_petCount + _fedCount >= caresBeforeDyingHorse || Time.time - _freeStart >= secondsBeforeDyingHorse) && !BusyTalking))
+            // Oyuncu can çekişen atı görünce çiftçi kendiliğinden gelir. Hiç bakmazsa, diğer işlerden sonra
+            // görev paneli nazikçe atı işaret eder; yine de gelişmezse çiftçi yine de yanına gelir.
+            float nudgeAt = -1f;
+            while (true)
             {
+                bool ready = _petCount + _fedCount >= caresBeforeDyingHorse || Time.time - _freeStart >= secondsBeforeDyingHorse;
+                if (ready && nudgeAt < 0f)
+                {
+                    nudgeAt = Time.time;
+                    _dyingNudge = true;
+                    _hud.ShowToast("Ahırın içinde yerde yatan bir at var…", 3.4f);
+                    UpdateObjective();
+                }
+                if (!BusyTalking)
+                {
+                    bool forced = nudgeAt >= 0f && Time.time - nudgeAt >= 60f;
+                    if (forced || CanSeeDyingHorse()) break;
+                }
                 yield return null;
             }
             yield return DyingHorseSequence();
@@ -470,30 +483,41 @@ namespace MiniGames.Stable
 
         private IEnumerator DyingHorseSequence()
         {
-            _talking = true;
+            // Oyuncu can çekişen atı görünce çiftçi kendiliğinden yanına gelir (çağırmak gerekmez).
+            _dyingNudge = false;
             _farmerWatchesPlayer = true;
-            yield return Say(_farmer, SpeakerFarmer + "Şehzadem… gel hele bir. Sana göstermem gereken bir şey var.", 4.2f);
-
-            _farmerWatchesPlayer = false;
-            _farmer.Point(1.6f);
-            List<Vector3> path = new List<Vector3>();
-            Vector3 corridor = _spawn + _front * Vector3.Dot(_farmer.transform.position - _spawn, _front);
-            if (FlatDistance(corridor, _farmer.transform.position) > 0.4f) path.Add(corridor);
-            path.Add(_dyingStand);
-            _farmer.WalkPath(path, 1.35f);
-
             _stage = Stage.CallToDying;
             UpdateObjective();
-            _talking = false;
 
-            while (_farmer.IsWalking || FlatDistance(PlayerPos(), _dyingView) > 2.8f)
+            float approachStart = Time.time;
+            float repath = 0f;
+            _farmer.Point(1.2f);
+            _hud.ShowSubtitle(SpeakerFarmer + "Ah… sen de gördün demek.", 2.6f);
+            while (Time.time - approachStart < 14f)
             {
-                if (!_farmer.IsWalking)
+                float dist = FlatDistance(PlayerPos(), _farmer.transform.position);
+                if (dist <= 2.3f) break;
+                repath -= Time.deltaTime;
+                if (repath <= 0f)
                 {
-                    _farmer.SetLookAt(true, PlayerPos());
+                    repath = 0.5f;
+                    Vector3 pp = PlayerPos();
+                    Vector3 toFarmer = FlatDir(pp, _farmer.transform.position);
+                    List<Vector3> path = new List<Vector3>();
+                    // Çiftçi ahırın arka köşesindeyse önce koridora çıkar.
+                    Vector3 corridor = _spawn + _front * Vector3.Dot(_farmer.transform.position - _spawn, _front);
+                    if (FlatDistance(corridor, _farmer.transform.position) > 0.6f
+                        && FlatDistance(corridor, pp) < FlatDistance(_farmer.transform.position, pp))
+                    {
+                        path.Add(corridor);
+                    }
+                    path.Add(pp + toFarmer * 1.8f);
+                    _farmer.WalkPath(path, 1.7f);
                 }
                 yield return null;
             }
+            _farmer.WalkPath(new List<Vector3>(), 1f);
+            _farmer.SetLookAt(true, PlayerPos());
 
             // Hüzünlü an
             _stage = Stage.DyingScene;
@@ -501,12 +525,12 @@ namespace MiniGames.Stable
             UpdateObjective();
             _hud.SetVignetteTarget(0.5f);
             _ambienceTarget = 0.18f;
-            _player.walkSpeed = 1.3f;
-            _player.sprintSpeed = 1.3f;
             Vector3 horsePoint = _dying != null ? _dying.BodyCenter : _dyingView;
-            _farmer.SetLookAt(true, horsePoint);
+            _farmer.Point(1.6f);
             _hud.ShowToast(GameInput.Hint("İstersen başını okşayabilirsin [E]", "İstersen başını okşayabilirsin [X]"), 3.2f);
 
+            yield return Say(_farmer, SpeakerFarmer + "Görüyorsun ya şehzadem… fazla yem yemiş zavallı.", 4.4f);
+            _farmer.SetLookAt(true, horsePoint);
             yield return Say(_farmer, SpeakerFarmer + "Akça kısrak bu. Dün gece biri yem ambarının kapısını açık bırakmış.", 5.0f);
             yield return Say(_farmer, SpeakerFarmer + "Sabaha dek yemiş de yemiş… Karnı davul gibi şişti. Kalkamıyor artık.", 5.2f);
             yield return Say(null, Inner("Nefesi… ne kadar ağır."), 3.2f);
@@ -524,7 +548,6 @@ namespace MiniGames.Stable
             // Ortama dönüş
             _hud.SetVignetteTarget(0.1f);
             _ambienceTarget = 0.5f;
-            StartCoroutine(RestoreSpeedRoutine(1.5f));
 
             List<Vector3> toYard = new List<Vector3>();
             if (_hasDoorPoints)
@@ -606,20 +629,20 @@ namespace MiniGames.Stable
             yield return new WaitForSeconds(seconds);
         }
 
-        private IEnumerator RestoreSpeedRoutine(float duration)
+        /// <summary>Can çekişen at görüş alanında mı? (yakın ya da ~9 m içinde, ona bakıyor ve araya engel girmiyor)</summary>
+        private bool CanSeeDyingHorse()
         {
-            float w0 = _player.walkSpeed;
-            float s0 = _player.sprintSpeed;
-            for (float t = 0f; t < duration; t += Time.deltaTime)
-            {
-                if (_stage == Stage.FatherTalk || _stage == Stage.Leaving) yield break;
-                float u = t / duration;
-                _player.walkSpeed = Mathf.Lerp(w0, walkSpeed, u);
-                _player.sprintSpeed = Mathf.Lerp(s0, sprintSpeed, u);
-                yield return null;
-            }
-            _player.walkSpeed = walkSpeed;
-            _player.sprintSpeed = sprintSpeed;
+            if (_dying == null || mainCamera == null || _player == null) return false;
+            Vector3 target = _dying.BodyCenter;
+            Vector3 camPos = mainCamera.transform.position;
+            if (FlatDistance(PlayerPos(), target) <= 3.0f) return true;
+            Vector3 to = target - camPos;
+            float d = to.magnitude;
+            if (d > 9.5f || d < 0.01f) return false;
+            if (Vector3.Dot(mainCamera.transform.forward, to / d) < 0.85f) return false;
+            RaycastHit hit;
+            if (Physics.Linecast(camPos, target, out hit, ~0, QueryTriggerInteraction.Ignore) && hit.distance < d - 1.3f) return false;
+            return true;
         }
 
         // ------------------------------------------------------------------
@@ -950,8 +973,8 @@ namespace MiniGames.Stable
             switch (_stage)
             {
                 case Stage.CallToDying:
-                    title = "Çiftçinin yanına git";
-                    detail = "Kemerli bölmenin önünde seni bekliyor  •  " + DirHint(_dyingView);
+                    title = "Çiftçi yanına geliyor";
+                    detail = "Yerde yatan ata bak";
                     break;
                 case Stage.DyingScene:
                     title = "Çiftçiyi dinle";
@@ -967,7 +990,12 @@ namespace MiniGames.Stable
                     detail = "Babanı dinle";
                     break;
                 default:
-                    if (!AnimalsDone)
+                    if (_dyingNudge)
+                    {
+                        title = "Ahırdaki ata bak";
+                        detail = "Yerde yatan bir at var  •  " + DirHint(_dyingView);
+                    }
+                    else if (!AnimalsDone)
                     {
                         title = "Hayvanları sev ve besle";
                         detail = "Sev: " + Mathf.Min(_petCount, petGoal) + "/" + petGoal
@@ -1189,16 +1217,10 @@ namespace MiniGames.Stable
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            if (Application.CanStreamedLevelBeLoaded(scene))
-            {
-                MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
-            }
-            else
-            {
-                Debug.LogWarning("[Stable] Sonraki sahne Build Settings'te yok: " + scene + " — hub'a donuluyor.");
-                MiniGameSession.ReturnToHub();
-            }
+            // Ahırdan saraya dış kapıdan girilir; Mabeyn avlusundan Lala'nın odasına yürünür (her kapı tek yere açılır).
+            // Mabeyn sahnesi yoksa MabeynRoute doğrudan Tambur ve Gazel'e, o da yoksa hub'a geçer.
+            MiniGames.MabeynWalk.MabeynRoute.Go(MiniGames.MabeynWalk.MabeynRoute.Dis, MiniGames.MabeynWalk.MabeynRoute.Lala,
+                scene, id, MiniGames.MabeynWalk.MabeynRoute.Ch1Day);
         }
 
         private void LeaveToHub()

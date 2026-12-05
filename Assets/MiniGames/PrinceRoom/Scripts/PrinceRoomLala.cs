@@ -27,19 +27,62 @@ namespace MiniGames.PrinceRoom
         }
 
         /// <summary>
-        /// Chapter II sabahı kapıda duran büyük ağabey: aynı iskelet, genç (sakalsız, ince bıyık), koyu kırmızı kaftan,
-        /// kuşağında kılıç kabzası, biraz daha uzun.
+        /// Chapter II sabahı kapıda duran ağabey: Chapter I'in küçük ağabeyi, altı yıl sonra (evde kalan tek ağabey;
+        /// büyük ağabey seferden dönmedi). Divan / Ahır'daki görünümüyle aynı: lacivert kaftan, kırmızı börk, kuşakta
+        /// hançer, kısa sakal; boyu ~1.78.
         /// </summary>
         public static PrinceRoomLala CreateBrother(Transform parent, Vector3 position, Vector3 lookAt)
         {
             GameObject root = new GameObject("Agabey");
             root.transform.SetParent(parent, false);
             root.transform.position = position;
-            root.transform.localScale = Vector3.one * 1.07f;
+            root.transform.localScale = Vector3.one * 1.03f;
             PrinceRoomLala brother = root.AddComponent<PrinceRoomLala>();
-            brother.BuildVisual(true);
+            brother.BuildBrotherVisual();
             brother.FacePoint(lookAt);
             return brother;
+        }
+
+        /// <summary>Ağabeyin görünümü (Lala ile aynı iskelet; renk ve aksesuar farklı).</summary>
+        private void BuildBrotherVisual()
+        {
+            Material robe = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.22f, 0.45f), 0.08f);   // lacivert kaftan
+            Material inner = TrainingVisualUtils.CreateMaterial(new Color(0.85f, 0.75f, 0.50f), 0.08f);
+            Material sash = TrainingVisualUtils.CreateMaterial(new Color(0.72f, 0.60f, 0.34f), 0.3f, 0.2f);
+            Material skin = TrainingVisualUtils.CreateMaterial(new Color(0.74f, 0.56f, 0.44f), 0.15f);
+            Material beard = TrainingVisualUtils.CreateMaterial(new Color(0.20f, 0.14f, 0.10f), 0.05f);
+            Material bork = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.12f, 0.12f), 0.15f);   // kırmızı börk
+            Material shoe = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.10f, 0.07f), 0.2f);
+            Material steel = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.56f, 0.6f), 0.6f, 0.7f);
+
+            GameObject bodyGo = new GameObject("Body");
+            bodyGo.transform.SetParent(transform, false);
+            _body = bodyGo.transform;
+
+            TrainingVisualUtils.CreatePart("RobeLow", PrimitiveType.Cylinder, _body, new Vector3(0f, 0.45f, 0f), Vector3.zero, new Vector3(0.62f, 0.45f, 0.5f), robe);
+            TrainingVisualUtils.CreatePart("RobeHigh", PrimitiveType.Cylinder, _body, new Vector3(0f, 1.12f, 0f), Vector3.zero, new Vector3(0.5f, 0.3f, 0.38f), robe);
+            TrainingVisualUtils.CreatePart("InnerFront", PrimitiveType.Cube, _body, new Vector3(0f, 0.78f, 0.2f), Vector3.zero, new Vector3(0.16f, 1.2f, 0.06f), inner);
+            TrainingVisualUtils.CreatePart("Sash", PrimitiveType.Cylinder, _body, new Vector3(0f, 0.95f, 0f), Vector3.zero, new Vector3(0.52f, 0.06f, 0.42f), sash);
+            TrainingVisualUtils.CreatePart("Shoulders", PrimitiveType.Sphere, _body, new Vector3(0f, 1.38f, 0f), Vector3.zero, new Vector3(0.58f, 0.22f, 0.38f), robe);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                TrainingVisualUtils.CreatePart("Arm", PrimitiveType.Capsule, _body, new Vector3(s * 0.3f, 1.08f, 0.05f), new Vector3(-12f, 0f, s * 8f), new Vector3(0.15f, 0.32f, 0.15f), robe);
+                TrainingVisualUtils.CreatePart("Hand", PrimitiveType.Sphere, _body, new Vector3(s * 0.32f, 0.74f, 0.13f), Vector3.zero, new Vector3(0.08f, 0.1f, 0.08f), skin);
+                TrainingVisualUtils.CreatePart("Shoe", PrimitiveType.Cube, _body, new Vector3(s * 0.12f, 0.03f, 0.16f), Vector3.zero, new Vector3(0.12f, 0.06f, 0.26f), shoe);
+            }
+            // kuşakta hançer
+            TrainingVisualUtils.CreatePart("DaggerHilt", PrimitiveType.Cube, _body, new Vector3(0.1f, 1.0f, 0.22f), new Vector3(0f, 0f, 25f), new Vector3(0.035f, 0.12f, 0.035f), sash);
+            TrainingVisualUtils.CreatePart("DaggerSheath", PrimitiveType.Cube, _body, new Vector3(0.13f, 0.88f, 0.22f), new Vector3(0f, 0f, 25f), new Vector3(0.045f, 0.16f, 0.03f), steel);
+
+            GameObject headGo = new GameObject("Head");
+            headGo.transform.SetParent(_body, false);
+            headGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            _head = headGo.transform;
+            TrainingVisualUtils.CreatePart("Face", PrimitiveType.Sphere, _head, Vector3.zero, Vector3.zero, new Vector3(0.22f, 0.26f, 0.23f), skin);
+            TrainingVisualUtils.CreatePart("Beard", PrimitiveType.Sphere, _head, new Vector3(0f, -0.1f, 0.07f), new Vector3(10f, 0f, 0f), new Vector3(0.17f, 0.12f, 0.12f), beard);
+            TrainingVisualUtils.CreatePart("Mustache", PrimitiveType.Cube, _head, new Vector3(0f, -0.04f, 0.11f), Vector3.zero, new Vector3(0.12f, 0.022f, 0.03f), beard);
+            TrainingVisualUtils.CreatePart("Bork", PrimitiveType.Cylinder, _head, new Vector3(0f, 0.15f, -0.01f), new Vector3(-6f, 0f, 0f), new Vector3(0.24f, 0.09f, 0.24f), bork);
+            TrainingVisualUtils.CreatePart("BorkBand", PrimitiveType.Cylinder, _head, new Vector3(0f, 0.075f, 0f), Vector3.zero, new Vector3(0.25f, 0.02f, 0.25f), sash);
         }
 
         private void BuildVisual(bool brother)

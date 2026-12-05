@@ -5,7 +5,9 @@ namespace MiniGames.Knucklebones
 {
     /// <summary>
     /// Basit prosedürel figür (kapsül gövde + küre kafa). Sevinç zıplaması, başını eğme / geri çekilme ve
-    /// atış hamlesi (lunge) animasyonlarını destekler.
+    /// atış hamlesi (lunge) ve irkilme (flinch: aşık değince) animasyonlarını destekler.
+    /// Kökte bir tetik kapsülü vardır: fırlatılan aşık değince <see cref="ConsumeTouch"/> bunu bildirir
+    /// (tetik olduğu için yürüyüş çarpışmasını ve aşık fiziğini etkilemez).
     /// </summary>
     public class KnucklebonesNpcFigure : MonoBehaviour
     {
@@ -17,6 +19,8 @@ namespace MiniGames.Knucklebones
         private float _bow;
         private float _bowTarget;
         private float _lunge;
+        private float _flinch;
+        private Rigidbody _lastTouch;
         private float _phase;
         private float _phaseOffset;
 
@@ -46,6 +50,13 @@ namespace MiniGames.Knucklebones
             fig._phaseOffset = Random.Range(0f, 6.28f);
             fig.FacePoint(lookAtPoint);
             fig.BuildBody(clothColor, skinColor, hatColor);
+
+            CapsuleCollider trigger = root.AddComponent<CapsuleCollider>();
+            trigger.isTrigger = true;
+            trigger.direction = 1;
+            trigger.height = height;
+            trigger.radius = Mathf.Max(0.18f, height * 0.2f);
+            trigger.center = new Vector3(0f, height * 0.5f, 0f);
             return fig;
         }
 
@@ -114,6 +125,25 @@ namespace MiniGames.Knucklebones
             _lunge = 1f;
         }
 
+        /// <summary>Aşık değince irkilir: geri sıçrar, başını ovuşturur gibi sallar.</summary>
+        public void PlayFlinch()
+        {
+            _flinch = 1f;
+        }
+
+        /// <summary>Verilen aşık bu figürün tetiğine değdiyse bir kez true döner.</summary>
+        public bool ConsumeTouch(Rigidbody rb)
+        {
+            if (rb == null || _lastTouch != rb) return false;
+            _lastTouch = null;
+            return true;
+        }
+
+        private void OnTriggerEnter(Collider other)
+        {
+            if (other != null && other.attachedRigidbody != null) _lastTouch = other.attachedRigidbody;
+        }
+
         private void Update()
         {
             if (_visual == null) return;
@@ -122,6 +152,7 @@ namespace MiniGames.Knucklebones
             _joy = Mathf.MoveTowards(_joy, _joyTarget, dt * 2.5f);
             _bow = Mathf.MoveTowards(_bow, _bowTarget, dt * 0.7f);
             _lunge = Mathf.MoveTowards(_lunge, 0f, dt * 3.5f);
+            _flinch = Mathf.MoveTowards(_flinch, 0f, dt * 0.8f);
             _phase += dt * 9f;
 
             float hop = 0f;
@@ -130,12 +161,15 @@ namespace MiniGames.Knucklebones
                 hop = Mathf.Abs(Mathf.Sin(_phase + _phaseOffset)) * 0.14f * _joy;
             }
 
-            float z = -0.20f * _bow + Mathf.Sin(_lunge * Mathf.PI) * 0.22f;
+            float jolt = Mathf.Clamp01((_flinch - 0.75f) * 4f);          // ilk anda geri sıçrama
+            float rub = Mathf.Clamp01(_flinch * 1.6f);                    // sonra başını ovuşturur gibi sallanır
+            float z = -0.20f * _bow + Mathf.Sin(_lunge * Mathf.PI) * 0.22f - 0.16f * jolt;
             _visual.localPosition = new Vector3(0f, hop, z);
 
             if (_headPivot != null)
             {
-                _headPivot.localRotation = Quaternion.Euler(38f * _bow, 0f, Mathf.Sin(_phase * 0.5f + _phaseOffset) * 5f * _joy);
+                float roll = Mathf.Sin(_phase * 0.5f + _phaseOffset) * 5f * _joy + Mathf.Sin(_phase * 2.2f) * 14f * rub;
+                _headPivot.localRotation = Quaternion.Euler(38f * _bow - 18f * jolt + 12f * rub, 0f, roll);
             }
         }
     }

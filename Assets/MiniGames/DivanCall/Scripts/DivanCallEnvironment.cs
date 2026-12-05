@@ -9,9 +9,11 @@ namespace MiniGames.DivanCall
     /// <summary>
     /// Divan sahnesini kurar: Blender mekânını (DivanRoom) yükler, işaretçilerden salonun eksenini çıkarır ve bütün ek
     /// noktaları (İmparatorun ineceği basamak, babanın ayakta duracağı yer, ağaların sedirleri, kâtibin rahlesi…)
-    /// Blender koordinatlarından türetir (<see cref="B"/>). Akşamüstü ışığı: batı pencerelerinden giren kızıl-altın güneş
-    /// huzmeleri (spot ışık + saydam ışık sütunu), titreyen şamdanlar ve avize, ısıtılmış pencere camları.
-    /// Divan dağılınca ışık alacakaranlığa döner (<see cref="SetDusk"/>). Mekân yüklenemezse basit bir yedek salon kurar.
+    /// Blender koordinatlarından türetir (<see cref="B"/>). Işık hikâye gün saatine bağlı (<see cref="StoryTimeOfDay"/>):
+    /// batı pencerelerinden giren güneş huzmeleri (spot ışık + saydam ışık sütunu; yükseklik/renk ön ayardan), titreyen
+    /// şamdanlar ve avize, ısınan pencere camları. Üç anahtarlı zaman çizgisi: 0 = giriş (Ch1 gün batımından hemen önce,
+    /// Ch2 altın saat) → 1 = GÜN BATIMI (İmparator ayakta / konuşmalar) → 2 = alacakaranlık (çıkış; kandiller baskın).
+    /// <see cref="SetTimeOfDay"/> / <see cref="SetDusk"/>. Mekân yüklenemezse basit bir yedek salon kurar.
     /// Not: FBX eksen dönüşümüne güvenilmez; eksen ve yönler hep işaretçi konumlarından hesaplanır.
     /// </summary>
     public class DivanCallEnvironment : MonoBehaviour
@@ -19,11 +21,9 @@ namespace MiniGames.DivanCall
         public const string LocationName = "DivanRoom";
 
         public static readonly Color DuskColor = new Color(0.06f, 0.04f, 0.035f, 1f);
-        private static readonly Color AmbientDay = new Color(0.20f, 0.15f, 0.115f, 1f);
-        private static readonly Color AmbientDusk = new Color(0.10f, 0.075f, 0.075f, 1f);
         private static readonly Color FlameColor = new Color(1f, 0.64f, 0.32f, 1f);
-        private static readonly Color SunColor = new Color(1f, 0.60f, 0.30f, 1f);
-        private static readonly Color SunDuskColor = new Color(0.92f, 0.32f, 0.16f, 1f);
+        private const float InteriorAmbient = 0.5f;    // dış ortam ışığının salona düşen payı
+        private const float ShaftPerSun = 8.2f;        // huzme spot şiddeti = güneş şiddeti × bu
 
         // Salon ekseni (Blender: x sağ, y kapıdan tahta, z yukarı) → Unity
         private Vector3 _origin;
@@ -56,6 +56,7 @@ namespace MiniGames.DivanCall
 
         private class SunShaft
         {
+            public Vector3 From;
             public Light Light;
             public Renderer Beam;
             public Material BeamMat;
@@ -65,7 +66,13 @@ namespace MiniGames.DivanCall
         private readonly List<FlickerLight> _flames = new List<FlickerLight>();
         private readonly List<SunShaft> _shafts = new List<SunShaft>();
         private readonly List<Material> _windowMats = new List<Material>();
-        private float _dusk, _duskTarget, _duskSpeed = 1f;
+        // Zaman çizgisi (anahtar birimi): 0 = giriş, 1 = gün batımı, 2 = alacakaranlık
+        private readonly StoryTimeOfDay.Stage[] _keys =
+        {
+            StoryTimeOfDay.Stage.PreSunset, StoryTimeOfDay.Stage.Sunset, StoryTimeOfDay.Stage.Dusk
+        };
+        private float _tod, _todTarget, _todSpeed = 1f;
+        private UnityEngine.Rendering.Volume _volume;
         private float _flameDip;         // 0..1: şamdanlar bir an kısılır (gölge anı)
         private float _flameDipTarget;
         private Camera _cam;
@@ -75,9 +82,11 @@ namespace MiniGames.DivanCall
         private float _ringAlpha, _ringTarget, _ringBoost;
         private GameObject _doorBarrier;
 
-        public void Build(Camera cam)
+        /// <param name="start">Girişteki gün saati (Ch1: PreSunset, Ch2: GoldenHour). Sonra Sunset → Dusk.</param>
+        public void Build(Camera cam, StoryTimeOfDay.Stage start = StoryTimeOfDay.Stage.PreSunset)
         {
             _cam = cam;
+            _keys[0] = start;
             if (!TryLoadLocation())
             {
                 BuildFallbackHall();
@@ -88,7 +97,8 @@ namespace MiniGames.DivanCall
             BuildProps();
             BuildDoorBarrier();
             BuildTargetRing();
-            ApplyDusk();
+            _volume = StoryTimeOfDay.ApplyPostFx(_cam, CurrentPreset());
+            ApplyTimeOfDay();
         }
 
         /// <summary>Blender koordinatını (x sağ, y kapıdan tahta, z yukarı; metre) Unity dünya konumuna çevirir.</summary>
@@ -251,7 +261,6 @@ namespace MiniGames.DivanCall
         // ------------------------------------------------------------------
         private void SetupAmbience()
         {
-            LocationAtmosphere.SetAmbient(AmbientDay, 1.3f, 0.45f);
             RenderSettings.fog = false;
             RenderSettings.skybox = null;
             RenderSettings.reflectionIntensity = 0.25f;
@@ -282,8 +291,7 @@ namespace MiniGames.DivanCall
             {
                 float y = ys[i];
                 Vector3 from = B(6.6f, y, 5.7f); // pencere kafesi ve denizliğin önünde (gölge atmasınlar)
-                Vector3 floor = B(-1.3f, y - 1.7f, 0f);
-                AddSunShaft("Sun_" + i, from, floor, i == ys.Length - 1);
+                AddSunShaft("Sun_" + i, from, i == ys.Length - 1);
             }
         }
 
@@ -301,23 +309,19 @@ namespace MiniGames.DivanCall
             _flames.Add(new FlickerLight { Light = light, BaseIntensity = intensity, Seed = Random.value * 100f });
         }
 
-        private void AddSunShaft(string name, Vector3 from, Vector3 floor, bool shadows)
+        private void AddSunShaft(string name, Vector3 from, bool shadows)
         {
             GameObject go = new GameObject("Light_" + name);
             go.transform.SetParent(transform, false);
             go.transform.position = from;
-            Vector3 dir = floor - from;
-            go.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
             Light light = go.AddComponent<Light>();
             light.type = LightType.Spot;
-            light.color = SunColor;
             light.intensity = 7f;
-            light.range = dir.magnitude * 1.6f;
             light.spotAngle = 30f;
             light.innerSpotAngle = 12f;
             light.shadows = shadows ? LightShadows.Soft : LightShadows.None;
 
-            SunShaft shaft = new SunShaft { Light = light, BaseIntensity = light.intensity };
+            SunShaft shaft = new SunShaft { From = from, Light = light, BaseIntensity = light.intensity };
 
             // Görünür ışık sütunu: toz zerreli havada süzülen huzme (eklemeli saydam kutu, kenarları yumuşak)
             Material beamMat = CreateTransparentMaterial(true, BeamTexture());
@@ -327,10 +331,6 @@ namespace MiniGames.DivanCall
                 beam.name = "SunBeam_" + name;
                 Destroy(beam.GetComponent<Collider>());
                 beam.transform.SetParent(transform, false);
-                beam.transform.position = (from + floor) * 0.5f;
-                beam.transform.rotation = Quaternion.LookRotation(dir.normalized, _fwd);
-                // yerel Y ≈ salon ekseni (pencere genişliği), yerel X ≈ pencerenin yüksekliği yönü
-                beam.transform.localScale = new Vector3(1.6f * _scale, 1.2f * _scale, dir.magnitude);
                 MeshRenderer mr = beam.GetComponent<MeshRenderer>();
                 mr.sharedMaterial = beamMat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -339,6 +339,34 @@ namespace MiniGames.DivanCall
                 shaft.BeamMat = beamMat;
             }
             _shafts.Add(shaft);
+            AimShaft(shaft, CurrentPreset().Elevation);
+        }
+
+        /// <summary>
+        /// Huzmeyi güneş yüksekliğine göre yöneltir: batı penceresinden doğuya (hafifçe kapıya doğru) iner; güneş
+        /// alçaldıkça ışık zeminden karşı duvara tırmanır.
+        /// </summary>
+        private void AimShaft(SunShaft s, float elevation)
+        {
+            float e = Mathf.Clamp(elevation, 6f, 40f) * Mathf.Deg2Rad;
+            Vector3 flat = (-_right - _fwd * 0.21f).normalized;
+            Vector3 dir = (flat * Mathf.Cos(e) + Vector3.down * Mathf.Sin(e)).normalized;
+            float toFloor = 5.7f * _scale / Mathf.Max(0.05f, Mathf.Sin(e));
+            float toWall = 13.6f * _scale / Mathf.Max(0.05f, Mathf.Cos(e));
+            float len = Mathf.Min(toFloor, toWall);
+            if (s.Light != null)
+            {
+                s.Light.transform.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                s.Light.range = len * 1.45f;
+            }
+            if (s.Beam != null)
+            {
+                Transform bt = s.Beam.transform;
+                bt.position = s.From + dir * (len * 0.5f);
+                bt.rotation = Quaternion.LookRotation(dir, _fwd);
+                // yerel Y ≈ salon ekseni (pencere genişliği), yerel X ≈ pencerenin yüksekliği yönü
+                bt.localScale = new Vector3(1.6f * _scale, 1.2f * _scale, len);
+            }
         }
 
         private static Texture2D _beamTex;
@@ -410,11 +438,30 @@ namespace MiniGames.DivanCall
             return m;
         }
 
-        /// <summary>Alacakaranlığa geçiş (0 = akşamüstü güneşi, 1 = güneş batmış, kandiller baskın).</summary>
+        /// <summary>Zaman çizgisinde hedefe yumuşakça git (anahtar birimi: 0 giriş, 1 gün batımı, 2 alacakaranlık).</summary>
+        public void SetTimeOfDay(float key, float seconds)
+        {
+            _todTarget = Mathf.Clamp(key, 0f, _keys.Length - 1);
+            _todSpeed = Mathf.Abs(_todTarget - _tod) / Mathf.Max(0.05f, seconds);
+        }
+
+        /// <summary>Hedef daha ilerideyse dokunmaz (geri sarmaz); değilse hedefe "seconds" içinde ilerler.</summary>
+        public void AdvanceTimeOfDay(float key, float seconds)
+        {
+            if (key <= _todTarget) return;
+            SetTimeOfDay(key, seconds);
+        }
+
+        /// <summary>Eski arayüz: 0..1, zaman çizgisinin tamamına yayılır (1 = alacakaranlık: güneş batmış, kandiller baskın).</summary>
         public void SetDusk(float target, float seconds)
         {
-            _duskTarget = Mathf.Clamp01(target);
-            _duskSpeed = Mathf.Abs(_duskTarget - _dusk) / Mathf.Max(0.05f, seconds);
+            SetTimeOfDay(Mathf.Clamp01(target) * (_keys.Length - 1), seconds);
+        }
+
+        public StoryTimeOfDay.Preset CurrentPreset()
+        {
+            int i = Mathf.Clamp(Mathf.FloorToInt(_tod), 0, _keys.Length - 2);
+            return StoryTimeOfDay.Lerp(_keys[i], _keys[i + 1], Mathf.SmoothStep(0f, 1f, _tod - i));
         }
 
         /// <summary>Şamdan ve avize bir an kısılır (bir esinti, bir gölge). Kendisi geri açılır.</summary>
@@ -423,31 +470,32 @@ namespace MiniGames.DivanCall
             _flameDipTarget = Mathf.Clamp01(amount);
         }
 
-        private void ApplyDusk()
+        private void ApplyTimeOfDay()
         {
-            float d = Mathf.SmoothStep(0f, 1f, _dusk);
-            LocationAtmosphere.SetAmbient(Color.Lerp(AmbientDay, AmbientDusk, d), 1.3f, 0.45f);
-            if (_cam != null) _cam.backgroundColor = Color.Lerp(new Color(0.09f, 0.06f, 0.045f), DuskColor, d);
+            StoryTimeOfDay.Preset p = CurrentPreset();
+            float night = Mathf.Clamp01(_tod - 1f);   // 0 gün batımına kadar, 1 alacakaranlık
+            StoryTimeOfDay.ApplyAmbient(p, InteriorAmbient);
+            StoryTimeOfDay.UpdatePostFx(_volume, p);
+            if (_cam != null) _cam.backgroundColor = Color.Lerp(new Color(0.09f, 0.06f, 0.045f), DuskColor, night);
 
-            Color sun = Color.Lerp(SunColor, SunDuskColor, d);
+            Color sun = p.SunColor;
+            float beamA = Mathf.Lerp(0.012f, 0.085f, Mathf.InverseLerp(0.12f, 0.85f, p.SunIntensity));
             for (int i = 0; i < _shafts.Count; i++)
             {
                 SunShaft s = _shafts[i];
+                AimShaft(s, p.Elevation);
                 if (s.Light != null)
                 {
                     s.Light.color = sun;
-                    s.Light.intensity = s.BaseIntensity * Mathf.Lerp(1f, 0.22f, d);
+                    s.Light.intensity = ShaftPerSun * p.SunIntensity;
                 }
                 if (s.BeamMat != null)
                 {
-                    float a = Mathf.Lerp(0.085f, 0.02f, d);
-                    s.BeamMat.SetColor("_BaseColor", new Color(sun.r, sun.g * 0.92f, sun.b * 0.8f, a));
+                    s.BeamMat.SetColor("_BaseColor", new Color(sun.r, sun.g * 0.92f, sun.b * 0.8f, beamA));
                 }
             }
 
-            Color glassDay = new Color(1f, 0.72f, 0.42f);
-            Color glassDusk = new Color(0.55f, 0.22f, 0.20f);
-            Color glass = Color.Lerp(glassDay, glassDusk, d);
+            Color glass = Color.Lerp(p.SkyColor, p.SunColor, 0.55f);
             for (int i = 0; i < _windowMats.Count; i++)
             {
                 Material m = _windowMats[i];
@@ -456,7 +504,7 @@ namespace MiniGames.DivanCall
                 if (m.HasProperty("_EmissionColor"))
                 {
                     m.EnableKeyword("_EMISSION");
-                    m.SetColor("_EmissionColor", glass * Mathf.Lerp(2.4f, 0.7f, d));
+                    m.SetColor("_EmissionColor", glass * (0.5f + 2.2f * p.SunIntensity));
                 }
             }
         }
@@ -464,10 +512,10 @@ namespace MiniGames.DivanCall
         private void Update()
         {
             float dt = Time.deltaTime;
-            if (!Mathf.Approximately(_dusk, _duskTarget))
+            if (!Mathf.Approximately(_tod, _todTarget))
             {
-                _dusk = Mathf.MoveTowards(_dusk, _duskTarget, _duskSpeed * dt);
-                ApplyDusk();
+                _tod = Mathf.MoveTowards(_tod, _todTarget, _todSpeed * dt);
+                ApplyTimeOfDay();
             }
 
             // Kısılma hızlı iner, yavaş toparlanır
@@ -476,7 +524,7 @@ namespace MiniGames.DivanCall
             _flameDipTarget = Mathf.MoveTowards(_flameDipTarget, 0f, dt * 1.6f);
 
             float t = Time.time;
-            float duskBoost = Mathf.Lerp(1f, 1.25f, _dusk); // güneş batınca kandiller daha baskın
+            float duskBoost = Mathf.Lerp(0.8f, 1.25f, CurrentPreset().Lamps); // güneş battıkça kandiller daha baskın
             for (int i = 0; i < _flames.Count; i++)
             {
                 FlickerLight f = _flames[i];

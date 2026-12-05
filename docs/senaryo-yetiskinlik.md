@@ -326,7 +326,7 @@ Bu oyunlarda **puan, süre, sayaç, başarı yazısı yoktur.** Görev paneli bo
 
 - **Mekanik:** Yamaçta dağılmış altı yedi keçi. Oyuncu yürür; keçiler oyuncudan uzaklaşır (basit kaçınma). **Sol tık** ile ıslık çalarsın, köpek baktığın yöne koşup o taraftaki keçileri döndürür. Amaç sürüyü ağıla indirmek.
 - **Oynanış:** Bir keçi inatla kayalıkta kalır. Yanına çıkıp sevince (**E**) peşine takılır. Ağılın kapısını kapatınca biter. Yanında küçük oğlun vardır; saydırır: "Altı… yedi! Baba, yedi!"
-- **Temayla bağı:** Chapter I'de ortanca ağabey alay etmişti:
+- **Temayla bağı:** Chapter I'de küçük ağabey alay etmişti:
   > "Keçiler de! Büyüyünce keçi çobanı olur bu."
 
   Oldu. Bir saatliğine. Ve günün en iyi saati bu.
@@ -763,7 +763,7 @@ Bu bölüm cevabı aramaz; yalnızca sorunun yükünü nereden aldığını not 
 | **Tambur ve gazel** | Ritim ve kafiye; şiirin itibarını etkiler. | Mühür (aynı tuşlar, sevinçsiz). Gece Tamburu (kimse duymaz). | — | Ofiste klavye sesi. |
 | **Aşık kemiği** | Kardeşini yenersin. | Çocukların oynar, sen Lala'nın yerindesin. | — | Son rüyada bahçede dizili, atılmamış. |
 | **"Abin seni öldürecek"** | Chapter II koridoru. | Çevre kardeşini uzaklaştırmanı ister. | Sekiz Ayak. | — |
-| **"Keçi çobanı olur bu"** | Ortanca ağabeyin alayı. | Keçi Çobanı: günün en iyi saati. | — | Baba: "Yine atların, keçilerin arasında." |
+| **"Keçi çobanı olur bu"** | Küçük ağabeyin alayı. | Keçi Çobanı: günün en iyi saati. | — | Baba: "Yine atların, keçilerin arasında." |
 | **"Ders saati"** | Baba seni ahırdan çağırır. | Kâhyanın sabah listesi. | — | Torun: "Ders saatiymiş." Kahraman: "Birazdan." |
 | **"Demek buradasın."** | Baba, ahırın kapısında. | — | — | Baba, son rüyada, aynı cümle. |
 | **Çan** | — | Kaçamaktan çağıran divan çanı. | Boş Ahır'da başını çeviren çan. | Ofiste çan yoktur; bildirim sesi vardır. |

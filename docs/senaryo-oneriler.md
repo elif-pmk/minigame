@@ -244,7 +244,7 @@ Kısa tutuldu. Her birinin yanında bu belgelerin varsaydığı cevap var.
 
 | # | Soru | Varsayılan | Etkilediği yer |
 |---|---|---|---|
-| 1 | Seferde ölen hangi ağabeydi: büyük mü, ortanca mı? | Belirtilmedi ("sağ kalan ağabey") | Post kâbusu, diyaloglar |
+| 1 | Seferde ölen hangi ağabeydi? | **Karar: büyük ağabey** (Ch1 divanında babayla gider); sağ kalan küçük ağabeydir. "Ortanca" yok. | Post kâbusu, diyaloglar |
 | 2 | Sağ kalan ağabey nasıl ölüyor? | Humma (A7) | Köprü |
 | 3 | Örümcek yalnızca ağabey mi, yoksa "sıradaki" mi (A1)? | Sıradaki | Post, Sekiz Ayak |
 | 4 | Son rüyada baba "Neye?" desin mi (A2)? | Desin | Final |

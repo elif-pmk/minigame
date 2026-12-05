@@ -10,7 +10,8 @@
 | Annenin Odası — Adaçayı | `Assets/MiniGames/SageTea/` | `SageTea_Scene` | `MainWorld` | `(-40, 0, -34)` | Derleniyor (proje kopyasıyla `dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
 | Şehzadenin Odası — Uyku Vakti (Chapter I sonu; Chapter II sabahı ve gecesi) | `Assets/MiniGames/PrinceRoom/` | `PrinceRoom_Scene` | `MainWorld` | `(40, 0, -34)` | Derleniyor (Unity DLL'lerine karşı `dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
 | Harem Koridoru — Yürüyüş (zincir geçişi: gündüz annenin odası → bahçe, akşam bahçe → şehzadenin odası, Chapter II sabahı oda → talimhane) | `Assets/MiniGames/HaremWalk/` | `HaremWalk_Scene` | `MainWorld` | `(-40, 0, -14)` | Derleniyor (`dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
-| Divan — Sefere Çağrı (Chapter II sonu: İmparator babayı ve ağabeyi sefere çağırır) | `Assets/MiniGames/DivanCall/` | `DivanCall_Scene` | `MainWorld` | `(40, 0, -14)` | Derleniyor (`dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
+| Mabeyn Avlusu — Geçiş (harem / divan / Lala'nın odası / dış kapı arasındaki taş avlu; her kapı tek yere açılır) | `Assets/MiniGames/MabeynWalk/` | `MabeynWalk_Scene` | `MainWorld` | `(-14, 0, -44)` | Derleniyor (`dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
+| Divan — Sefere Çağrı (Chapter I: baba + büyük ağabey; Chapter II sonu: baba + (artık tek kalan) ağabey sefere çağrılır) | `Assets/MiniGames/DivanCall/` | `DivanCall_Scene` | `MainWorld` | `(40, 0, -14)` | Derleniyor (`dotnet build`, 0 hata); Unity'de açılıp oynanmadı |
 | Aşık Kemiği | `Assets/MiniGames/Knucklebones/` | `Knucklebones_Scene` | `MainWorld` | `(-26, 0, -16)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Saklambaç | `Assets/MiniGames/HideAndSeek/` | `HideAndSeek_Scene` | `MainWorld` | `(-36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Tambur ve Gazel | `Assets/MiniGames/TamburGazel/` | `TamburGazel_Scene` | `MainWorld` | `(36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
@@ -30,14 +31,55 @@ Oyun hikâye sırasıyla ilerler; hub portalları yalnızca geliştirme kısayol
 (Core değişmedi); böylece zincirin sonunda oyuncu hub'da oyuna girdiği yere döner. Sıradaki oyunun sahne/id değeri
 `Resources/MiniGames/<Oyun>_Def.asset`'ten okunur. Tab / View her oyunda doğrudan hub'a döndürür.
 
-Sıra: **Ahır → Tambur ve Gazel → Saklambaç → Adaçayı → Harem yürüyüşü (gündüz) → Aşık Kemiği → harem kapısına yürü →
-Harem yürüyüşü (akşam) → Şehzadenin Odası (uyku, E ile yatağa yat) → Kabus 1: Ahırdaki Karabasan**. Hiçbir geçişte ışınlanma yok.
+Sıra: **Ahır → (dış kapı) Mabeyn → Lala'nın odası: Tambur ve Gazel → (Lala'nın kapısı) Mabeyn → harem kapısı → Saklambaç →
+annenin kapısına yürü → Adaçayı → Harem yürüyüşü (gündüz, bahçe kapısına) → Aşık Kemiği → bahçe kapısı → Harem yürüyüşü (akşam,
+harem ana kapısına) → Mabeyn → Divan (Chapter I: İmparator babayı sefere çağırır) → Mabeyn → harem ana kapısı → kol A →
+Şehzadenin Odası (uyku, E ile yatağa yat) → Kabus 1: Ahırdaki Karabasan**. Hiçbir geçişte ışınlanma yok.
 
-- **Ahır** (`Stable`): kart → "Hayvanları sev ve besle" (3 hayvan sev + yem kovasını alıp 2 at/tay besle) → çiftçi Hasan
-  can çekişen Akça kısrağı gösterir (fazla yemden) → konuşmadan 20 sn sonra (hayvan görevi bitmediyse en fazla +45 sn)
+### Gün saati (tek ve sürekli)
+
+Hikâye zinciri `Game.Locations.StoryTimeOfDay` (`Assets/Locations/Scripts/StoryTimeOfDay.cs`) kullanır: her sahne zincirdeki yerine
+göre bir `Stage` uygular (güneş yüksekliği/pusulası, renk, ortam, sis, PostFx, kandil çarpanı).
+- **Ch1:** Ahır erken sabah → Mabeyn sabah → Lala'nın odası kuşluk ("Ders faslı") → Mabeyn öğleye doğru → Saklambaç öğle → Adaçayı
+  öğleden sonra → Harem ikindi → Aşık Kemiği ikindi sonu → altın saat → Harem (ana kapıya) altın saat → Mabeyn gün batımı öncesi →
+  **Divan: İmparator kalkınca gün batımı**, çıkışta alacakaranlık → Mabeyn alacakaranlık → Harem gece başı → Oda gece.
+- **Ch2:** Oda erken sabah → Harem ve bahçe sabah → Okçuluk kuşluk → Kılıç öğleye doğru → (av) → Mabeyn ikindi sonu → Divan: altın
+  saat, konuşmalarda gün batımı, çıkışta alacakaranlık → Harem ve oda gece → Şafak.
+- Mabeyn `ch1_evening`/`ch2_evening` gidiş-dönüşü `from` ile ayırır (divandan geliyorsa alacakaranlık). Divan zaman çizgisi:
+  `DivanCallEnvironment.SetTimeOfDay` / `AdvanceTimeOfDay` (0 giriş, 1 gün batımı, 2 alacakaranlık).
+- Elif'in bilgisine: Okçuluk ve Kılıç'ın yalnızca hikâye modundaki ışığı `StoryTimeOfDay` kullanır; hub ışığı değişmedi.
+
+### Saray planı / kapı haritası (her kapı yalnızca tek yere açılır)
+
+| Mekân | Kapı | Yalnızca şuraya açılır |
+| --- | --- | --- |
+| HaremCorridor | `Door_Entrance` (kol A güney, cümle kapısı) | Mabeyn — harem kapısı |
+| HaremCorridor | `Door_Exit` (kol B doğu) | Annenin odası (MotherRoom) |
+| HaremCorridor | Oda kapısı (kol A kuzey, çalışma zamanında kurulur) | Şehzadenin odası (PrinceRoom) |
+| HaremCorridor | Bahçe kapısı (avlu doğu duvarı, çalışma zamanında kurulur) | Saray bahçesi — güney kapısı |
+| PalaceGarden | Güney kapısı | Harem (bahçe kapısı) |
+| PalaceGarden | Kuzey kapısı (abinin kapısı) | Talimhane — güney kapısı |
+| Mabeyn | harem (kuzey) | HaremCorridor `Door_Entrance` |
+| Mabeyn | divan (batı, taç kapı) | DivanRoom |
+| Mabeyn | lala (doğu revakı) | LalaStudy |
+| Mabeyn | dis (güney, kuleli) | Saray dışı (ahır / av dönüşü; kararmalı uzun yol) |
+
+- **Mabeyn Avlusu** (`MabeynWalk`, mekân `Mabeyn`): `MabeynRoute.Go(from, to, sonrakiSahne, id, ctx)`; PlayerPrefs
+  `mabeyn_from/to/next_scene/next_id/ctx` (ctx: `ch1_day|ch1_evening|ch2_day|ch2_evening`) açılışta okunur ve silinir. Oyuncu
+  `MK_Spawn_<from>`'da başlar, arkasında kapı kapanır; hedef kapıda nabız ışığı → [E] "<Kapı>" → kanatlar açılır, kısa kararma.
+  Yanlış kapıda kısa hatırlatma. Sahne Build Settings'te yoksa doğrudan sonraki sahneye geçilir. Harem kapısından sonra
+  `HaremWalkRoute.Route.FromEntranceToPrinceRoom`. HaremWalk tarafındaki karşılığı `HaremWalkRoute.EnterMabeyn` (aynı anahtarlar).
+- **Harem yürüyüşü rotaları**: `ToGarden` (annenin kapısı → bahçe kapısı), `ToTraining` (oda → bahçe kapısı, Ch2 sabahı),
+  `ToHaremEntrance` (bahçe kapısı → ana kapı → Mabeyn → divan; Ch1 akşamı), `FromEntranceToPrinceRoom` (ana kapı → kol A → oda;
+  divan dönüşü). Eski `ToPrinceRoom` (bahçe kapısı → oda) yalnızca yedek.
+
+- **Ahır** (`Stable`): kart → "Hayvanları sev ve besle" (3 hayvan sev + yem kovasını alıp 2 at/tay besle) → oyuncu can çekişen
+  Akça kısrağını görünce (~9.5 m bakış ya da 3 m yakınlık) çiftçi Hasan kendiliğinden yanına gelir: "Görüyorsun ya şehzadem… fazla
+  yem yemiş zavallı." (bakmazsan ipucu, 60 sn sonra çiftçi yine gelir). Diyaloglarda yürüme yavaşlatılmaz → konuşmadan 20 sn sonra (hayvan görevi bitmediyse en fazla +45 sn)
   lord baba ve iki abi avluya yürür → "Lord babanın yanına git" → baba: "Ders saati." → kararma → Tambur ve Gazel.
-- **Tambur ve Gazel**: sonuç kartında Enter / A (ya da "Odadan Çık" düğmesi) → oyuncu ayağa kalkar, odada FPS yürür →
-  "Odadan çık" (LalaStudy `MK_Exit` kapısı) → kararma → Saklambaç. Hub portalından açılsa da aynı akış.
+- **Tambur ve Gazel**: sonuç paneli / "Odadan Çık" / tekrar dene menüsü YOK. Gazel bitince Lala gazelin havasına göre konuşur,
+  "Kardeşin kapının önünde seni bekliyor; saklambaç diye tutturmuş." → oyuncu kalkar, kapıya yürür → Mabeyn (lala → harem): kardeş
+  Lala'nın kapısının önünde bekler, "Haremde saklambaç oynayalım!" deyip önden harem kapısına koşar → [E] Harem kapısı → Saklambaç.
 - **Saklambaç sonu**: kardeş "Annem bizi çağırıyor, hadi ağabey!" der ve koridorun orta çizgisinden (kol A → kol B) annenin kapısına
   yürür; geride kalırsan durup bekler ("Gelsene ağabey!"). Görev "Annenin odasına git", kapıda nabız ışığı → [E] Kapıyı aç → kısa
   kararma → Adaçayı. Mekân yüklenemezse eski kararmalı geçiş.
@@ -45,8 +87,27 @@ Harem yürüyüşü (akşam) → Şehzadenin Odası (uyku, E ile yatağa yat) �
   demlenme (bu arada tepsiden fincan) → dök (E basılı) → anneye götür → anne içer → kapıdan çık → Harem yürüyüşü (gündüz).
   Başarısızlık yok: uzun taşınan çay soğur, anne tazeletir (ikincide soğumaz); 25 sn takılınca ipucu + büyüyen hedef işareti.
   Kardeşin selamı `hideseek_found`'a göre değişir. PlayerPrefs: `sage_tea_done`.
-- **Aşık Kemiği sonu**: büyük abi "Yeter oyun. Yarın şafakta talime." → gün batımı → Lala "Uyku vakti, şehzadem" →
-  "Uyku vakti — odana git" → oyuncu bahçede harem kapısına (`MK_Exit`) yürür → kısa kararma → Harem yürüyüşü (akşam).
+- **Aşık Kemiği**: tam 3 tur; skora göre galibiyet / beraberlik / mağlubiyet (zorla galibiyet yok). Galibiyet: Lala "Aferin şehzadem,
+  böyle alt et hepsini." (kenar kararır); beraberlik: "Berabere mi? Hm."; mağlubiyet: "Bir şehzade kardeşine yenilmez…" (daha koyu
+  kenar). Aşık kardeşe / çocuğa / Lala'ya değerse faul (puan yok, kişiye özel ve tekrarlandıkça değişen tepki); kardeşe vurduysan
+  epilogda küser, Lala'ya ya da 3+ faulde Lala "babana anlatmayacağım" der.
+- **Aşık Kemiği sonu**: Büyük abin kuzey kapısından: "Yeter oyun. İmparator geldi; babam divanda bizi bekliyor." → akşamüstü → Lala "Şehzadem! Baban seni divana çağırıyor. İmparator gelmiş, çabuk!" →
+  "Divana git" → oyuncu bahçe kapısına (`MK_Exit`) yürür → kısa kararma → `divan_mode`="ch1" → Harem yürüyüşü (`ToHaremEntrance`) → Mabeyn → Divan.
+- **Divan — Chapter I** (`DivanCall`, `divan_mode`="ch1"): Lala "Üstün başın toz içinde…" → halı → [E] etek öp → İmparator babayı
+  sefere çağırır; baba "Büyük oğlum da benimle gelsin" der, küçük ağabeye "Sen kal. Ev de bir kılıç ister." → İmparator: "Sıra herkese
+  gelir." → baba: "Annene ve kardeşine göz kulak ol." → büyük ağabey saçını karıştırır: "Dönünce sana gerçek bir yay getiririm."
+  (dönmeyecek) → gün batımı, kapıda kararma → Harem yürüyüşü (akşam; `prince_room_mode` yazılmaz). Şehzade çocuk (göz 1.38),
+  ağabeyler sakalsız; vezir ipucu ve örümcek gölgesi yok. PlayerPrefs: `divan_call_ch1_done`. Tab → hub.
+- **Divan davranışları (Ch1 ve Ch2, `DivanCallConduct.cs`)**: halıda koşma, Lala'yı geçme, eğilmeme (Lala sonunda eğdirir; akış
+  hep ilerler), basamaklara / tahta yürüme. Ch1'de İmparator hoşgörülü ("Çocuktur, Bey. Utanıyor."), Ch2'de soğuk ("Babanın terbiyesi
+  bu mu?", "Tahta bu kadar mı meraklısın?"). Sürprizler: İmparatora uzun bakma, Ch1'de hünkârın tekiri ([E] sev), kâtibin kâğıdı
+  ([E]; Ch2'de "nizam-ı âlem"), zıplama, dönüşte boş taht. Davranışlar babanın veda sitemini ve Lala'nın çıkış sözünü değiştirir.
+- **Ağabeylerin görünümü**: büyük abi yeşil kaftan (1.74); küçük abi lacivert kaftan, kırmızı börk, hançer (1.58). Ch2'deki ağabey
+  = büyümüş küçük abi (kısa sakal, ~1.78); Divan, Şehzadenin Odası, Okçuluk ve Kılıç hikâye modunda aynı görünüm.
+- **Hikâye kararı:** Şehzadenin iki ağabeyi var: **Büyük Abi** (sert) ve **Küçük Abi** (alaycı, zorba). "Ortanca" yok.
+  Chapter I'de babayla sefere giden ve ölen **büyük** ağabeydir. Küçük ağabey evde kalır; Chapter II'deki tek ağabey (bizi uyandıran,
+  talimde sert davranan, "Rahmetli de böyleydi…" diyen) odur ve Chapter II sonunda sefere çağrılan da odur. Ch2 divanında büyük
+  ağabeyin yeri boştur.
 - **Harem yürüyüşü** (`HaremWalk`, mekân `HaremCorridor`): rota `MiniGames.HaremWalk.HaremWalkRoute.Go(route, hedefSahne, id)` ile verilir.
   Gündüz: annenin kapısı (`Door_Exit`) → koridor → avlu → avlunun doğu duvarındaki bahçe kapısı → Aşık Kemiği (harem ağası,
   çamaşır seren cariyeler, kumrular). Akşam: bahçe kapısı → avlu → kol A'nın kuzey ucundaki oda kapısı → Şehzadenin Odası
@@ -62,8 +123,11 @@ Harem yürüyüşü (akşam) → Şehzadenin Odası (uyku, E ile yatağa yat) �
 
 Kabus 1'in sonundan devam eder; yine çizgisel, ışınlanma en az (yalnızca uzak yerler arasında kısa kararma).
 
-Sıra: **Kabus 1 → "Altı yıl sonra" → Şehzadenin Odası (sabah) → Harem yürüyüşü (sabah) → Okçuluk → Kılıç → Domuz Kovalamacası (av) →
-Divan (İmparator sefere çağırır) → Harem yürüyüşü (akşam) → Şehzadenin Odası (gece) → Kabus 2: Kardeşleri Topla**.
+Sıra: **Kabus 1 → "Altı yıl sonra" → Şehzadenin Odası (sabah) → Harem yürüyüşü (sabah) → Saray bahçesinden geçiş → Okçuluk (Talimhane) → Kılıç → Domuz Kovalamacası (av) → (dönüş, kararma)
+dış kapı → Mabeyn → Divan (İmparator sefere çağırır) → Mabeyn → harem ana kapısı → Harem yürüyüşü (akşam, kol A) → Şehzadenin Odası (gece) → Kabus 2: Kardeşleri Topla → Şafak (II. Bölüm Sonu)**.
+
+Coğrafya: Harem koridoru → (bahçe kapısı) → Saray bahçesi (`PalaceGarden`; güneyde harem kapısı, kuzeyde abinin kapısı) →
+abinin kapısının ardında Talimhane (giriş güney duvarında). Chapter I'de büyük abi bahçeye bu kuzey kapıdan girer.
 
 - **Kabus 1 sonu** (`NightmareStable`, tamamlanınca): `prince_room_mode`="ch2_morning" → PrinceRoom. Tab yine hub'a döner.
 - **Şehzadenin Odası, sabah** (`ch2_morning`): karanlıkta tek sade başlık "Altı yıl sonra" (gerçek zaman atlaması) → yatakta uyanış,
@@ -71,9 +135,19 @@ Divan (İmparator sefere çağırır) → Harem yürüyüşü (akşam) → Şehz
   ağabey koridora çıkar → [E] Odadan çık → Harem yürüyüşü (sabah). Oda gündüz ışığında (kandiller sönük, pencereden güneş).
 - **Harem yürüyüşü, sabah** (`HaremWalkRoute.Route.ToTraining`): oda kapısı → kol A'da fısıldaşan iki üvey kardeş
   ("…babam ölünce yerine o geçecek…" / arkandan: "Abin seni öldürecek, biliyor musun?") → kemer → avlu, şadırvanda öz kardeşin
-  ("Saklambaçtaki yerim hâlâ duruyor, ikimiz de sığarız.") → bahçe kapısı → Okçuluk. Kapıdan çıkarken `story_chain`="ch2" bırakılır.
-- **Okçuluk → Kılıç → Av** (Elif'in oyunları, yalnızca hikâye modunda ek satır): Okçuluk başında/sonunda ağabeyin sözleri, [E] ile kum
-  avluya (kısa kararma) → Kılıç: "Kuklayı ben tutuyorum…", sonda "Rahmetli de böyleydi; o da senin gibi bir haltı beceremezdi." /
+  ("Saklambaçtaki yerim hâlâ duruyor, ikimiz de sığarız.") → bahçe kapısı → saray bahçesi (`HaremWalkRoute.EnterTrainingThroughGarden`, `knucklebones_mode`="ch2_pass").
+- **Saray bahçesi, sabah** (`Knucklebones`, `ch2_pass`): oyun yok, sabah ışığı; güney (harem) kapısından girilir. Yerde eski aşık
+  halkası ve dağınık aşıklar: "Burada en son… altı yıl önce oynamıştık." Bahçıvan, 40 sn takılınca yolu gösterir. "Talimhaneye git —
+  abinin kapısından geç" → kuzeydeki kapıda [E] Kapıdan geç → kısa kararma → `story_chain`="ch2" → Okçuluk. Anahtar yoksa Chapter I.
+- **Talimhane girişi**: oyuncu güney kapının içinden (`MK_PlayerSpawn`) yürür; ağabey "Geç kaldın. Ok atmaya mı geldin, gezmeye mi?" →
+  "Atış yerine geç" → `MK_ArcheryStand`'e varınca kamera atış duruşuna süzülür, tur ancak o zaman başlar.
+- **Okçuluk → Kılıç → Av** (Elif'in oyunları; yalnızca hikâye modunda `Talimhane` mekânında): Okçuluk Elif'in arenası yerine
+  `Talimhane`'yi yükler (`ArcheryTalimhaneStory.cs`): hedef ilk sehpanın yerinde, oyuncu `MK_ArcheryStand`'de, sabah ışığı; ağabey
+  yanda izler, atışlara kısa altyazıyla yorum yapar ("Son anda bileğin kaydı…"). [E] → ağabey kum halkasına yürür, kısa kararma →
+  Kılıç (`SwordTalimhaneStory.cs`, `SwordBrotherOpponent.cs`): "Bu sefer korkuluk yok. Karşında ben varım." — kukla yerine ağabey
+  halkada (`MK_DuelPlayer` karşısı). Elif'in zamanlama/puan akışı aynen; açık bıraktığı yer parlar, isabette sendeler, ıskada keser;
+  2. ve 4. darbeden sonra telgraflı karşı hamle (A/W/D ya da Space ile karşılanır, puanı etkilemez). Iskaladıkça sertleşir
+  ("Cenk meydanında karşında ağabeyin olmayacak, düşman olacak!"); sonda "Rahmetli de böyleydi; o da senin gibi bir haltı beceremezdi." /
   "Senin iyiliğin için sertim. Atlar hazır, babam ava çağırıyor." → [E] ava çık (kararma) → Domuz Kovalamacası (ağabeyin oku bitişi
   aynen) → sonuç paneline ağabeyin sözü ("Bir dahaki sefere yanında olmayabilirim.") ve atlı ulağın çağrısı → [E] saraya dön (kararma)
   → `DivanCall` (Def: `MiniGames/DivanCall_Def`, yoksa `DivanCall_Scene` / `divan_call`).
@@ -106,8 +180,9 @@ Her mekân `Assets/Locations/<Mekan>/Resources/Locations/<Mekan>.fbx` olarak dur
 | `HaremCorridor` | Harem koridoru + odalar | Saklambaç, Harem Koridoru — Yürüyüş |
 | `MotherRoom` | Annenin odası (adaçayı) | Annenin Odası — Adaçayı |
 | `PalaceGarden` | Saray bahçesi | Aşık Kemiği |
-| `Talimhane` | Talim avlusu (Chapter I ve II) | — (Elif'in Okçuluk/Kılıç oyunları kullanabilir) |
+| `Talimhane` | Talim avlusu (Chapter I ve II) | Okçuluk + Kılıç (yalnızca hikâye modunda; hub'dan açılınca Elif'in arenası) |
 | `DivanRoom` | Babanın divan odası (sefere çağrı) | Divan — Sefere Çağrı |
+| `Mabeyn` | Mabeyn avlusu (harem ile selamlık arası; 4 kapı, revaklar, şadırvan, Adalet Kulesi silueti) | Mabeyn Avlusu — Geçiş |
 | `LalaStudy` | Lala'nın dershanesi | Tambur ve Gazel |
 | `NightmareStable` | Kabus 1 (ahırın bozulmuş hali + örümcek) | Kabus — Ahırdaki Karabasan |
 | `NightmarePalace` | Kabus 2 (haremin bozulmuş hali + örümcek) | Kabus — Kardeşleri Topla |

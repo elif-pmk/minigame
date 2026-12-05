@@ -11,7 +11,8 @@ namespace MiniGames.Knucklebones
     /// </summary>
     public class KnucklebonesHud
     {
-        private const float VignetteMaxAlpha = 0.58f;
+        private const float VignetteMaxAlpha = 0.58f;     // galibiyet: "Aferin şehzadem"
+        private const float VignetteStrongAlpha = 0.82f;  // mağlubiyet: "Bir şehzade kardeşine yenilmez…"
 
         private Canvas _canvas;
         private Image _vignetteImage;
@@ -23,6 +24,8 @@ namespace MiniGames.Knucklebones
         private GameObject _subtitlePanel;
         private Image _fadeImage;
         private TextMeshProUGUI _captionText;
+        private TextMeshProUGUI _controlsText;
+        private TextMeshProUGUI _promptText;
         private GameObject _powerRoot;
         private RectTransform _powerFill;
         private RectTransform _sweetZone;
@@ -31,6 +34,10 @@ namespace MiniGames.Knucklebones
         private Color _bannerColor = Color.white;
 
         public float VignetteMax => VignetteMaxAlpha;
+        public float VignetteStrong => VignetteStrongAlpha;
+
+        /// <summary>Kenar kararmasının şu anki alfası.</summary>
+        public float VignetteAlpha => _vignetteImage != null ? _vignetteImage.color.a : 0f;
 
         public void Build()
         {
@@ -71,7 +78,7 @@ namespace MiniGames.Knucklebones
                 new Vector2(0f, -24f), new Vector2(700f, 50f));
 
             // Kontrol ipucu
-            TrainingHUDBuilder.CreateText(
+            _controlsText = TrainingHUDBuilder.CreateText(
                 "ControlsHint", root,
                 "Fare / Sağ Çubuk: Nişan Al  •  Sol Tık / RT (basılı tut, bırak): Aşığı Fırlat  •  H / Menu: Kurallar  •  Tab / View: Çıkış",
                 22f, FontStyles.Normal, new Color(1f, 1f, 1f, 0.82f),
@@ -80,6 +87,14 @@ namespace MiniGames.Knucklebones
                 new Vector2(0f, 18f), new Vector2(1500f, 40f));
 
             BuildPowerBar(root);
+
+            // Etkileşim istemi (Chapter II bahçe geçişi: "[E] Kapıdan geç")
+            _promptText = TrainingHUDBuilder.CreateText(
+                "PromptText", root, "", 32f, FontStyles.Bold, new Color(1f, 0.92f, 0.70f, 1f),
+                TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -120f), new Vector2(900f, 50f));
+            _promptText.gameObject.SetActive(false);
 
             // Banner (ortada, sıcak yazı)
             _bannerText = TrainingHUDBuilder.CreateText(
@@ -103,7 +118,7 @@ namespace MiniGames.Knucklebones
                 Vector2.zero, Vector2.zero);
             _subtitlePanel.SetActive(false);
 
-            // Tam ekran kararma ve ara yazı (uyku vakti epilogu). En son eklenir: her şeyin üstünde kalır.
+            // Tam ekran kararma (divana geçiş) ve ara yazı (bahçe geçişi). En son eklenir: her şeyin üstünde kalır.
             RectTransform fade = TrainingHUDBuilder.CreatePanel(
                 "Fade", root,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
@@ -213,6 +228,21 @@ namespace MiniGames.Knucklebones
             if (_scoreText != null) _scoreText.text = text;
         }
 
+        /// <summary>Alttaki kontrol ipucu satırını değiştirir (bahçe geçişinde yürüme kontrolleri).</summary>
+        public void SetControlsHint(string text)
+        {
+            if (_controlsText != null) _controlsText.text = text ?? string.Empty;
+        }
+
+        /// <summary>Ortanın altında etkileşim istemi; null/boş gizler.</summary>
+        public void SetPrompt(string text)
+        {
+            if (_promptText == null) return;
+            bool show = !string.IsNullOrEmpty(text);
+            if (show) _promptText.text = text;
+            if (_promptText.gameObject.activeSelf != show) _promptText.gameObject.SetActive(show);
+        }
+
         public void SetTurn(string text)
         {
             if (_turnText != null) _turnText.text = text;
@@ -269,6 +299,15 @@ namespace MiniGames.Knucklebones
             if (_vignetteImage == null) return;
             Color c = _vignetteImage.color;
             c.a = Mathf.Clamp01(value01) * VignetteMaxAlpha;
+            _vignetteImage.color = c;
+        }
+
+        /// <summary>Kenar kararmasını doğrudan alfa olarak ayarlar (en fazla VignetteStrong).</summary>
+        public void SetVignetteAlpha(float alpha)
+        {
+            if (_vignetteImage == null) return;
+            Color c = _vignetteImage.color;
+            c.a = Mathf.Clamp(alpha, 0f, VignetteStrongAlpha);
             _vignetteImage.color = c;
         }
 

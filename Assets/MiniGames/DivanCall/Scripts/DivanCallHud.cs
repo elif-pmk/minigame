@@ -16,7 +16,13 @@ namespace MiniGames.DivanCall
         public const string SpeakerThought = "<color=#B9C8FF><i>Şehzade (içinden)</i></color>\n";
         public const string SpeakerEmperor = "<color=#F2D27A><b>İmparator</b></color>\n";
         public const string SpeakerFather = "<color=#E89A8A><b>Baban</b></color>\n";
-        public const string SpeakerBrother = "<color=#9FD49A><b>Ağabeyin</b></color>\n";
+        // Chapter II: evde kalan tek ağabey = Chapter I'in küçük ağabeyi (lacivert kaftan) — aynı renk
+        public const string SpeakerBrother = "<color=#9DB8F0><b>Ağabeyin</b></color>\n";
+        // Chapter I: iki ağabey (büyük = yeşil kaftan, babayla sefere gider; küçük = lacivert kaftan, evde kalır)
+        public const string SpeakerElderBrother = "<color=#9FD49A><b>Büyük ağabeyin</b></color>\n";
+        public const string SpeakerYoungerBrother = "<color=#9DB8F0><b>Küçük ağabeyin</b></color>\n";
+        public const string SpeakerScribe = "<color=#D9C7A0><b>Kâtip</b></color>\n";
+        public const string SpeakerAga = "<color=#C9B79A><b>Divan ağası</b></color>\n";
         public const string SpeakerVizier = "<color=#8FD0CF><b>Vezir</b></color>\n";
         public const string SpeakerDivan = "<color=#D8C8B0><b>Divan</b></color>\n";
 

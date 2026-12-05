@@ -14,7 +14,8 @@ namespace MiniGames.HaremWalk
     ///  - Akşam (ToPrinceRoom, Aşık Kemiği'nden sonra): bahçe kapısı → avlu → kemer → koridor → kol A'nın kuzey ucundaki
     ///    şehzadenin odası kapısı → PrinceRoom.
     ///  - Chapter II sabahı (ToTraining): şehzadenin odası kapısı → kol A (fısıldaşan üvey kardeşler) → kemer → avlu
-    ///    (şadırvanda öz kardeş) → bahçe kapısı → Okçuluk (talimhane; "story_chain"="ch2" bırakılır).
+    ///    (şadırvanda öz kardeş) → bahçe kapısı → saray bahçesi (Aşık Kemiği, geçiş modu "knucklebones_mode"="ch2_pass")
+    ///    → abinin kapısı → Okçuluk (talimhane; "story_chain"="ch2" bahçe sahnesi bırakır).
     /// Yolda oyuncuyu durdurmayan küçük anlar vardır (yanından geçince bir satır altyazı + basit animasyon).
     /// Bahçe kapısı ve şehzadenin odası kapısı mekânda yok; düz duvara çalışma zamanında kurulur (HaremWalkDoor).
     /// Mekândaki konumlar Blender koordinatlarıyla (tools/locations/HaremCorridor.py) yazılır ve üç işaretçiden
@@ -45,7 +46,11 @@ namespace MiniGames.HaremWalk
         private HaremWalkRoute.Route _route;
         private string _targetScene;
         private string _targetId;
-        private bool Evening => _route == HaremWalkRoute.Route.ToPrinceRoom;
+        private bool Evening => _route == HaremWalkRoute.Route.ToPrinceRoom || ToEntrance || FromEntrance;
+        // Ch1 akşamı: bahçe kapısından girip kol A'nın güney ucundaki harem ana kapısından (Door_Entrance) Mabeyn'e çıkış.
+        private bool ToEntrance => _route == HaremWalkRoute.Route.ToHaremEntrance;
+        // Mabeyn'den ana kapıdan girip kol A'yı kuzeye yürüyerek şehzadenin odasına gidiş.
+        private bool FromEntrance => _route == HaremWalkRoute.Route.FromEntranceToPrinceRoom;
         // Chapter II sabahı (gündüz ışığı; odadan talimhaneye). Evening false olduğu için ışık/ses gündüz dalından gelir.
         private bool Morning => _route == HaremWalkRoute.Route.ToTraining;
         // Chapter II akşamı (DivanCall'dan sonra): aynı akşam rotası, birkaç satır farklı.
@@ -101,6 +106,7 @@ namespace MiniGames.HaremWalk
         private HaremWalkHud _hud;
         private HaremWalkDoor _gardenDoor;
         private HaremWalkDoor _princeDoor;
+        private HaremWalkDoor _entranceDoor;
         private HaremWalkDoor _goalDoor;
         private Vector3 _goalStand;
         private Transform _guide;
@@ -178,7 +184,7 @@ namespace MiniGames.HaremWalk
         {
             HaremWalkRoute.Consume(out _route, out _targetScene, out _targetId);
             // Anahtarı yalnızca okuruz; PrinceRoom açılınca kendisi okuyup siler.
-            _ch2Evening = Evening && PlayerPrefs.GetString(PrinceRoomModeKey, string.Empty) == "ch2_night";
+            _ch2Evening = Evening && !ToEntrance && PlayerPrefs.GetString(PrinceRoomModeKey, string.Empty) == "ch2_night";
 
             LoadWorld();
             ConfigureAtmosphere();
@@ -400,36 +406,42 @@ namespace MiniGames.HaremWalk
                 sun = sunGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
             }
-            sun.shadows = LightShadows.Soft;
-            RenderSettings.sun = sun;
+            // Hikâye gün saati (StoryTimeOfDay): rota zincirdeki yeri belirler. Pusula: Blender +Y kuzey, +X doğu
+            // (akşam güneşi batıdan, avlunun batı duvarının üstünden). Koridorlar çatı altında: ortam biraz kısık.
+            _tod = StoryTimeOfDay.Get(TimeOfDayStage());
+            StoryTimeOfDay.Apply(sun, _tod, YawOf(Dir(new Vector2(0f, 1f))));
+            StoryTimeOfDay.ApplyAmbient(_tod, CorridorAmbient);
+            StoryTimeOfDay.ApplyFog(_tod, 0.6f);
+            if (!Evening) sun.intensity = _tod.SunIntensity * 0.8f;
 
-            if (!Evening)
+            if (_tod.Warmth < 0.6f)
             {
-                // Saklambaç'taki gündüz ışığı
-                RenderSettings.fog = false;
-                LocationAtmosphere.SetAmbient(new Color(0.40f, 0.37f, 0.33f, 1f));
-                sun.color = new Color(1f, 0.95f, 0.84f, 1f);
-                sun.intensity = 1.1f;
-                sun.transform.rotation = Quaternion.Euler(58f, -25f, 0f);
                 if (daySkybox != null) RenderSettings.skybox = daySkybox;
-                return;
             }
+            else if (eveningSkybox != null)
+            {
+                RenderSettings.skybox = eveningSkybox;
+            }
+        }
 
-            // Alacakaranlık: batıdan, ufkun hemen üstünden kızıl güneş; mavi-mor ortam; hafif pus
-            LocationAtmosphere.SetAmbient(new Color(0.15f, 0.14f, 0.21f, 1f), 1.5f, 0.35f);
-            Vector3 east = Dir(new Vector2(1f, 0f));
-            Vector3 rays = east * Mathf.Cos(7f * Mathf.Deg2Rad) + Vector3.down * Mathf.Sin(7f * Mathf.Deg2Rad);
-            rays = Quaternion.Euler(0f, 18f, 0f) * rays;
-            sun.transform.rotation = Quaternion.LookRotation(rays, Vector3.up);
-            sun.color = new Color(1f, 0.50f, 0.28f, 1f);
-            sun.intensity = 0.75f;
-            sun.shadowStrength = 0.85f;
-            if (eveningSkybox != null) RenderSettings.skybox = eveningSkybox;
+        private const float CorridorAmbient = 0.85f;   // Saklambaç ile aynı
+        private StoryTimeOfDay.Preset _tod;
 
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = new Color(0.20f, 0.15f, 0.20f, 1f);
-            RenderSettings.fogDensity = 0.012f;
+        /// <summary>
+        /// Rota → gün saati: ToTraining (Ch2) sabah · ToGarden ikindi · ToHaremEntrance altın saat (alçak, turuncu) ·
+        /// FromEntranceToPrinceRoom gece başı (Ch2: gece) · ToPrinceRoom (yedek) gece başı.
+        /// </summary>
+        private StoryTimeOfDay.Stage TimeOfDayStage()
+        {
+            switch (_route)
+            {
+                case HaremWalkRoute.Route.ToTraining: return StoryTimeOfDay.Stage.Morning;
+                case HaremWalkRoute.Route.ToHaremEntrance: return StoryTimeOfDay.Stage.GoldenLow;
+                case HaremWalkRoute.Route.FromEntranceToPrinceRoom:
+                    return _ch2Evening ? StoryTimeOfDay.Stage.Night : StoryTimeOfDay.Stage.EarlyNight;
+                case HaremWalkRoute.Route.ToPrinceRoom: return StoryTimeOfDay.Stage.EarlyNight;
+                default: return StoryTimeOfDay.Stage.Afternoon;
+            }
         }
 
         private void SetupCamera()
@@ -444,7 +456,8 @@ namespace MiniGames.HaremWalk
             }
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = 70f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, Evening ? LocationAtmosphere.PostFx.Warm : LocationAtmosphere.PostFx.Day);
+            StoryTimeOfDay.ApplyBackground(mainCamera, _tod);
+            StoryTimeOfDay.ApplyPostFx(mainCamera, _tod);
         }
 
         private void BuildLamps()
@@ -475,18 +488,10 @@ namespace MiniGames.HaremWalk
                 Light l = go.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.shadows = LightShadows.None;
-                if (Evening)
-                {
-                    l.color = new Color(1f, 0.66f, 0.36f, 1f);
-                    l.intensity = 2.1f;
-                    l.range = 6.5f;
-                }
-                else
-                {
-                    l.color = new Color(1f, 0.72f, 0.42f, 1f);
-                    l.intensity = 1.6f;
-                    l.range = 6f;
-                }
+                // Gündüz kısık, akşama doğru yanar (StoryTimeOfDay kandil çarpanı; Saklambaç ile aynı taban).
+                l.color = Color.Lerp(new Color(1f, 0.72f, 0.42f, 1f), new Color(1f, 0.66f, 0.36f, 1f), _tod.Lamps);
+                l.intensity = 2.1f * StoryTimeOfDay.LampFactor(_tod, 0.4f);
+                l.range = Mathf.Lerp(6f, 6.5f, _tod.Lamps);
             }
         }
 
@@ -567,7 +572,15 @@ namespace MiniGames.HaremWalk
             _princeDoor = HaremWalkDoor.Create("HW_PrinceRoomDoor", pPoint, pOut, wood, stone, metal,
                 new Color(0.62f, 0.36f, 0.16f), new Color(1f, 0.66f, 0.34f), 2.0f, root);
 
-            _goalDoor = Evening ? _princeDoor : _gardenDoor;
+            // Harem ana kapısı: kol A'nın güney ucundaki düz duvar (y = 0), koridora (kuzeye) bakar. Mekândaki Door_Entrance
+            // kutusu duvarın içindedir; kanatlı çalışma zamanı kapısı onun önüne konur.
+            Vector3 eOut;
+            Vector3 ePoint = FindWall(new Vector2(0f, 3.0f), 1.8f, new Vector2(0f, -1f), 6f, new Vector2(0f, 0f), out eOut);
+            _entranceDoor = HaremWalkDoor.Create("HW_EntranceDoor", ePoint, eOut, wood, stone, metal,
+                new Color(0.80f, 0.70f, 0.50f), new Color(1f, 0.90f, 0.70f), 1.6f, root);
+
+            // Her kapı tek yere açılır: bahçe kapısı → saray bahçesi, oda kapısı → PrinceRoom, ana kapı → Mabeyn.
+            _goalDoor = ToEntrance ? _entranceDoor : (Evening ? _princeDoor : _gardenDoor);
             _goalStand = _goalDoor.FrontPoint(0.85f);
         }
 
@@ -586,7 +599,13 @@ namespace MiniGames.HaremWalk
 
             Vector3 spawn;
             Vector3 facing;
-            if (Evening)
+            if (FromEntrance)
+            {
+                // Mabeyn'den harem ana kapısından yeni girdin: kapı arkanda, kol A önünde (kuzeye).
+                spawn = _entranceDoor.FrontPoint(1.05f);
+                facing = _entranceDoor.transform.forward;
+            }
+            else if (Evening)
             {
                 // Bahçe kapısından yeni girdin: kapı arkanda, avluya bakıyorsun.
                 spawn = _gardenDoor.FrontPoint(1.05f);
@@ -941,8 +960,9 @@ namespace MiniGames.HaremWalk
             Material brass = LocMaterial("gold", new Color(0.78f, 0.62f, 0.30f), 0.5f);
 
             // 0) Lala: oyuncuyla birlikte bahçe kapısından girdi, birkaç adım arkadan izler.
-            Transform gd = _gardenDoor.transform;
-            Vector3 lalaPos = gd.position + gd.forward * 0.75f + gd.right * 0.85f;
+            // (Ch1 divan yolunda Lala önden gider: oyuncunun birkaç adım ilerisinde başlar.)
+            Transform gd = (FromEntrance ? _entranceDoor : _gardenDoor).transform;
+            Vector3 lalaPos = gd.position + gd.forward * (ToEntrance ? 2.4f : 0.75f) + gd.right * (ToEntrance ? 0.6f : 0.85f);
             lalaPos.y = _groundY;
             _lala = Grounded(HaremWalkFigure.Create("Lala", lalaPos, 1.75f, new Color(0.36f, 0.13f, 0.24f), Skin,
                 new Color(0.93f, 0.88f, 0.76f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
@@ -1081,7 +1101,7 @@ namespace MiniGames.HaremWalk
                 _legs.Add(new Leg
                 {
                     Objective = "Talimhaneye git",
-                    Detail = "Talimhane bahçenin ardında. Şadırvanın ötesindeki kapıdan çık.",
+                    Detail = "Bahçeden geç; talimhane abinin kapısının ardında. Önce şadırvanın ötesindeki bahçe kapısından çık.",
                     Hint = "(Bahçe kapısı avlunun öbür ucunda, şadırvanın ardında.)",
                     Target = goal,
                     PassRule = 0
@@ -1110,6 +1130,36 @@ namespace MiniGames.HaremWalk
                     Objective = "Bahçe kapısına git",
                     Detail = "Şadırvanın ardındaki kapı saray bahçesine açılıyor.",
                     Hint = "(Bahçe kapısı avlunun öbür ucunda, şadırvanın ardında.)",
+                    Target = goal,
+                    PassRule = 0
+                });
+            }
+            else if (ToEntrance)
+            {
+                _legs.Add(new Leg
+                {
+                    Objective = "Divana git",
+                    Detail = "Lala'yı izle: avludan geç, karşıdaki kemerden koridora gir.",
+                    Hint = "(Avlunun karşısındaki kemer koridora açılıyor.)",
+                    Target = new Vector2(1.2f, CourtArchY),
+                    PassRule = 1
+                });
+                _legs.Add(new Leg
+                {
+                    Objective = "Divana git",
+                    Detail = "Koridoru güneye yürü; harem kapısı en uçta. Oradan Mabeyn'e, divana geçilir.",
+                    Hint = "(Harem kapısı koridorun güney ucunda.)",
+                    Target = goal,
+                    PassRule = 0
+                });
+            }
+            else if (FromEntrance)
+            {
+                _legs.Add(new Leg
+                {
+                    Objective = "Uyku vakti — odana git",
+                    Detail = "Koridoru kuzeye yürü. Odan, koridorun sonundaki kapı.",
+                    Hint = "(Odan koridorun kuzey ucundaki kapı.)",
                     Target = goal,
                     PassRule = 0
                 });
@@ -1163,20 +1213,29 @@ namespace MiniGames.HaremWalk
 
             if (Evening)
             {
-                // Bahçe kapısı arkanda kapanır.
-                _gardenDoor.SetOpenImmediate(40f);
+                // Giriş kapısı (bahçe kapısı ya da harem ana kapısı) arkanda kapanır.
+                HaremWalkDoor behind = FromEntrance ? _entranceDoor : _gardenDoor;
+                behind.SetOpenImmediate(40f);
                 _hud.FadeTo(0f, 1.1f);
                 yield return new WaitForSeconds(0.35f);
-                _gardenDoor.SwingTo(0f, 0.8f);
+                behind.SwingTo(0f, 0.8f);
                 yield return new WaitForSeconds(0.8f);
-                PlayAt(HaremWalkAudio.DoorThud, _gardenDoor.Center, 0.9f);
+                PlayAt(HaremWalkAudio.DoorThud, behind.Center, 0.9f);
                 LockPlayer(false);
                 _started = true;
                 yield return new WaitForSeconds(0.4f);
-                _lalaFollow = true;
+                if (!ToEntrance) _lalaFollow = true;
                 if (_sfx != null) _sfx.PlayOneShot(HaremWalkAudio.DistantCall, 0.7f);
                 _hud.ShowAmbient("(Uzaktan yatsı ezanı yükseliyor.)", 4.5f);
                 yield return new WaitForSeconds(0.9f);
+                if (ToEntrance)
+                {
+                    // Lala önden gider (avlu → kemer → kol A → harem kapısı); oyuncu izler.
+                    Say(SpeakerLala + "“Çabuk şehzadem, hünkâr bekletilmez.”", 3.2f, _lala);
+                    _lala.WalkPath(3.3f, OnGround(W(16.8f, 8.3f)), OnGround(W(6.5f, 8.3f)), OnGround(W(3.2f, CourtArchY)),
+                        OnGround(W(0.2f, 9.8f)), OnGround(W(0.2f, 2.4f)), OnGround(W(-0.75f, 1.6f)));
+                    yield break;
+                }
                 Say(SpeakerLala + (_ch2Evening
                         ? "“Haydi şehzadem. Baban da ağabeyin de şafakta yola çıkacak; sen de erken yat.”"
                         : "“Haydi şehzadem, odana kadar ben de geliyorum. Oyalanmak yok.”"), 3.4f, _lala);
@@ -1284,7 +1343,9 @@ namespace MiniGames.HaremWalk
                 Vector3 to = _goalDoor.Center - mainCamera.transform.position;
                 near = Vector3.Dot(mainCamera.transform.forward, to.normalized) > 0.3f;
             }
-            _hud.SetPrompt(near ? GameInput.Hint("[E] Kapıyı aç", "[X] Kapıyı aç") : null);
+            // Her kapı tek yere açılır; istem nereye gittiğini söyler.
+            string label = ToEntrance ? "Harem kapısı" : (Evening ? "Odana gir" : "Bahçe kapısı");
+            _hud.SetPrompt(near ? GameInput.Hint("[E] " + label, "[X] " + label) : null);
             if (near && GameInput.InteractPressed && !MissionBriefing.BlocksInput)
             {
                 StartCoroutine(FinishRoutine());
@@ -1317,7 +1378,7 @@ namespace MiniGames.HaremWalk
             _hud.SetCrosshairVisible(false);
             if (_guide != null) _guide.gameObject.SetActive(false);
             LockPlayer(true);
-            ObjectiveHUD.Set(Evening ? "Odana giriyorsun" : (Morning ? "Talimhaneye çıkıyorsun" : "Bahçeye çıkıyorsun"), "");
+            ObjectiveHUD.Set(ToEntrance ? "Harem kapısından çıkıyorsun" : (Evening ? "Odana giriyorsun" : "Bahçeye çıkıyorsun"), "");
 
             PlayAt(HaremWalkAudio.DoorCreak, _goalDoor.Center, 0.9f);
 
@@ -1380,14 +1441,21 @@ namespace MiniGames.HaremWalk
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
+            if (Morning)
+            {
+                // Talimhane bahçenin ardında: önce saray bahçesi (Aşık Kemiği mekânı, geçiş modu), oradan abinin
+                // kapısıyla Okçuluk. "story_chain"="ch2" bahçe sahnesi Okçuluk'u açarken bırakılır.
+                HaremWalkRoute.EnterTrainingThroughGarden(_targetScene, _targetId);
+                return;
+            }
+            if (ToEntrance)
+            {
+                // Harem ana kapısı yalnızca Mabeyn'e açılır (harem → divan). divan_mode'u Aşık Kemiği bırakmıştır.
+                HaremWalkRoute.EnterMabeyn("harem", "divan", _targetScene, _targetId, "ch1_evening");
+                return;
+            }
             if (!string.IsNullOrEmpty(_targetScene) && Application.CanStreamedLevelBeLoaded(_targetScene))
             {
-                if (Morning)
-                {
-                    // Okçuluk (Elif) hikâyeden açıldığını bilsin: bitince hub yerine Kılıç'a geçer.
-                    PlayerPrefs.SetString(HaremWalkRoute.StoryChainKey, HaremWalkRoute.StoryChainCh2);
-                    PlayerPrefs.Save();
-                }
                 MiniGameSession.EnterMiniGame(_targetScene, _targetId, MiniGameSession.ReturnSceneName,
                     MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
                 return;

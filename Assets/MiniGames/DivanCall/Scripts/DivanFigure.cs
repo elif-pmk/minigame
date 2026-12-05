@@ -13,13 +13,20 @@ namespace MiniGames.DivanCall
         Vizier,
         Scribe,
         Notable,
-        Lala
+        Lala,
+        /// <summary>
+        /// Küçük ağabey (Ahır'daki gibi lacivert kaftan, kırmızı börk, kuşakta hançer). Chapter I'de sakalsız genç (1.58);
+        /// Chapter II'de (altı yıl sonra) evde kalan tek ağabey: kısa sakallı, 1.78. Babayla sefere giden büyük ağabey
+        /// (yeşil kaftan) dönmedi.
+        /// </summary>
+        YoungerBrother
     }
 
     /// <summary>
     /// Divan sahnesinin prosedürel insan figürü. Ahır'daki (StableFigure) kapsül gövde + küre baş üslubunun aynısı; lord baba
     /// (koyu kırmızı kaftan, kürk yaka, sorguçlu kavuk) ve ağabey (yeşil kaftan, beyaz kavuk, belde kılıç) aynı renk ve
-    /// biçimdedir ki oyuncu onları tanısın. Altı yıl geçtiği için ağabeyin artık kısa sakalı var.
+    /// biçimdedir ki oyuncu onları tanısın. Chapter II'deki ağabey, Chapter I'in küçük ağabeyidir (lacivert kaftan, kırmızı börk,
+    /// hançer); altı yıl geçtiği için artık kısa sakalı var.
     /// Eklenenler: İmparator (babadan iri; ak/altın kaftan, samur kürklü üst kaftan, kallavi kavuk, çift sorguç),
     /// kapıkulu (ak börk + yatırma, teber), vezir, kâtip (rahle başında bağdaş), divan ağaları ve Lala.
     /// Yürür (yol noktalarında yükseklik de izlenir: basamak inebilir), oturur / ayağa kalkar, konuşurken başını sallar,
@@ -50,6 +57,7 @@ namespace MiniGames.DivanCall
         private float _armHold, _armHoldTarget;
         private float _armHoldAngle = -70f;
         private float _seed;
+        private bool _young;
 
         // Oturma: 1 = oturuyor (bacaklar önde, gövde kalça hizasına inmiş), 0 = ayakta.
         private float _sit, _sitTarget, _sitSpeed = 1f;
@@ -66,16 +74,27 @@ namespace MiniGames.DivanCall
 
         public static DivanFigure Create(string name, DivanFigureStyle style, Vector3 groundPos, Transform parent, int variant = 0)
         {
+            return Create(name, style, groundPos, parent, variant, false);
+        }
+
+        /// <summary>
+        /// young = Chapter I (altı yıl önce): ağabeyler sakalsız ve Ahır'daki boylarında (büyük 1.74, küçük 1.58),
+        /// babanın sakalı daha kısa ve koyu. false iken görünüm Chapter II'deki ile birebir aynıdır.
+        /// </summary>
+        public static DivanFigure Create(string name, DivanFigureStyle style, Vector3 groundPos, Transform parent, int variant, bool young)
+        {
             GameObject go = new GameObject(name);
             if (parent != null) go.transform.SetParent(parent, true);
             go.transform.position = groundPos;
             DivanFigure f = go.AddComponent<DivanFigure>();
             f._seed = Random.Range(0f, 10f);
+            f._young = young;
             switch (style)
             {
                 case DivanFigureStyle.Emperor: f._h = 1.94f; break;
                 case DivanFigureStyle.Lord: f._h = 1.86f; break;
-                case DivanFigureStyle.ElderBrother: f._h = 1.80f; break;
+                case DivanFigureStyle.ElderBrother: f._h = young ? 1.74f : 1.80f; break;
+                case DivanFigureStyle.YoungerBrother: f._h = young ? 1.58f : 1.78f; break;
                 case DivanFigureStyle.Kapikulu: f._h = 1.80f; break;
                 case DivanFigureStyle.Vizier: f._h = 1.74f; break;
                 case DivanFigureStyle.Scribe: f._h = 1.66f; break;
@@ -120,13 +139,20 @@ namespace MiniGames.DivanCall
                     robe = new Color(0.50f, 0.10f, 0.11f); robeDark = new Color(0.30f, 0.06f, 0.07f);
                     sash = new Color(0.80f, 0.62f, 0.24f); legs = new Color(0.20f, 0.12f, 0.08f);
                     hatMain = new Color(0.95f, 0.93f, 0.88f); hatAccent = new Color(0.80f, 0.62f, 0.24f);
-                    beard = new Color(0.24f, 0.18f, 0.14f); hasBeard = true;
+                    beard = _young ? new Color(0.20f, 0.14f, 0.11f) : new Color(0.24f, 0.18f, 0.14f); hasBeard = true;
                     break;
                 case DivanFigureStyle.ElderBrother:
                     robe = new Color(0.16f, 0.34f, 0.24f); robeDark = new Color(0.10f, 0.22f, 0.15f);
                     sash = new Color(0.72f, 0.56f, 0.24f); legs = new Color(0.18f, 0.12f, 0.08f);
                     hatMain = new Color(0.93f, 0.91f, 0.85f); hatAccent = new Color(0.16f, 0.34f, 0.24f);
-                    beard = new Color(0.20f, 0.14f, 0.10f); hasBeard = true;
+                    beard = new Color(0.20f, 0.14f, 0.10f); hasBeard = !_young;
+                    break;
+                case DivanFigureStyle.YoungerBrother:
+                    // Ahır'daki küçük ağabeyin renkleri; Chapter II'de kısa sakallı
+                    robe = new Color(0.16f, 0.22f, 0.45f); robeDark = new Color(0.10f, 0.14f, 0.30f);
+                    sash = new Color(0.85f, 0.75f, 0.50f); legs = new Color(0.18f, 0.12f, 0.08f);
+                    hatMain = new Color(0.62f, 0.12f, 0.12f); hatAccent = new Color(0.85f, 0.75f, 0.50f);
+                    beard = new Color(0.20f, 0.14f, 0.10f); hasBeard = !_young;
                     break;
                 case DivanFigureStyle.Emperor:
                     robe = new Color(0.92f, 0.86f, 0.70f); robeDark = new Color(0.62f, 0.44f, 0.16f);
@@ -246,6 +272,11 @@ namespace MiniGames.DivanCall
                         new Vector3(-H * 0.135f, H * 0.6f, H * 0.09f), new Vector3(20f, 0f, -8f), new Vector3(H * 0.07f, H * 0.012f, H * 0.012f), sashMat);
                     break;
                 }
+                case DivanFigureStyle.YoungerBrother:
+                    // Kuşakta hançer (Ahır'daki gibi)
+                    TrainingVisualUtils.CreatePart("Dagger", PrimitiveType.Cube, _visual,
+                        new Vector3(H * 0.05f, H * 0.52f, H * 0.11f), new Vector3(0f, 0f, 25f), new Vector3(H * 0.022f, H * 0.12f, H * 0.02f), sashMat);
+                    break;
                 case DivanFigureStyle.Kapikulu:
                 {
                     // Kırmızı dolama (üst kaftan) arkada, elde teber
@@ -309,7 +340,8 @@ namespace MiniGames.DivanCall
             if (hasBeard)
             {
                 // Ağabeyin sakalı kısa, İmparator ve vezirinki uzun
-                float len = style == DivanFigureStyle.ElderBrother ? 0.6f
+                float len = style == DivanFigureStyle.ElderBrother || style == DivanFigureStyle.YoungerBrother ? 0.6f
+                    : (_young && style == DivanFigureStyle.Lord) ? 0.85f
                     : (style == DivanFigureStyle.Emperor || style == DivanFigureStyle.Vizier || style == DivanFigureStyle.Lala ? 1.25f : 1f);
                 TrainingVisualUtils.CreatePart("Beard", PrimitiveType.Sphere, _headPivot,
                     new Vector3(0f, H * (0.035f - 0.012f * len), H * 0.04f), Vector3.zero,
@@ -371,6 +403,13 @@ namespace MiniGames.DivanCall
                         new Vector3(0f, H * 0.135f, 0f), Vector3.zero, new Vector3(H * 0.15f, H * 0.1f, H * 0.15f), hatMat);
                     TrainingVisualUtils.CreatePart("KavukTop", PrimitiveType.Cylinder, _headPivot,
                         new Vector3(0f, H * 0.175f, 0f), Vector3.zero, new Vector3(H * 0.065f, H * 0.025f, H * 0.065f), hatAccentMat);
+                    break;
+                case DivanFigureStyle.YoungerBrother:
+                    // Kırmızı börk + altın bant (Ahır'daki gibi)
+                    TrainingVisualUtils.CreatePart("Bork", PrimitiveType.Cylinder, _headPivot,
+                        new Vector3(0f, H * 0.15f, -H * 0.01f), new Vector3(-6f, 0f, 0f), new Vector3(H * 0.11f, H * 0.06f, H * 0.11f), hatMat);
+                    TrainingVisualUtils.CreatePart("BorkBand", PrimitiveType.Cylinder, _headPivot,
+                        new Vector3(0f, H * 0.105f, 0f), Vector3.zero, new Vector3(H * 0.118f, H * 0.012f, H * 0.118f), hatAccentMat);
                     break;
                 case DivanFigureStyle.Kapikulu:
                     // Ak börk: uzun beyaz keçe, önde altın kaşıklık, arkaya sarkan yatırma
