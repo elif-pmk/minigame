@@ -383,6 +383,7 @@ namespace MiniGames.PickpocketAndPlague
             SplitVoice(voice, out string speaker, out string line);
             PickpocketPlagueFigure figure = environment.CrowdVoice(supporter, speaker.Contains("Kadın"));
             if (figure != null) figure.TalkFor(3.6f);
+            environment.FeltTalk(figure, 3.6f);
             _hud.ShowSubtitle(speaker, line, 4f, CrowdHex);
             yield return new WaitForSeconds(4.1f);
         }
@@ -426,6 +427,7 @@ namespace MiniGames.PickpocketAndPlague
             {
                 yield return LookCamera(doc.transform.position + Vector3.up * 1.35f, 0.7f);
                 doc.TalkFor(4.5f);
+                environment.FeltTalk(doc, 4.5f);
             }
             PlaySfx("cough_" + (1 + (_consultIndex % 3)), 0.25f);
             _hud.ShowSubtitle(c.DoctorName, c.Body, 120f, DoctorHex);
@@ -458,6 +460,7 @@ namespace MiniGames.PickpocketAndPlague
             {
                 doc.Nod(0.9f);
                 doc.TalkFor(3f);
+                environment.FeltTalk(doc, 3f);
             }
             _hud.ShowSubtitle(c.DoctorName, opt.OutcomeText, 3.6f, DoctorHex);
             StartCoroutine(AfterConsultRoutine());

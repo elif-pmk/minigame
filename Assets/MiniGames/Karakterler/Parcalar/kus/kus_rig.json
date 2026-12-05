@@ -1,0 +1,51 @@
+{
+  "character": "kus",
+  "displayName": "Kuş (kumru)",
+  "pixelsPerUnit": 700,
+  "seated": false,
+  "kind": "quadruped",
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.01531
+      ],
+      "tip": [
+        0,
+        0.01531
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.01531
+      ],
+      "tip": [
+        -0.11368,
+        0.22786
+      ],
+      "pivot": [
+        0.43527,
+        0.07617
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [],
+    "armL": [],
+    "legR": [],
+    "legL": []
+  }
+}

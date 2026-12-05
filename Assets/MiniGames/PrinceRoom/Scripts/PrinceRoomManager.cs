@@ -2,6 +2,7 @@ using System.Collections;
 using Game.Core;
 using Game.Locations;
 using MiniGames.HaremWalk;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.PrinceRoom
@@ -75,6 +76,8 @@ namespace MiniGames.PrinceRoom
         private PrinceRoomHud _hud;
         private PrinceRoomAudio _audio;
         private PrinceRoomLala _lala;
+        // Keçe rig'ler (yer tutucu figürlerin 3D görselleri gizlenir; yürüme/konuşma mantığı aynen sürer)
+        private FeltCharacterView _lalaFelt, _brotherFelt;
 
         private FirstPersonController _player;
         private Vector3 _lastPlayerPos;
@@ -131,11 +134,17 @@ namespace MiniGames.PrinceRoom
             if (_mode == Mode.Ch2Morning)
             {
                 _brother = PrinceRoomLala.CreateBrother(transform, _env.LalaPos, _env.BedApproach);
+                // Ağabey (Chapter I'in küçük ağabeyi, altı yıl sonra; ~1.78) → Abi2. Erken sabah, oda loş.
+                _brotherFelt = FeltCharacters.Attach(_brother.transform, FeltCharacterId.Abi2, 1.78f);
+                if (_brotherFelt != null) _brotherFelt.SetBrightness(0.85f);
                 StartCoroutine(MorningRoutine());
                 return;
             }
 
             _lala = PrinceRoomLala.Create(transform, _env.LalaPos, _env.Spawn);
+            // Lala kapıda ayakta → bottom = 0: otomatik tam boy LalaAyakta. Gece, kandil ışığı.
+            _lalaFelt = FeltCharacters.Attach(_lala.transform, FeltCharacterId.Lala, 1.78f);
+            if (_lalaFelt != null) _lalaFelt.SetBrightness(0.6f);
             if (_mode == Mode.Ch2Night) BuildBrotherBow();
 
             StartCoroutine(FlowRoutine());
@@ -249,7 +258,7 @@ namespace MiniGames.PrinceRoom
             yield return new WaitForSeconds(0.3f);
 
             // Lala arkadan seslenir; şehzade ona döner (kısa, kilitli), sonra serbest kalır.
-            _lala.SetTalking(true);
+            LalaTalk(true);
             _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala + "“Şehzadem… Hayırlı geceler.”", 3.2f, false);
             yield return TurnPlayerTowards(_lala.transform.position, 1.4f);
             LockPlayer(false);
@@ -270,7 +279,7 @@ namespace MiniGames.PrinceRoom
                 yield return Say(PrinceRoomHud.SpeakerLala +
                     "“Kandili çok yakma, erkenden uyu. Ben kapının dışındayım.”", 3.8f, 4.0f);
             }
-            _lala.SetTalking(false);
+            LalaTalk(false);
             _lalaSpoken = true;
 
             // Kapı oyuncunun içinden geçmesin: oyuncu odanın içinde ve kanadın dönüş alanının dışında olana kadar bekle.
@@ -282,14 +291,14 @@ namespace MiniGames.PrinceRoom
                 if (!nudged && waited > 5f)
                 {
                     nudged = true;
-                    _lala.SetTalking(true);
+                    LalaTalk(true);
                     _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala + "“Haydi şehzadem, içeri geç de kapıyı örteyim.”", 3.5f);
                     ObjectiveHUD.Set("Odana geç", "Lala kapıyı örtmek için bekliyor.");
                 }
-                if (nudged && waited > 8.5f) _lala.SetTalking(false);
+                if (nudged && waited > 8.5f) LalaTalk(false);
                 yield return null;
             }
-            _lala.SetTalking(false);
+            LalaTalk(false);
             if (nudged) ObjectiveHUD.Set("Lala'yı dinle", "Kapıda seni uğurluyor.");
 
             // Lala döner, koridora birkaç adım atar; kapı ağır ağır kapanır.
@@ -575,7 +584,7 @@ namespace MiniGames.PrinceRoom
             yield return new WaitForSeconds(1.4f);
 
             // Ağabey kapıdan seslenir; gözler aralanır, kapanır, açılır.
-            _brother.SetTalking(true);
+            BrotherTalk(true);
             _hud.ShowSubtitle(PrinceRoomHud.SpeakerBrother + "“Kalk. Güneş çoktan doğdu.”", 3.0f);
             _hud.FadeTo(0.45f, 0.9f);
             yield return new WaitForSeconds(1.1f);
@@ -583,7 +592,7 @@ namespace MiniGames.PrinceRoom
             yield return new WaitForSeconds(0.7f);
             _hud.FadeTo(0f, 1.2f);
             yield return new WaitForSeconds(1.1f);
-            _brother.SetTalking(false);
+            BrotherTalk(false);
             _audio.Play("rustle", 0.9f);
 
             // Doğrul, yatağın kenarına otur, ayağa kalk ve kapıdaki ağabeye dön.
@@ -606,12 +615,12 @@ namespace MiniGames.PrinceRoom
             _state = State.Free;
             ObjectiveHUD.Set("Ağabeyini dinle", "Kapıda bekliyor.");
 
-            _brother.SetTalking(true);
+            BrotherTalk(true);
             yield return Say(PrinceRoomHud.SpeakerBrother +
                 "“Talimhanede bekliyorum. Geç kalırsan okları sen toplarsın.”", 3.8f, 4.0f);
             yield return Say(PrinceRoomHud.SpeakerBrother +
                 "“Bir de şu tahta atı artık kaldır. Çocuk değilsin.”", 3.4f, 3.6f);
-            _brother.SetTalking(false);
+            BrotherTalk(false);
             _lalaSpoken = true;
             _lalaDone = true;
             ObjectiveHUD.Set("Talimhaneye git", "Odadan çık; ağabeyin bekliyor.\nİstersen önce odana bir göz at.");
@@ -864,6 +873,20 @@ namespace MiniGames.PrinceRoom
             {
                 ObjectiveHUD.Set("Uyku vakti — yatağına yat", "Yorgana bak ve E / X'e bas.");
             }
+        }
+
+        /// <summary>Lala konuşur / susar (yer tutucu figür + keçe rig birlikte).</summary>
+        private void LalaTalk(bool talking)
+        {
+            if (_lala != null) _lala.SetTalking(talking);
+            if (_lalaFelt != null) _lalaFelt.SetTalking(talking);
+        }
+
+        /// <summary>Ağabey konuşur / susar (yer tutucu figür + keçe rig birlikte).</summary>
+        private void BrotherTalk(bool talking)
+        {
+            if (_brother != null) _brother.SetTalking(talking);
+            if (_brotherFelt != null) _brotherFelt.SetTalking(talking);
         }
 
         private static float YawTowards(Vector3 from, Vector3 to)

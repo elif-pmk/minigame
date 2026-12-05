@@ -1,6 +1,7 @@
 using System.Collections;
 using Game.Core;
 using Game.Story;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.WarCouncil
@@ -51,6 +52,11 @@ namespace MiniGames.WarCouncil
             _father = WarFigure.Create("Baba", WarFigureStyle.OldBey, FatherSeatPos, root);
             _father.FacePoint(_env.MapCenter, true);
             _father.SitCrossLegged(FatherSeatTop);
+            // Keçe Baba (ayakta rig): Visual makama indiği için bacaklar makamın içinde kalır, gövde minderin üstünde görünür.
+            // Şafakta atlıyken (SetMounted) atın önünde çizilsin; at yürürken adım atmasın (baba hiç yürümez).
+            FeltCharacterView fatherFelt = AttachFelt(_father, FeltCharacterId.Baba);
+            FeltDrawAbove(fatherFelt);
+            if (fatherFelt != null) fatherFelt.autoWalk = false;
             _nextCoughAt = Time.time + 14f;
         }
 

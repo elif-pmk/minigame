@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Story;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.WarCouncil
@@ -111,10 +112,24 @@ namespace MiniGames.WarCouncil
             _akinci1 = CampFigure("Akinci_A", WarFigureStyle.Soldier, akFire + new Vector3(-1.0f, 0f, 0.8f), root, 5, akFire);
             _akinci2 = CampFigure("Akinci_B", WarFigureStyle.Soldier, akFire + new Vector3(0.9f, 0f, 1.0f), root, 6, akFire);
 
-            // Şafakta Kır'ı tutan seyis (ordugâh girişinde görünmez)
-            _seyis = WarFigure.Create("Seyis", WarFigureStyle.Scout, _env.KirPos + new Vector3(0.9f, 0f, 1.4f), root, 0);
+            // Keçe rig'ler (eşleme: WarCouncilFelt.cs)
+            AttachFelt(_gA1, FeltCharacterId.Genc);
+            AttachFelt(_gA2, FeltCharacterId.Genc);
+            AttachFelt(_oldSipahi, FeltCharacterId.Buyuk);   // yaşlı asker
+            AttachFelt(_hekim, FeltCharacterId.Buyuk);
+            AttachFelt(_cook, FeltCharacterId.Buyuk);
+            AttachFelt(_boy, FeltCharacterId.Cocuk);         // saka çocuğu, ibrik görünür
+            AttachFelt(_brother1, FeltCharacterId.Genc);     // üvey kardeşler (yetişkin)
+            AttachFelt(_brother2, FeltCharacterId.Genc);
+            AttachFelt(_akinci1, FeltCharacterId.Genc);
+            AttachFelt(_akinci2, FeltCharacterId.Genc);
+
+            // Şafakta Kır'ı tutan seyis (ordugâh girişinde görünmez). 2D Kır yanını otağ kapısına (batıya) gösterdiği için
+            // seyis atın başında, kapı tarafında durur (doğu yanında dursa düz keçe atın arkasında kalırdı).
+            _seyis = WarFigure.Create("Seyis", WarFigureStyle.Scout, _env.KirPos + new Vector3(-0.9f, 0f, 1.4f), root, 0);
             _seyis.FacePoint(_env.KirPos + new Vector3(0f, 0f, 1.0f), true);
             _seyis.AddBlocker();
+            AttachFelt(_seyis, FeltCharacterId.Genc);
             _seyis.SetVisible(false);
 
             // --- Konuşmalar ---
@@ -538,6 +553,7 @@ namespace MiniGames.WarCouncil
 
             // Perde arkada kapanır; ışık gece iç mekânına döner
             _env.GoInterior();
+            SetFeltLight(FeltInterior);
             _lala.StopWalking();
             _lala.transform.position = _env.LalaPos;
             _lala.FacePoint(_env.MapCenter, true);

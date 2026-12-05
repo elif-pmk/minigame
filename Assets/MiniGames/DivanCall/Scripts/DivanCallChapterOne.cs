@@ -55,6 +55,7 @@ namespace MiniGames.DivanCall
             _elder = DivanFigure.Create("ElderBrother", DivanFigureStyle.ElderBrother, _env.EmptyBrotherPos, root, 0, true);
             _elder.FacePoint(B(1.4f, 23f), true);
             _elder.AddBlocker(0.3f);
+            AttachFelt(_elder, MiniGames.Karakterler.FeltCharacterId.Abi1);   // büyük ağabey (yeşil kaftan) → Abi1
         }
 
         // ------------------------------------------------------------------
@@ -308,6 +309,7 @@ namespace MiniGames.DivanCall
             yield return new WaitForSeconds(0.3f);
             yield return SayWait(DivanCallHud.SpeakerElderBrother, _elder, "“Surat asma. Senin de sıran gelir… acelesi yok.”", 3.6f, 0.2f);
             _elder.HoldArm(true, -118f);
+            FeltWave(_elder, 1.6f); // keçe rig'de saç karıştırma: kısa bir el hareketi
             yield return new WaitForSeconds(0.45f);
             StartCoroutine(RuffleHairCh1(1.1f));
             yield return SayWait(DivanCallHud.SpeakerElderBrother, _elder, "“Dönünce sana gerçek bir yay getiririm.”", 3.6f, 0.3f);

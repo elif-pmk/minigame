@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.FatherShadowParkour
@@ -223,6 +224,12 @@ namespace MiniGames.FatherShadowParkour
         private const float FatherLightBase = 2.6f;
         private float _fatherVis = 1f;
         private bool _fatherSeated;
+
+        // Babanın gölgesinin 2D keçe görünümü (Baba, koyu siluet); fener 3D kalır
+        private FeltCharacterView _fatherFelt;
+        private float _fatherFeltBaseY;
+        private const float FatherFeltBrightness = 0.1f;
+        private const float FatherFeltAlpha = 0.9f;
 
         // ==================================================================
         // Kurulum
@@ -485,6 +492,7 @@ namespace MiniGames.FatherShadowParkour
             GradeLocation(loc.Root, new Color(0.62f, 0.58f, 0.82f), 0.55f, 0.35f);
             // Atlar: kımıldamayan gölgeler
             ShadowFigures(loc, new[] { "Horse_01", "Horse_02", "Horse_03", "Horse_04", "Foal_01", "Foal_02" });
+            FeltShadowHorses(loc);
             DisableAllColliders(loc.Root.transform);
 
             // Ahır içindeki fener işaretçilerine sönük, titrek ışık (yalnızca ikisi yanar: rüyada ahır karanlık)
@@ -877,6 +885,16 @@ namespace MiniGames.FatherShadowParkour
             _fatherLight.range = 9f;
             _fatherLight.shadows = LightShadows.Soft;
             FatherAuraLight = lightGo.transform;
+
+            // 2D keçe Baba: aynı uzun boy (kavuk ucu ~3 m), yüzü seçilmeyen koyu siluet. Elindeki fener (ışığıyla) yolu
+            // gösterdiği için görünür kalır; duman etek, cübbe, kavuk gizlenir. Görünürlük / oturma aşağıda aynalanır.
+            _fatherFelt = FeltCharacters.Attach(f, FeltCharacterId.Baba, 3.0f, 0f, true, _fatherLanternPivot);
+            if (_fatherFelt != null)
+            {
+                _fatherFeltBaseY = _fatherFelt.transform.localPosition.y;
+                _fatherFelt.SetBrightness(FatherFeltBrightness);
+                _fatherFelt.SetAlpha(FatherFeltAlpha);
+            }
         }
 
         private void AddFatherPart(string name, PrimitiveType type, Transform parent, Vector3 pos, Vector3 euler, Vector3 scale,
@@ -1576,6 +1594,43 @@ namespace MiniGames.FatherShadowParkour
         }
 
         /// <summary>Canlıları kımıldamayan gölgelere çevirir (rengini neredeyse siyaha çeker).</summary>
+        /// <summary>
+        /// Ahırdaki atlar ve taylar 2D keçe rig olarak, Ahır sahnesindeki gibi bölmede koridora yan dönük ve hafif çapraz;
+        /// rüyada kımıldamayan gölgeler oldukları için neredeyse siyah ve yarı saydam (3D gölge figürler gizlenir).
+        /// </summary>
+        private void FeltShadowHorses(LoadedLocation loc)
+        {
+            Transform h1 = loc.Find("Horse_01"), h2 = loc.Find("Horse_02"), h3 = loc.Find("Horse_03");
+            if (h1 == null || h2 == null || h3 == null) return;
+            // Koridor ekseni: Horse_01 (sol, ilk bölme) → Horse_02 (sol, son bölme); orta çizgi: Horse_01 ile karşısındaki Horse_03 arası.
+            Vector3 aisle = h2.position - h1.position; aisle.y = 0f;
+            if (aisle.sqrMagnitude < 0.01f) return;
+            aisle.Normalize();
+            Vector3 center = (h1.position + h3.position) * 0.5f;
+            FeltShadowHorse(loc, "Horse_01", FeltCharacterId.At2, 2.15f, aisle, center, 1f);
+            FeltShadowHorse(loc, "Horse_02", FeltCharacterId.At4, 2.15f, aisle, center, -1f);
+            FeltShadowHorse(loc, "Horse_03", FeltCharacterId.At3, 2.15f, aisle, center, -1f);
+            FeltShadowHorse(loc, "Horse_04", FeltCharacterId.At1, 2.15f, aisle, center, 1f);
+            FeltShadowHorse(loc, "Foal_01", FeltCharacterId.Tay3, 1.4f, aisle, center, 1f);
+            FeltShadowHorse(loc, "Foal_02", FeltCharacterId.Tay4, 1.4f, aisle, center, 1f);
+        }
+
+        private static void FeltShadowHorse(LoadedLocation loc, string objectName, FeltCharacterId id, float headTop,
+            Vector3 aisle, Vector3 center, float headSign)
+        {
+            Transform t = loc.Find(objectName);
+            if (t == null) return;
+            Vector3 p = t.position;
+            Vector3 onLine = center + aisle * Vector3.Dot(p - center, aisle);
+            Vector3 face = onLine - p; face.y = 0f;   // hayvandan koridora
+            FeltCharacterView v = FeltCharacters.AttachSideways(t, id, headTop, face, aisle * headSign, 25f, 0f, 0f);
+            if (v == null) return;
+            v.autoWalk = false;
+            v.SetAnimalBase(FeltAnimalMode.None);   // kımıldamayan gölge
+            v.SetBrightness(0.06f);
+            v.SetAlpha(0.88f);
+        }
+
         private void ShadowFigures(LoadedLocation loc, string[] names)
         {
             for (int i = 0; i < names.Length; i++)
@@ -1813,6 +1868,12 @@ namespace MiniGames.FatherShadowParkour
                 }
             }
             if (_fatherLight != null) _fatherLight.intensity = FatherLightBase * v;
+            // keçe siluet de sise karışır: saydamlaşır, hafifçe sis rengine açılır
+            if (_fatherFelt != null)
+            {
+                _fatherFelt.SetAlpha(FatherFeltAlpha * v);
+                _fatherFelt.SetBrightness(Mathf.Lerp(0.3f, FatherFeltBrightness, v));
+            }
             FatherTransform.localScale = Vector3.one * Mathf.Lerp(0.9f, 1.0f, v);
         }
 
@@ -1831,6 +1892,14 @@ namespace MiniGames.FatherShadowParkour
             {
                 // Otururken fener dizinin yanında, tahtın kenarında durur.
                 _fatherLanternPivot.localPosition = seated ? new Vector3(0.62f, 0.62f, 0.38f) : new Vector3(0.52f, 1.32f, 0.52f);
+            }
+            if (_fatherFelt != null)
+            {
+                // Oturan yetişkin rig'i yok: 3D gövde gibi 0.98 m iner, bacaklar tahtın oturağının arkasında kalır.
+                Vector3 lp = _fatherFelt.transform.localPosition;
+                lp.y = _fatherFeltBaseY - (seated ? 0.98f : 0f);
+                _fatherFelt.transform.localPosition = lp;
+                _fatherFelt.autoWalk = !seated;
             }
         }
 

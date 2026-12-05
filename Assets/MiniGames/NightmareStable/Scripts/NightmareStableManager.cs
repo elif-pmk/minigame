@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -108,6 +109,7 @@ namespace MiniGames.NightmareStable
         private readonly List<Vector3> _beams = new List<Vector3>();
         private Vector3 _exit;
         private Transform _mother;
+        private FeltCharacterView _motherFelt;   // annenin keçe rig'i (yer tutucunun yerine)
         private Vector3 _motherView;
         private readonly List<Light> _coldLights = new List<Light>();
         private Light _moon;
@@ -241,6 +243,13 @@ namespace MiniGames.NightmareStable
             _exit = _loc.MarkerPosition("SpiderExit", _spawn + new Vector3(0f, 1.4f, 12f));
 
             _mother = _loc.Find("Mother_Stalled");
+            if (_mother != null)
+            {
+                // Anne → keçe "Anne" rig'i (ayakta; yer tutucunun kökü zeminde, başı ~1.62 m). Kâbus ahırı çok karanlık:
+                // ışıksız sprite'lar parlamasın diye loş tutulur. Yemlik ipi (NC_Rope_Mother) ayrı nesnedir, görünür kalır.
+                _motherFelt = FeltCharacters.Attach(_mother, FeltCharacterId.Anne, 1.62f);
+                if (_motherFelt != null) _motherFelt.SetBrightness(0.45f);
+            }
             Transform view = _loc.Marker("View_Mother");
             _motherView = view != null ? view.position : (_mother != null ? _mother.position : _spawn);
 
@@ -495,6 +504,73 @@ namespace MiniGames.NightmareStable
                 d.Seed = Random.Range(0f, 100f);
                 _horses.Add(d);
             }
+            SetupFeltHorses();
+        }
+
+        // ------------------------------------------------------------------
+        // Keçe atlar (2D, yandan çizim) — Ahır'daki atların kâbustaki hâli
+        // ------------------------------------------------------------------
+
+        private const float HorseHeadTop = 2.15f;     // Ahır ile aynı boy
+        private const float FoalHeadTop = 1.4f;
+        private const float HorseBrightness = 0.5f;   // gece, soluk
+        private readonly List<FeltCharacterView> _feltHorseViews = new List<FeltCharacterView>();
+        private readonly Dictionary<HorseData, FeltCharacterView> _feltHorses = new Dictionary<HorseData, FeltCharacterView>();
+
+        /// <summary>
+        /// Atlar Ahır'daki gibi bölmede koridora yan dönük, hafif çapraz durur (kameraya dönmez); başları yere eğik
+        /// (Bitkin pozu). Karabasan atın 3D sırt noktasına (Perch) oturduğu için 2D at host'un tam ortasına konur:
+        /// sırtı perch'ün altına denk gelir. Korkudan titreme host'la birlikte rig'e de geçer.
+        /// Renkler Ahır'la aynı: Doru → at2, Yağız → at4, Kır → at3, Al → at1.
+        /// </summary>
+        private void SetupFeltHorses()
+        {
+            for (int i = 0; i < _horses.Count; i++)
+            {
+                HorseData h = _horses[i];
+                FeltCharacterId id;
+                switch (h.Label)
+                {
+                    case "Doru": id = FeltCharacterId.At2; break;
+                    case "Yağız": id = FeltCharacterId.At4; break;
+                    case "Kır": id = FeltCharacterId.At3; break;
+                    default: id = FeltCharacterId.At1; break;   // Al
+                }
+                Vector3 along = Vector3.Cross(Vector3.up, h.FaceDir) * (i % 2 == 0 ? 1f : -1f);
+                FeltCharacterView v = FeltCharacters.AttachSideways(h.T, id, HorseHeadTop, h.FaceDir, along, 18f, 0f, 0f);
+                if (v == null) continue;
+                v.autoWalk = false;
+                v.SetAnimalBase(FeltAnimalMode.Droop);
+                v.SetBrightness(HorseBrightness);
+                _feltHorses[h] = v;
+                _feltHorseViews.Add(v);
+            }
+
+            // Taylar ve kemerli bölmede ağla örtülü at: yalnızca görsel (oyun mantığı yok).
+            FeltStatic("Foal_01", FeltCharacterId.Tay3, FoalHeadTop, FeltAnimalMode.Droop, 0f);
+            FeltStatic("Foal_02", FeltCharacterId.Tay4, FoalHeadTop, FeltAnimalMode.Droop, 0f);
+            FeltStatic("Horse_Dying", FeltCharacterId.At3, HorseHeadTop, FeltAnimalMode.Lying, 0.25f);
+        }
+
+        private void FeltStatic(string objectName, FeltCharacterId id, float headTop, FeltAnimalMode pose, float forwardOffset)
+        {
+            Transform t = _loc != null ? _loc.Find(objectName) : null;
+            if (t == null || _horses.Count < 3) return;
+            // Koridor ekseni: Horse_01 (sol, ilk bölme) → Horse_02 (sol, son bölme).
+            // Koridor orta çizgisi: Horse_01 ile karşısındaki Horse_03'ün (aynı sıra) ortası.
+            Vector3 aisle = _horses[1].BasePos - _horses[0].BasePos; aisle.y = 0f;
+            if (aisle.sqrMagnitude < 0.01f) return;
+            aisle.Normalize();
+            Vector3 center = (_horses[0].BasePos + _horses[2].BasePos) * 0.5f;
+            Vector3 p = t.position;
+            Vector3 onLine = center + aisle * Vector3.Dot(p - center, aisle);
+            Vector3 face = onLine - p; face.y = 0f;   // hayvandan koridora (yan duvarlara dik)
+            FeltCharacterView v = FeltCharacters.AttachSideways(t, id, headTop, face, aisle, 15f, forwardOffset, 0f);
+            if (v == null) return;
+            v.autoWalk = false;
+            v.SetAnimalBase(pose);
+            v.SetBrightness(HorseBrightness * 0.9f);
+            _feltHorseViews.Add(v);
         }
 
         private void SetupCreature()
@@ -759,6 +835,9 @@ namespace MiniGames.NightmareStable
                 if (_moon != null) _moon.intensity = startMoon * (1f - u);
                 if (_droneSource != null) _droneSource.volume = startDrone * (1f - u * 0.7f);
                 RenderSettings.ambientLight = Color.Lerp(ambientColor, Color.black, u);
+                if (_motherFelt != null) _motherFelt.SetBrightness(Mathf.Lerp(0.45f, 0.08f, u)); // fener sönerken anne de karanlığa gömülür
+                for (int i = 0; i < _feltHorseViews.Count; i++)
+                    if (_feltHorseViews[i] != null) _feltHorseViews[i].SetBrightness(Mathf.Lerp(HorseBrightness, 0.08f, u));
                 yield return null;
             }
 
@@ -784,7 +863,9 @@ namespace MiniGames.NightmareStable
             yield return LineWait(2.2f);
             yield return new WaitForSeconds(2f); // cevapsız sessizlik (satır değil)
             _hud.ShowSubtitle(SpeakerMother + "“Başım ağrıyor oğlum. Sen işine bak.”", 4.5f, false);
+            if (_motherFelt != null) _motherFelt.SetTalking(true);
             yield return LineWait(4.5f);
+            if (_motherFelt != null) _motherFelt.SetTalking(false);
 
             _motherBusy = false;
             _motherVignette = 0f;
@@ -808,6 +889,14 @@ namespace MiniGames.NightmareStable
         {
             h.Collapsing = true;
             h.T.position = h.BasePos;
+            // 2D at: 3D model yana devrilirken (aşağıdaki dönüş) rig yerinde donar ve yavaşça samana yatar.
+            FeltCharacterView felt;
+            if (_feltHorses.TryGetValue(h, out felt) && felt != null)
+            {
+                felt.FreezeWorldPose();
+                if (felt.Quadruped != null) felt.Quadruped.transitionTime = 1.5f;
+                felt.SetAnimalBase(FeltAnimalMode.Lying);
+            }
             _hud.ShowBanner(h.Label + " yığıldı.", new Color(0.85f, 0.45f, 0.5f, 1f), 3f);
             if (h.Audio != null)
             {

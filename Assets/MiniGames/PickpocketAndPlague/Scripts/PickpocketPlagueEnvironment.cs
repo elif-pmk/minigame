@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Core;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.PickpocketAndPlague
@@ -26,7 +27,7 @@ namespace MiniGames.PickpocketAndPlague
     ///    okunur; dağıtım başlayınca ateş yanar, buhar / tütsü yükselir, insanlar sıraya girer.
     /// Etkileşim bulunmaz (FPS denetleyicisi çarpışmasızdır); engel çemberleri <see cref="ResolveObstacles"/> ile çözülür.
     /// </summary>
-    public class PickpocketPlagueEnvironment : MonoBehaviour
+    public partial class PickpocketPlagueEnvironment : MonoBehaviour
     {
         public static readonly Vector3 MarketCenter = Vector3.zero;
         public static readonly Vector3 MarketPlayerSpawn = new Vector3(0f, 0f, -13.5f);
@@ -190,6 +191,7 @@ namespace MiniGames.PickpocketAndPlague
                 PickpocketPlagueFigure f = PickpocketPlagueFigure.Create("CrowdNPC_" + i, style, p, market, i);
                 f.FacePoint(p + new Vector3(R01() - 0.5f, 0f, R01() - 0.5f), true);
                 f.SetExternalMotion(true);
+                AttachFelt(f, i, false);   // ahali yaşlı (Buyuk), feraceli → Cariye
                 Crowd.Add(new CrowdPerson
                 {
                     Transform = f.transform,
@@ -209,6 +211,9 @@ namespace MiniGames.PickpocketAndPlague
             Sph("Pouch", pouch, Vector3.zero, new Vector3(0.16f, 0.2f, 0.15f), M(new Color(0.42f, 0.24f, 0.12f), 0.3f));
             Cyl("PouchTie", pouch, new Vector3(0f, 0.09f, 0f), Vector3.zero, new Vector3(0.07f, 0.02f, 0.07f), M(new Color(0.80f, 0.62f, 0.26f), 0.5f, 0.6f));
             ThiefMarker = pouch;
+            // keçe yankesici (genç): 3D'de sarıyı yalnızca o giyer → keçe hâline safran tonu; çalıntı kese görünür kalır
+            FeltCharacterView thiefFelt = AttachFelt(ThiefFigure, 0, false, pouch);
+            if (thiefFelt != null) thiefFelt.SetTint(new Color(1f, 0.85f, 0.35f));
 
             _thiefWaypoints = new Vector3[]
             {
@@ -228,6 +233,7 @@ namespace MiniGames.PickpocketAndPlague
                 g.FacePoint(Vector3.zero, true);
                 g.SetExternalMotion(true);
                 _guards.Add(g);
+                AttachFelt(g, s, false);
             }
         }
 
@@ -719,6 +725,7 @@ namespace MiniGames.PickpocketAndPlague
                 st.TransformPoint(new Vector3(0.4f, 0f, -1.1f)), parent, kind);
             merchant.FacePoint(st.TransformPoint(new Vector3(0f, 0f, 4f)), true);
             _merchants.Add(merchant);
+            AttachFelt(merchant, kind, false);
 
             // Engel çemberleri (tezgâh boyunca)
             for (int s = -1; s <= 1; s++)
@@ -772,6 +779,8 @@ namespace MiniGames.PickpocketAndPlague
                 sick.FacePoint(PlagueCenter + pallets[i] + Vector3.back, true);
                 sick.LieDown();
                 RegisterSick(sick);
+                AttachFelt(sick, i, true);
+                LayFeltDown(sick, 0.2f);
                 _plagueObstacles.Add(new Circle { C = new Vector2(pallets[i].x, pallets[i].z - 0.1f), R = 1.0f });
             }
             // Duvara yaslanmış iki hasta
@@ -782,12 +791,14 @@ namespace MiniGames.PickpocketAndPlague
                 sick.FacePoint(PlagueCenter + new Vector3(0f, 0f, sitters[i].z), true);
                 sick.SitAgainstWall();
                 RegisterSick(sick);
+                AttachFelt(sick, i + 4, true);
                 _plagueObstacles.Add(new Circle { C = new Vector2(sitters[i].x, sitters[i].z), R = 0.8f });
             }
             // Hastalara bakan kadın (diz çökmüş)
             PickpocketPlagueFigure carer = PickpocketPlagueFigure.Create("Carer", PPFigureStyle.Woman, PlagueCenter + new Vector3(-9.1f, 0f, 12.6f), plague, 1);
             carer.FacePoint(PlagueCenter + new Vector3(-9.1f, 0f, 20f), true);
             carer.SetKneelImmediate(true);
+            AttachFelt(carer, 1, true);
 
             // Sokak ağızlarında bekçiler
             for (int s = 0; s < 2; s++)
@@ -795,6 +806,7 @@ namespace MiniGames.PickpocketAndPlague
                 Vector3 post = new Vector3(s == 0 ? -15.2f : 15.2f, 0f, 1.8f);
                 PickpocketPlagueFigure g = PickpocketPlagueFigure.Create("PlagueGuard_" + s, PPFigureStyle.Guard, PlagueCenter + post, plague, s);
                 g.FacePoint(PlagueCenter, true);
+                AttachFelt(g, s, true);
             }
 
             // Ağzı bezli, ağır adımlarla geçen birkaç kişi
@@ -808,6 +820,7 @@ namespace MiniGames.PickpocketAndPlague
                 Vector3 p = PlagueCenter + _walkerSpots[i * 2];
                 PickpocketPlagueFigure w = PickpocketPlagueFigure.Create("PlagueWalker_" + i, PPFigureStyle.Sick, p, plague, i + 7);
                 _walkers.Add(w);
+                AttachFelt(w, i + 7, true);
             }
 
             // Ölü arabası değil: erzak arabası (aş yerinin yanında)
@@ -819,7 +832,11 @@ namespace MiniGames.PickpocketAndPlague
             _doctors[0] = PickpocketPlagueFigure.Create("Doctor_Head", PPFigureStyle.Hekim, PlagueCenter + new Vector3(0f, 0f, 0.8f), plague, 0);
             _doctors[1] = PickpocketPlagueFigure.Create("Doctor_Apothecary", PPFigureStyle.Hekim, PlagueCenter + new Vector3(-2.2f, 0f, 0.3f), plague, 1);
             _doctors[2] = PickpocketPlagueFigure.Create("Doctor_Quarantine", PPFigureStyle.Hekim, PlagueCenter + new Vector3(2.2f, 0f, 0.3f), plague, 2);
-            for (int i = 0; i < 3; i++) _doctors[i].FacePoint(PlagueDoctorCamPos, true);
+            for (int i = 0; i < 3; i++)
+            {
+                _doctors[i].FacePoint(PlagueDoctorCamPos, true);
+                AttachFelt(_doctors[i], i, true);   // hekimler yaşlı (Buyuk)
+            }
             for (int s = -1; s <= 1; s++)
             {
                 _plagueObstacles.Add(new Circle { C = new Vector2(s * 2.0f, -0.4f), R = 1.15f });
@@ -1120,6 +1137,8 @@ namespace MiniGames.PickpocketAndPlague
                         guard.FacePoint(st.TransformPoint(new Vector3(2.6f, 0f, 4f)), true);
                         PickpocketPlagueFigure scribe = PickpocketPlagueFigure.Create("QuarantineScribe", PPFigureStyle.Merchant, st.TransformPoint(new Vector3(0f, 0f, -0.9f)), on, 6);
                         scribe.FacePoint(st.TransformPoint(new Vector3(0f, 0f, 4f)), true);
+                        AttachFelt(guard, 3, true);
+                        AttachFelt(scribe, 6, true);
                         _plagueObstacles.Add(new Circle { C = new Vector2(lp.x, lp.z), R = 1.5f });
                         break;
                     }
@@ -1155,6 +1174,7 @@ namespace MiniGames.PickpocketAndPlague
                 {
                     PickpocketPlagueFigure f = PickpocketPlagueFigure.Create("Queue_" + i + "_" + q,
                         q == 0 ? PPFigureStyle.Woman : PPFigureStyle.Townsman, PlagueCenter + _queueSpawn[i], plague, i * 2 + q + 3);
+                    AttachFelt(f, i * 2 + q + 3, true);   // sıradaki kadın → Cariye, adam → Buyuk
                     f.gameObject.SetActive(false);
                     _stationQueue[i].Add(f);
                 }
@@ -1364,6 +1384,7 @@ namespace MiniGames.PickpocketAndPlague
 
             for (int i = 0; i < _smoke.Count; i++) _smoke[i].Tick(dt);
             for (int i = 0; i < _flicker.Count; i++) _flicker[i].Tick(dt);
+            UpdateFelt();
 
             if (_stationLamp != null)
             {

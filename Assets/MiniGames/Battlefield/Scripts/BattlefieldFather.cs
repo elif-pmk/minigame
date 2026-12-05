@@ -1,6 +1,7 @@
 using System.Collections;
 using Game.Core;
 using MiniGames.DivanCall;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -29,6 +30,7 @@ namespace MiniGames.Battlefield
             Vector3 spot = BattlefieldWorld.CommandSpot;
             // beylik sancağının dibinde, şehzadenin sağ gerisinde
             _father = BattlefieldRider.Create("Baba", RiderStyle.OldBey, spot + new Vector3(5.4f, 0f, -0.6f), -6f, _figRoot);
+            AttachFeltRider(_father, FeltCharacterId.Baba, FeltCharacterId.At4);   // yağız at
             _fatherCoughAt = Time.time + 10f;
         }
 
@@ -147,6 +149,7 @@ namespace MiniGames.Battlefield
             // yağız atı boş bekler
             BattlefieldRider horse = BattlefieldRider.Create("BabaninAti", RiderStyle.OldBey, new Vector3(6.6f, 0f, 45.4f), -110f, _afterRoot, true);
             horse.FacePoint(_fatherBodyPos, true);
+            AttachFeltRider(horse, FeltCharacterId.Baba, FeltCharacterId.At4);   // binicisiz: yalnızca boş yağız at
         }
 
         private IEnumerator FatherBodyRoutine()

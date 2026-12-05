@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.WarCouncil
@@ -30,6 +31,11 @@ namespace MiniGames.WarCouncil
         /// <summary>Babanın atı (yağız, al haşalı). Yalnızca şafakta görünür; baba eğerdedir (WarCouncilFather.cs).</summary>
         public Transform FatherHorse { get; private set; }
         public Vector3 FatherHorsePos => new Vector3(3.0f, 0f, 10.8f);
+
+        /// <summary>Kır'ın 2D keçe görünümü (KirEgerli; eğer çizimde var, 3D eğer gizli).</summary>
+        public FeltCharacterView KirFelt { get; private set; }
+        /// <summary>Babanın yağız atının 2D keçe görünümü (At4; kameraya döner, başı gittiği yöne).</summary>
+        public FeltCharacterView FatherHorseFelt { get; private set; }
 
         private BoxCollider _doorBlocker;
         private GameObject _enterTrigger;
@@ -189,6 +195,10 @@ namespace MiniGames.WarCouncil
             Transform h = BuildHorse(parent, "Kir", KirPos, 0f, M(0.66f, 0.64f, 0.60f, 0.2f), M(0.82f, 0.80f, 0.76f, 0.1f),
                 M(0.55f, 0.11f, 0.09f, 0.15f), out Transform saddle);
             KirSaddle = saddle;
+            // 2D keçe Kır (eğerli çizim): yanı otağ kapısından çıkan oyuncuya (batıya) dönük, başı kuzeye (ırmağa).
+            // Host'un 3D gövdesi + eğeri gizlenir; "Interact_kir" tetikleyicisi, collider ve eğere çıkış aynen çalışır.
+            KirFelt = FeltCharacters.AttachSideways(h, FeltCharacterId.KirEgerli, 2.15f, Vector3.left, Vector3.forward, 25f);
+            if (KirFelt != null) KirFelt.autoWalk = false;
 
             _kirTrigger = new GameObject("Interact_kir");
             _kirTrigger.transform.SetParent(h, false);
@@ -210,6 +220,9 @@ namespace MiniGames.WarCouncil
         {
             FatherHorse = BuildHorse(parent, "BabaninAti", FatherHorsePos, 180f, M(0.10f, 0.08f, 0.08f, 0.3f), M(0.05f, 0.04f, 0.04f, 0.1f),
                 M(0.40f, 0.07f, 0.11f, 0.2f), out Transform saddle);
+            // 2D keçe yağız at (At4): baba üstünde bekler, sonra ırmağa sürer → serbest hareket eden hayvan gibi kameraya
+            // döner, başı atın gittiği yöne bakar. Baba ayrı bir WarFigure (atın çocuğu değil), kendi rig'iyle önde çizilir.
+            FatherHorseFelt = FeltCharacters.AttachAnimal(FatherHorse, FeltCharacterId.At4, 2.15f);
             FatherHorse.gameObject.SetActive(false);
         }
 

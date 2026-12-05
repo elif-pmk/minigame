@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
 using MiniGames.HaremWalk;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.MabeynWalk
@@ -719,25 +720,78 @@ namespace MiniGames.MabeynWalk
         // ------------------------------------------------------------------
 
         private HaremWalkFigure Person(string name, Vector3 pos, float height, Color cloth, Color hat,
-            HaremWalkFigure.Pose pose, HaremWalkFigure.Headwear hw, Vector3 lookAt, Color? skin = null)
+            HaremWalkFigure.Pose pose, HaremWalkFigure.Headwear hw, Vector3 lookAt, Color? skin = null,
+            FeltCharacterId felt = FeltCharacterId.Buyuk)
         {
             HaremWalkFigure f = HaremWalkFigure.Create(name, pos, height, cloth, skin ?? Skin, hat, pose, hw, transform);
             f.FacePoint(lookAt);
+            AttachFelt(f, felt, pose, pos);
             return f;
+        }
+
+        // ------------------------------------------------------------------
+        // Keçe karakterler (3D yer tutucuların yerine 2D rig)
+        // ------------------------------------------------------------------
+
+        private readonly Dictionary<HaremWalkFigure, FeltCharacterView> _felt = new Dictionary<HaremWalkFigure, FeltCharacterView>();
+
+        /// <summary>Yer tutucuya keçe rig takar. Ayakta: başın üstü = figürün boyu. Oturan (sekide) yer tutucu: keçe rig'ler
+        /// ayakta durduğu için sekinin önünde, zeminde ayakta duruyormuş gibi gösterilir.</summary>
+        private void AttachFelt(HaremWalkFigure f, FeltCharacterId id, HaremWalkFigure.Pose pose, Vector3 pos)
+        {
+            if (f == null) return;
+            float bottom = 0f;
+            float headTop = f.Height;
+            float seatH = pos.y - _groundY;   // sekide oturan: kök oturak yüksekliğinde
+            if (pose == HaremWalkFigure.Pose.Seated && seatH > 0.05f)
+            {
+                bottom = -seatH;             // zemin hizası (kök sekinin üstünde)
+                headTop = f.Height - seatH;  // ayakta boyu
+            }
+            FeltCharacterView view = FeltCharacters.Attach(f.transform, id, headTop, bottom);
+            if (view == null) return;
+            view.SetBrightness(FeltBrightness());
+            _felt[f] = view;
+        }
+
+        private FeltCharacterView FeltOf(HaremWalkFigure f)
+        {
+            FeltCharacterView view;
+            if (f != null && _felt.TryGetValue(f, out view) && view != null) return view;
+            return null;
+        }
+
+        /// <summary>Işıksız sprite'lar akşam parlamasın: gün saatine göre karartma.</summary>
+        private float FeltBrightness()
+        {
+            switch (TimeOfDayStage(_req))
+            {
+                case StoryTimeOfDay.Stage.Dusk: return 0.6f;
+                case StoryTimeOfDay.Stage.PreSunset: return 0.8f;
+                case StoryTimeOfDay.Stage.LateAfternoonLow: return 0.9f;
+                default: return 1f;
+            }
         }
 
         private void Guard(string marker, Vector2 planB, float planZ, Color cloth, Vector3 lookAt)
         {
             Vector3 pos = MarkerOr(marker, planB, planZ);
             HaremWalkFigure f = Person("MW_" + marker, pos, 1.86f, cloth, new Color(0.93f, 0.91f, 0.86f),
-                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.TallHat, lookAt);
+                HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.TallHat, lookAt, felt: FeltCharacterId.Genc);
             // teber (uzun saplı balta): figürün sağında yere dikili
             Material pole = LocMaterial("wood_dark", new Color(0.30f, 0.18f, 0.10f), 0.25f);
             Material blade = LocMaterial("iron", new Color(0.55f, 0.56f, 0.6f), 0.6f);
-            TrainingVisualUtils.CreatePart("Teber", PrimitiveType.Cylinder, f.transform,
+            GameObject teber = TrainingVisualUtils.CreatePart("Teber", PrimitiveType.Cylinder, f.transform,
                 new Vector3(0.36f, 1.15f, 0.12f), Vector3.zero, new Vector3(0.04f, 1.15f, 0.04f), pole);
-            TrainingVisualUtils.CreatePart("TeberBlade", PrimitiveType.Cube, f.transform,
+            GameObject teberBlade = TrainingVisualUtils.CreatePart("TeberBlade", PrimitiveType.Cube, f.transform,
                 new Vector3(0.36f, 2.18f, 0.2f), Vector3.zero, new Vector3(0.03f, 0.3f, 0.18f), blade);
+            // teber yere dikili bir sahne nesnesi: keçe muhafızın yanında görünür kalsın
+            FeltCharacterView view = FeltOf(f);
+            if (view != null)
+            {
+                view.KeepHostPartVisible(teber.transform);
+                view.KeepHostPartVisible(teberBlade.transform);
+            }
             _watchers.Add(f);
         }
 
@@ -809,7 +863,8 @@ namespace MiniGames.MabeynWalk
             {
                 Vector3 sp = W(9.7f, -0.3f);
                 _sibling = Person("MW_Sibling", sp, 1.2f, new Color(0.22f, 0.38f, 0.72f), new Color(0.78f, 0.12f, 0.12f),
-                    HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, _fromDoor.Spawn, new Color(0.84f, 0.66f, 0.52f));
+                    HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, _fromDoor.Spawn, new Color(0.84f, 0.66f, 0.52f),
+                    FeltCharacterId.Cocuk);
                 _sibGroundY = sp.y;
                 _sibStand = _doors[MabeynRoute.Harem].Threshold + _doors[MabeynRoute.Harem].Inward * 1.5f
                     + new Vector3(0.9f, 0f, 0f);
@@ -821,7 +876,7 @@ namespace MiniGames.MabeynWalk
             {
                 _groom = Person("MW_Groom", MarkerOr("NPC_Groom", new Vector2(-5.5f, -7.0f)), 1.68f,
                     new Color(0.45f, 0.32f, 0.20f), new Color(0.50f, 0.36f, 0.22f), HaremWalkFigure.Pose.Standing,
-                    HaremWalkFigure.Headwear.Cap, _fromDoor.Spawn);
+                    HaremWalkFigure.Headwear.Cap, _fromDoor.Spawn, felt: FeltCharacterId.Genc);
                 _watchers.Add(_groom);
             }
         }
@@ -1275,6 +1330,8 @@ namespace MiniGames.MabeynWalk
                 Line l = _lines.Dequeue();
                 _hud.ShowSubtitle(l.Text, l.Seconds);
                 if (l.Speaker != null) l.Speaker.Talk(l.Seconds * 0.8f);
+                FeltCharacterView felt = FeltOf(l.Speaker);
+                if (felt != null) felt.SetTalking(true);
                 float shown = 0f;
                 skipped = false;
                 while (shown < l.Seconds + 0.15f && !_finishing)
@@ -1289,6 +1346,7 @@ namespace MiniGames.MabeynWalk
                     shown += Time.deltaTime;
                     yield return null;
                 }
+                if (felt != null) felt.SetTalking(false);
             }
             // Geçilen satırın ardından sırada satır yoksa altyazı kalan süresince asılı kalmasın.
             if (skipped && !_finishing) _hud.HideSubtitle();

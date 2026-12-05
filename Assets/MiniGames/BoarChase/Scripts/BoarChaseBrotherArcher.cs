@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Core;
+using MiniGames.Karakterler;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -96,6 +97,7 @@ namespace MiniGames.BoarChase
 
         // Görseller
         private Transform _figureRoot;
+        private FeltCharacterView _felt;   // ağabeyin 2D keçe görünümü (Abi2); yay, kiriş ve oklar 3D kalır
         private Transform _moundRoot;
         private Transform _headAnchor;
         private Transform _armL;
@@ -755,11 +757,14 @@ namespace MiniGames.BoarChase
                 ? new Color(0.88f, 0.86f, 0.80f, 1f)
                 : new Color(0.97f, 0.95f, 0.90f, 1f);
             _subtitleTarget = 1f;
+            // keçe ağabey yalnızca kendi satırında konuşur (iç ses / ulak satırında susar)
+            if (_felt != null) _felt.SetTalking(!innerVoice && text.StartsWith(Speaker));
         }
 
         private void HideSubtitle()
         {
             _subtitleTarget = 0f;
+            if (_felt != null) _felt.SetTalking(false);
             if (_subtitleGroup == null && _subtitlePanel != null) _subtitlePanel.SetActive(false);
         }
 
@@ -1085,6 +1090,10 @@ namespace MiniGames.BoarChase
                 new Vector3(0f, 0f, 0.50f), Vector3.zero, new Vector3(0.10f, 0.10f, 0.10f), skin);
 
             BuildBow(bowWood, leather);
+
+            // 2D keçe rig: Ch II'deki tek ağabey (küçük abi) → Abi2. Yay (kiriş + yaydaki ok dahil) oynanışı okunur
+            // kılmak için görünür kalır; kaftan, kollar, baş, sadak gizlenir. İkindi ışığı → tam parlaklık.
+            _felt = FeltCharacters.Attach(f, FeltCharacterId.Abi2, 1.92f, 0f, true, _bowPivot);
 
             figGo.SetActive(false);
         }

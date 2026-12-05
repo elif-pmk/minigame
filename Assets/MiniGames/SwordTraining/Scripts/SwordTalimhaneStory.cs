@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -35,6 +36,7 @@ namespace MiniGames.SwordTraining
         private Vector3 _playerPos;
         private Vector3 _brotherPos;
         private SwordBrotherOpponent _brother;
+        private FeltCharacterView _brotherFelt;   // ağabeyin 2D keçe görünümü (Abi2)
         private Camera _cam;
         private SwordVisual _playerSword;
 
@@ -117,6 +119,23 @@ namespace MiniGames.SwordTraining
                 _brotherPos = new Vector3(0f, 0f, 0.3f);
             }
             _brother = SwordBrotherOpponent.Create(transform, _brotherPos, _playerPos);
+            AttachBrotherFelt();
+        }
+
+        /// <summary>
+        /// Ağabeyin (Ch II'deki küçük abi) yer tutucusuna 2D keçe rig'i (Abi2, talim kaftanı) takar. Rig, sendeleme /
+        /// nefes ofsetini izlesin diye "Body" düğümüne takılır. Tahta talim kılıcı (yumruk dahil) ve açık yer
+        /// işareti oynanış için görünür kalır; kaftan, kollar, baş gizlenir.
+        /// </summary>
+        private void AttachBrotherFelt()
+        {
+            if (_brother == null) return;
+            Transform body = _brother.transform.Find("Body");
+            if (body == null) body = _brother.transform;
+            Transform sword = body.Find("PracticeSword");
+            Transform marker = body.Find("OpeningMarker");
+            // yer tutucu ~1.85 m (ölçek 1.03, börk dahil); öğle ışığı → tam parlaklık
+            _brotherFelt = FeltCharacters.Attach(body, FeltCharacterId.Abi2, 1.85f, 0f, true, sword, marker);
         }
 
         /// <summary>Hikâye gün saati (Chapter II): Okçuluk kuşlukta, Kılıç öğleye doğru (StoryTimeOfDay).</summary>
@@ -527,6 +546,9 @@ namespace MiniGames.SwordTraining
 
         private void Update()
         {
+            // keçe ağabey: satır ekrandayken konuşma jesti; satır geçilince / bitince durur
+            if (_brotherFelt != null) _brotherFelt.SetTalking(_subTimer > 0.35f);
+
             if (_subTimer > 0f)
             {
                 // Yalnızca tur bittikten sonra (vuruş / karşılama fazı dışında) sol tık satırı geçirir.

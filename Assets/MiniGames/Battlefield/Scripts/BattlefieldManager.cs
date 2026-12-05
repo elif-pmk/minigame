@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.Battlefield
@@ -164,6 +165,10 @@ namespace MiniGames.Battlefield
             _alp = BattlefieldRider.Create("AlpAga", RiderStyle.AlpAga, spot + new Vector3(-14f, 0f, -16f), 30f, _figRoot);
             _lala = BattlefieldRider.Create("Lala", RiderStyle.Lala, spot + new Vector3(-2.6f, 0f, -2.8f), 10f, _figRoot);
             _herald = BattlefieldRider.Create("Sancaktar", RiderStyle.Herald, spot + new Vector3(3.0f, 0f, -0.8f), -5f, _figRoot);
+            // keçe: Alp Ağa (yaşlı, doru at), Lala (oturan rig, kır at), sancaktar / ulak (genç, yağız at)
+            AttachFeltRider(_alp, FeltCharacterId.Buyuk, FeltCharacterId.At2);
+            AttachFeltRider(_lala, FeltCharacterId.Lala, FeltCharacterId.At3);
+            AttachFeltRider(_herald, FeltCharacterId.Genc, FeltCharacterId.At4);
 
             // Beyliğin büyük sancağı (tepeye dikili)
             _beylik = BattlefieldBanner.Create("BeylikSancagi", _bannerRoot, new Color(0.58f, 0.08f, 0.08f), new Color(0.88f, 0.72f, 0.3f), 6.5f);
@@ -220,6 +225,7 @@ namespace MiniGames.Battlefield
 
             // Turgut akıncılarının önünde
             _turgut = BattlefieldRider.Create("Turgut", RiderStyle.Turgut, _akinci.Center + new Vector3(0f, 0f, 4f), 0f, _figRoot);
+            AttachFeltRider(_turgut, FeltCharacterId.Genc, FeltCharacterId.At1);   // al at
         }
 
         // ------------------------------------------------------------------
@@ -254,6 +260,7 @@ namespace MiniGames.Battlefield
             }
             if (_walkActive) WalkTick(dt);
             FatherTick(dt);
+            UpdateFelt();
             TickVolleys(dt);
 
             float t = Time.time;
@@ -287,12 +294,15 @@ namespace MiniGames.Battlefield
             {
                 _calloutShowing = false;
                 _hud.HideSubtitle();
+                FeltStopTalk(_calloutWho);
             }
             if (_hud.SubtitleVisible || _calloutGap > 0f || _callouts.Count == 0) return;
             Line l = _callouts.Dequeue();
             _hud.Say(l.Speaker, l.Text, l.Dur);
             _calloutShowing = true;
             if (l.Who != null) l.Who.Talk(l.Dur * 0.8f);
+            _calloutWho = l.Who;
+            FeltTalk(l.Who, l.Dur * 0.8f);
             _calloutGap = 0.35f;
         }
 
@@ -330,7 +340,9 @@ namespace MiniGames.Battlefield
         {
             ShowLine(speaker, text, dur);
             if (who != null) who.Talk(dur * 0.85f);
+            FeltTalk(who, dur * 0.85f);
             yield return LineWait(dur + gap);
+            FeltStopTalk(who);
         }
 
         private void LockCursor()

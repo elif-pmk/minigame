@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
 using MiniGames.DivanCall;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -18,7 +19,7 @@ namespace MiniGames.DivanCouncil
     /// alışveriş eden, oturan çarşı halkı (BazaarFigure). Çeşme şırıltısı, güvercin, kap şıngırtısı ve araba gıcırtısı
     /// mekânda konumlu çalar.
     /// </summary>
-    public class DivanBazaarEnvironment : MonoBehaviour
+    public partial class DivanBazaarEnvironment : MonoBehaviour
     {
         public const string DivanLocationName = "DivanRoom";
         private static readonly Color FlameColor = new Color(1f, 0.64f, 0.32f, 1f);
@@ -511,6 +512,13 @@ namespace MiniGames.DivanCouncil
                     _divanFigures.Add(n);
                     v++;
                 }
+            }
+
+            // keçe: Kadı, Yeniçeri Ağası (ileri gelen), Defterdar, kâtip ve divan ağaları yaşlı; kapıkulları genç
+            for (int i = 0; i < _divanFigures.Count; i++)
+            {
+                DivanFigure f = _divanFigures[i];
+                AttachFelt(f, f.name.StartsWith("Kapikulu_") ? FeltCharacterId.Genc : FeltCharacterId.Buyuk);
             }
         }
 
@@ -1178,6 +1186,7 @@ namespace MiniGames.DivanCouncil
                 Part("Tail", PrimitiveType.Cube, p.transform, new Vector3(0f, 0.12f, -0.16f), new Vector3(-15f, 0f, 0f), new Vector3(0.1f, 0.02f, 0.12f), dark);
                 _pigeons.Add(new Pigeon { Body = p.transform, Home = home, Phase = (float)rng.NextDouble() * 10f });
             }
+            AttachFeltPigeons();
         }
 
         private void BuildCrowd(Transform parent)
@@ -1213,6 +1222,8 @@ namespace MiniGames.DivanCouncil
                 BazaarFigure c = BazaarFigure.Create("Conv" + i + "_B", styles[i, 1], wp + new Vector3(0.55f, 0f, 0.15f), parent, i * 2 + 3);
                 a.FacePoint(c.transform.position, true);
                 c.FacePoint(a.transform.position, true);
+                AttachFelt(a, styles[i, 0]);
+                AttachFelt(c, styles[i, 1]);
                 _pairs[i, 0] = a;
                 _pairs[i, 1] = c;
 
@@ -1243,6 +1254,13 @@ namespace MiniGames.DivanCouncil
             BazaarFigure child = BazaarFigure.Create("Child", BazaarFigureStyle.Child, BazaarCenter + new Vector3(10.0f, 0f, 6.6f), parent, 2);
             child.FacePoint(potter.transform.position, true);
             _idlers.Add(child);
+            // keçe: esnaf yaşlı, alışverişteki kadın Cariye, çömlekçinin müşterisi genç, çocuk
+            AttachFelt(spiceKeeper, BazaarFigureStyle.Merchant);
+            AttachFelt(potter, BazaarFigureStyle.Merchant);
+            AttachFelt(teaMan, BazaarFigureStyle.Merchant);
+            AttachFelt(buyer1, BazaarFigureStyle.Woman);
+            AttachFelt(buyer2, BazaarFigureStyle.Townsman, true);
+            AttachFelt(child, BazaarFigureStyle.Child);
 
             // Kahveci iskemlelerinde iki müşteri (iskemleler tezgâhın meydan tarafında)
             for (int i = 0; i < 2; i++)
@@ -1251,6 +1269,7 @@ namespace MiniGames.DivanCouncil
                 BazaarFigure sitter = BazaarFigure.Create("TeaSitter_" + i, BazaarFigureStyle.Townsman, seat, parent, 3 + i * 2);
                 sitter.SitAt(seat, BazaarCenter + new Vector3(0f, 0f, 13.5f));
                 _idlers.Add(sitter);
+                AttachFelt(sitter, BazaarFigureStyle.Townsman, i == 1, seat.y - BazaarCenter.y);
             }
             // Çınarın sekisinde oturan ihtiyar
             {
@@ -1258,6 +1277,7 @@ namespace MiniGames.DivanCouncil
                 BazaarFigure old = BazaarFigure.Create("SekiElder", BazaarFigureStyle.Elder, seat, parent, 1);
                 old.SitAt(seat, BazaarCenter + new Vector3(-4f, 0f, -4f));
                 _idlers.Add(old);
+                AttachFelt(old, BazaarFigureStyle.Elder, false, seat.y - BazaarCenter.y);
             }
             // Korkuluk dibinde gün batımını seyreden biri
             {
@@ -1265,6 +1285,7 @@ namespace MiniGames.DivanCouncil
                 BazaarFigure watcher = BazaarFigure.Create("SunsetWatcher", BazaarFigureStyle.RetiredSoldier, seat, parent, 4);
                 watcher.SitAt(seat, BazaarCenter + new Vector3(-40f, 0f, 3.2f));
                 _idlers.Add(watcher);
+                AttachFelt(watcher, BazaarFigureStyle.RetiredSoldier, false, seat.y - BazaarCenter.y);
             }
 
             // --- Gezinenler (yankesici köşesinden ve oyuncunun doğduğu yoldan uzak döngüler) ---
@@ -1313,6 +1334,7 @@ namespace MiniGames.DivanCouncil
             BazaarFigure f = BazaarFigure.Create(name, style, path[0], parent, variant);
             f.WalkPath(path, speed, true);
             _walkers.Add(new Walker { Figure = f, Path = path, Speed = speed });
+            AttachFelt(f, style, true);   // gezinen çarşılı (Townsman) genç; kadın → Cariye, hamal → Genc, çocuk → Cocuk
         }
 
         private void BuildIncident(Transform parent)
@@ -1322,6 +1344,7 @@ namespace MiniGames.DivanCouncil
             _elder = BazaarFigure.Create("ElderlyMan", BazaarFigureStyle.Elder, IncidentAnchor + new Vector3(0f, 0f, 2.4f), parent, 0);
             _elder.FacePoint(BazaarPlayerSpawn, true);
             ElderlyManTransform = _elder.transform;
+            AttachFelt(_elder, BazaarFigureStyle.Elder);
 
             // Yardım işareti: yaşlı adamın üstünde biraz daha iri pirinç baklava + sıcak, nabız gibi atan ışık
             Material markMat = TrainingVisualUtils.CreateMaterial(new Color(1f, 0.80f, 0.46f), 0.7f, 0.3f, new Color(0.8f, 0.42f, 0.12f));
@@ -1358,6 +1381,8 @@ namespace MiniGames.DivanCouncil
                 _thiefTarget[i] = IncidentAnchor + new Vector3((i - 1) * 0.55f, 0f, 0.95f);
                 BazaarFigure t = BazaarFigure.Create("Pickpocket_" + i, BazaarFigureStyle.Thief, _thiefBase[i], parent, i);
                 t.FacePoint(IncidentAnchor, true);
+                // keçe yankesici (genç); kesenin üstündeki el parıltısı hamle uyarısıdır: görünür kalsın
+                AttachFelt(t, BazaarFigureStyle.Thief, false, 0f, FindDeep(t.transform, "Glint"));
                 _thieves[i] = t;
                 PickpocketTransforms[i] = t.transform;
                 t.gameObject.SetActive(i == 1);
@@ -1433,6 +1458,7 @@ namespace MiniGames.DivanCouncil
             if (_viziers == null || vizierIndex < 0 || vizierIndex >= _viziers.Length || _viziers[vizierIndex] == null) return;
             _viziers[vizierIndex].Bow(1.2f, 0.45f);
             _viziers[vizierIndex].TalkFor(2.6f);
+            FeltTalk(_viziers[vizierIndex], 2.6f);
         }
 
         /// <summary>Konuşmanın hangi satırı söyleniyor: 0 ilk konuşan, 1 ikinci.</summary>
@@ -1443,6 +1469,7 @@ namespace MiniGames.DivanCouncil
             BazaarFigure other = _pairs[index, 1 - Mathf.Clamp(speaker, 0, 1)];
             if (f != null) f.TalkFor(seconds);
             if (other != null) other.Nod(1.0f);
+            FeltTalk(f, seconds);
         }
 
         public void MarkConversationListened(int index)
@@ -1480,6 +1507,7 @@ namespace MiniGames.DivanCouncil
             {
                 _elder.Wave(5f);
                 _elder.TalkFor(4f);
+                FeltWave(_elder, 5f);
             }
             if (_thieves != null && _thieves[1] != null && on)
             {
@@ -1530,6 +1558,7 @@ namespace MiniGames.DivanCouncil
             _elder.WalkTo(IncidentAnchor + new Vector3(0.3f, 0f, 1.5f), 0.7f);
             _elder.SetLookAt(true, IncidentAnchor + new Vector3(0f, 0f, -0.45f));
             _elder.TalkFor(5f);
+            FeltTalk(_elder, 5f);
         }
 
         public void RevealAllPickpockets(bool visible)
@@ -1674,6 +1703,7 @@ namespace MiniGames.DivanCouncil
             }
 
             UpdateThieves(dt, time);
+            UpdateFelt();
         }
 
         private void UpdateThieves(float dt, float time)

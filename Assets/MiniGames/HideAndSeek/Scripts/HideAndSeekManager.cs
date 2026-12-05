@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -64,6 +65,10 @@ namespace MiniGames.HideAndSeek
         private HideAndSeekFigure _sibling;
         private AudioSource _siblingAudio;
         private readonly HideAndSeekFigure[] _concubines = new HideAndSeekFigure[3];
+        // Keçe karakter görünümleri (3D yer tutucuların yerine görünen 2D rig'ler)
+        private FeltCharacterView _siblingView;
+        private readonly FeltCharacterView[] _concubineViews = new FeltCharacterView[3];
+        private const float ConcubineStandHeight = 1.62f;   // keçe cariyenin zeminden baş üstü (m)
         private readonly bool[] _roomSeen = new bool[3];
         private readonly bool[] _lookAllowed = { true, false, true };
         private AudioClip _giggleClip;
@@ -350,6 +355,12 @@ namespace MiniGames.HideAndSeek
                 new Color(0.20f, 0.42f, 0.72f), skin, new Color(0.62f, 0.12f, 0.14f), false, transform);
             _sibling.FacePoint(_spawn);
 
+            // Küçük kardeş → keçe çocuk. Rig, figürün "Visual" çocuğuna taşınır: böylece çömelme (dikey ezilme,
+            // saklanma yerinin tavanına sığma) ve sevinç zıplaması 2D rig'e de aynen uygulanır.
+            _siblingView = FeltCharacters.Attach(_sibling.transform, FeltCharacterId.Cocuk, _sibling.TopHeight);
+            Transform siblingVisual = _sibling.transform.Find("Visual");
+            if (_siblingView != null && siblingVisual != null) _siblingView.transform.SetParent(siblingVisual, true);
+
             _siblingAudio = _sibling.gameObject.AddComponent<AudioSource>();
             _siblingAudio.playOnAwake = false;
             _siblingAudio.spatialBlend = 1f;
@@ -394,6 +405,13 @@ namespace MiniGames.HideAndSeek
                 if (i == 1) yaw += 50f;
                 f.SetRestYaw(yaw);
                 _concubines[i] = f;
+
+                // Babanın diğer cariyeleri → keçe Cariye. Oturan yetişkin rig'i yok: minderde oturan yer tutucunun
+                // yerine cariye minderin başında, zeminde ayakta durur (Mabeyn'deki seki çözümü gibi). Kök minder
+                // yüzeyinde: görselin altı zemine (kökün seatH altı) iner, baş ~1.62 m'de (oturan başın hizasına yakın).
+                float seatH = Mathf.Clamp(_seatPos[i].y - _spawn.y, 0f, 0.8f);
+                _concubineViews[i] = FeltCharacters.Attach(f.transform, FeltCharacterId.Cariye,
+                    ConcubineStandHeight - seatH, -seatH);
             }
         }
 
@@ -591,6 +609,7 @@ namespace MiniGames.HideAndSeek
             _state = GameState.Intro;
             ObjectiveHUD.Set("Kardeşini dinle", "");
             _sibling.SetJoy(true);
+            TalkFor(_siblingView, 4.2f);
             yield return SayWait(SpeakerSibling + "“Ağabey! Saklambaç oynayalım mı? Sen ebesin!”", 4.2f, 4.4f);
             _sibling.SetJoy(false);
 
@@ -690,6 +709,7 @@ namespace MiniGames.HideAndSeek
             _sibling.SetJoy(true);
             PlayGiggle();
             _hud.ShowBanner("Buldun!", new Color(0.55f, 1f, 0.6f, 1f), 2.5f);
+            TalkFor(_siblingView, 3f);
             yield return SayWait(SpeakerSibling + "“Buldun! Bir daha!”", 3f, 3.2f);
 
             _sibling.SetJoy(false);
@@ -706,6 +726,7 @@ namespace MiniGames.HideAndSeek
             yield return RevealSiblingRoutine();
             _sibling.SetJoy(true);
             PlayGiggle();
+            TalkFor(_siblingView, 3.2f);
             yield return SayWait(SpeakerSibling + "“Bulamadın! Ben kazandım!”", 3.2f, 3.4f);
             _sibling.SetJoy(false);
         }
@@ -900,11 +921,13 @@ namespace MiniGames.HideAndSeek
             _sibling.SetJoy(false);
             _sibling.FacePoint(p);
 
+            TalkFor(_siblingView, 4.5f);
             yield return SayWait(SpeakerSibling + "“Yoruldum. Anneme gidelim mi?”", 4.5f, 4.8f);
 
             // Hikâye zinciri: Saklambaç -> Adaçayı (annenin odası).
             ObjectiveHUD.Set("Annene uğra", "Kardeşin seni annenizin odasına götürüyor.");
             _sibling.SetJoy(true);
+            TalkFor(_siblingView, 3.6f);
             yield return SayWait(SpeakerSibling + "“Cariye kadın söyledi, annemin başı yine ağrıyormuş… Hadi ağabey, koş!”", 3.6f, 3.4f);
 
             _hud.FadeTo(1f, 1.1f);
@@ -1021,6 +1044,7 @@ namespace MiniGames.HideAndSeek
             _sibling.FacePoint(_player.transform.position);
 
             _hud.ShowSubtitle(SpeakerSibling + "“Annem bizi çağırıyor, hadi ağabey!”", 3.8f);
+            TalkFor(_siblingView, 3.8f);
             yield return new WaitForSeconds(1.2f);
 
             LockPlayer(false);
@@ -1058,6 +1082,7 @@ namespace MiniGames.HideAndSeek
                         {
                             nagged = true;
                             _hud.ShowSubtitle(SpeakerSibling + "“Gelsene ağabey! Annem bekliyor!”", 3f);
+                            TalkFor(_siblingView, 3f);
                         }
                     }
                     else
@@ -1260,23 +1285,58 @@ namespace MiniGames.HideAndSeek
             }
         }
 
+        /// <summary>
+        /// Keçe karakteri verilen süre boyunca konuşma jestleriyle oynatır (altyazı süresince). Satır sol tıkla geçilip
+        /// altyazı kapanırsa jest de biter; aynı karaktere yeni satır gelirse eski bekleyiş yenisinin jestini kesmez.
+        /// </summary>
+        private void TalkFor(FeltCharacterView view, float seconds)
+        {
+            if (view == null) return;
+            int gen;
+            _talkGen.TryGetValue(view, out gen);
+            _talkGen[view] = ++gen;
+            StartCoroutine(TalkForRoutine(view, seconds, gen));
+        }
+
+        private readonly Dictionary<FeltCharacterView, int> _talkGen = new Dictionary<FeltCharacterView, int>();
+
+        private IEnumerator TalkForRoutine(FeltCharacterView view, float seconds, int gen)
+        {
+            view.SetTalking(true);
+            float t = 0f;
+            while (t < seconds)
+            {
+                yield return null;
+                t += Time.deltaTime;
+                if (view == null) yield break;
+                if (_talkGen[view] != gen) yield break;              // yeni satır devraldı
+                if (_hud != null && !_hud.SubtitleVisible) break;    // satır geçildi / altyazı kapandı
+            }
+            if (view != null && _talkGen[view] == gen) view.SetTalking(false);
+        }
+
         private IEnumerator ConcubineLinesRoutine(int index)
         {
+            FeltCharacterView talker = _concubineViews[index];
             switch (index)
             {
                 case 0:
                     _hud.ShowSubtitle(SpeakerConcubine +
                         "“Kardeşini mi arıyorsun şehzadem? Burada değil… Annene selam söyle, başı yine ağrıyormuş.”", 5f);
+                    TalkFor(talker, 5f);
                     break;
                 case 1:
+                    TalkFor(talker, 4.8f);
                     yield return SayWait(SpeakerConcubine +
                         "“…büyüğü sefere gidecekmiş. Dönmezse sıra kimin oğlunda, onu düşün sen.”", 4.8f, 5f);
                     _lookAllowed[1] = true; // Şimdi oyuncuyu fark edip susar.
                     _hud.ShowSubtitle(SpeakerConcubine + "“…Bir şey mi istedin çocuğum?”", 3.5f);
+                    TalkFor(talker, 3.5f);
                     break;
                 default:
                     _hud.ShowSubtitle(SpeakerConcubine +
                         "“Benim oğlum senden iki ay büyük, biliyor musun? İki ay.”", 4.5f);
+                    TalkFor(talker, 4.5f);
                     break;
             }
         }

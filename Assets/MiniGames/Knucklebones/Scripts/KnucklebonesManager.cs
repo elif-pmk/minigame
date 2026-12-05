@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -50,6 +51,10 @@ namespace MiniGames.Knucklebones
         private KnucklebonesNpcFigure _lala;
         private KnucklebonesNpcFigure _elder;
         private readonly List<KnucklebonesNpcFigure> _children = new List<KnucklebonesNpcFigure>();
+        // Keçe karakter görünümleri (3D yer tutucu figürlerin yerine görünen 2D rig'ler) ve konuşan karakter
+        private readonly Dictionary<KnucklebonesNpcFigure, FeltCharacterView> _feltViews = new Dictionary<KnucklebonesNpcFigure, FeltCharacterView>();
+        private FeltCharacterView _talkingView;
+        private float _talkUntil;
         private readonly List<Rigidbody> _targets = new List<Rigidbody>();
 
         // Ses
@@ -399,6 +404,61 @@ namespace MiniGames.Knucklebones
             _elder = KnucklebonesNpcFigure.Create("BuyukAbi", _elderPos, _throwPoint, 1.78f,
                 new Color(0.14f, 0.30f, 0.22f), skin, new Color(0.65f, 0.10f, 0.12f), transform);
             _elder.gameObject.SetActive(false);
+
+            // Keçe karakterler: kardeş ve cariye çocukları → Çocuk, Lala (ayakta: otomatik tam boy LalaAyakta), büyük abi → Abi1
+            Felt(_sibling, FeltCharacterId.Cocuk);
+            for (int i = 0; i < _children.Count; i++) Felt(_children[i], FeltCharacterId.Cocuk);
+            Felt(_lala, FeltCharacterId.Lala);
+            Felt(_elder, FeltCharacterId.Abi1);
+        }
+
+        /// <summary>
+        /// Figüre keçe rig takar (baş tepesi = figürün boyu). Rig figürün "Visual" çocuğuna taşınır ki sevinç zıplaması,
+        /// atış hamlesi ve irkilme ötelemeleri rig'e de geçsin.
+        /// </summary>
+        private FeltCharacterView Felt(KnucklebonesNpcFigure fig, FeltCharacterId id)
+        {
+            if (fig == null) return null;
+            FeltCharacterView v = FeltCharacters.Attach(fig.transform, id, fig.Height);
+            if (v == null) return null;
+            Transform visual = fig.transform.Find("Visual");
+            if (visual != null) v.transform.SetParent(visual, true);
+            _feltViews[fig] = v;
+            return v;
+        }
+
+        /// <summary>Altyazıyı gösterir; konuşan figürün keçe rig'i (varsa) birkaç saniye konuşma jesti yapar.</summary>
+        private void ShowLine(string speaker, string line, KnucklebonesNpcFigure who = null)
+        {
+            _hud.ShowSubtitle(speaker, line);
+            if (who == null)
+            {
+                if (speaker == "Kardeşin") who = _sibling;
+                else if (speaker == "Lala") who = _lala;
+                else if (speaker == "Büyük Abin") who = _elder;
+                else if (speaker == "Bahçıvan") who = _gardener;
+            }
+            if (_talkingView != null) _talkingView.SetTalking(false);
+            FeltCharacterView v;
+            _talkingView = who != null && _feltViews.TryGetValue(who, out v) ? v : null;
+            _talkUntil = Time.time + 3.5f;
+            if (_talkingView != null) _talkingView.SetTalking(true);
+        }
+
+        private void HideLine()
+        {
+            _hud.HideSubtitle();
+            if (_talkingView != null) _talkingView.SetTalking(false);
+            _talkingView = null;
+        }
+
+        private void UpdateFeltTalking()
+        {
+            if (_talkingView != null && Time.time >= _talkUntil)
+            {
+                _talkingView.SetTalking(false);
+                _talkingView = null;
+            }
         }
 
         // ------------------------------------------------------------------
@@ -408,6 +468,7 @@ namespace MiniGames.Knucklebones
         private void Update()
         {
             float dt = Time.deltaTime;
+            UpdateFeltTalking();
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
 
@@ -908,7 +969,7 @@ namespace MiniGames.Knucklebones
                     StartCoroutine(WalkFigure(fig, fig.transform.position + back * 0.8f, 1.0f, false));
                 }
             }
-            _hud.ShowSubtitle(speaker, line);
+            ShowLine(speaker, line, fig);
 
             // Diğer çocuklar kıkırdar (Lala'ya değdiyse herkes susar).
             if (othersLaugh)
@@ -930,10 +991,10 @@ namespace MiniGames.Knucklebones
             if (fig != _lala && !_lalaWarned && TotalPeopleHits >= 2)
             {
                 _lalaWarned = true;
-                _hud.ShowSubtitle("Lala", "Şehzadem, aşıklara at. Hedefini şaşırma.");
+                ShowLine("Lala", "Şehzadem, aşıklara at. Hedefini şaşırma.");
                 yield return DialogueInput.Wait(2.4f);
             }
-            _hud.HideSubtitle();
+            HideLine();
 
             // Herkes yerine döner; faul atışında halkadan çıkan aşık sayılmaz.
             for (int i = 0; i < _children.Count; i++)
@@ -1141,19 +1202,19 @@ namespace MiniGames.Knucklebones
             for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(true);
             _fovKick = 5f;
             StartJoyAudio();
-            _hud.ShowSubtitle("Kardeşin", "Bir daha! Bir daha!");
+            ShowLine("Kardeşin", "Bir daha! Bir daha!");
 
             yield return DialogueInput.Wait(1.8f);
 
             // Lala'nın sesi: kenarlar kararır, sevinç söner.
-            _hud.ShowSubtitle("Lala", "Aferin şehzadem. Böyle alt et hepsini.");
+            ShowLine("Lala", "Aferin şehzadem. Böyle alt et hepsini.");
             StopJoyAudio();
             _sibling.SetJoy(false);
             _sibling.SetBow(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(false);
 
             yield return LineWithVignette(_hud.VignetteMax, 2.5f, 1.6f);
-            _hud.HideSubtitle();
+            HideLine();
             yield return new WaitForSeconds(0.9f);
         }
 
@@ -1164,16 +1225,16 @@ namespace MiniGames.Knucklebones
 
             _hud.ShowBanner("Berabere!", new Color(0.95f, 0.90f, 0.75f), 2.8f);
             _sibling.SetJoy(true);
-            _hud.ShowSubtitle("Kardeşin", "Berabere! Yarın rövanş!");
+            ShowLine("Kardeşin", "Berabere! Yarın rövanş!");
             PlaySfx("round_complete", 0.4f, 1.1f);
             yield return DialogueInput.Wait(2.2f);
             _sibling.SetJoy(false);
 
             _lala.FacePoint(_throwPoint);
-            _hud.ShowSubtitle("Lala", "Berabere mi? Hm.");
+            ShowLine("Lala", "Berabere mi? Hm.");
             for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_lala.transform.position);
             yield return LineWithVignette(_hud.VignetteMax * 0.5f, 2.0f, 1.4f);
-            _hud.HideSubtitle();
+            HideLine();
             for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_center);
             yield return new WaitForSeconds(0.8f);
         }
@@ -1187,9 +1248,9 @@ namespace MiniGames.Knucklebones
             _sibling.SetJoy(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetJoy(true);
             StartJoyAudio();
-            _hud.ShowSubtitle("Kardeşin", "Yendim! Ağabeyimi yendim! Gördünüz mü?");
+            ShowLine("Kardeşin", "Yendim! Ağabeyimi yendim! Gördünüz mü?");
             yield return DialogueInput.Wait(2.2f);
-            _hud.ShowSubtitle("Kardeşin", "Yarın da yenerim, bak!");
+            ShowLine("Kardeşin", "Yarın da yenerim, bak!");
             yield return DialogueInput.Wait(1.6f);
 
             // Lala: sevinç bir anda söner, kenarlar galibiyettekinden daha koyu kararır.
@@ -1202,9 +1263,9 @@ namespace MiniGames.Knucklebones
                 _children[i].SetBow(true);
             }
             _lala.FacePoint(_throwPoint);
-            _hud.ShowSubtitle("Lala", "Bir şehzade kardeşine yenilmez… Bunu unutma, şehzadem.");
+            ShowLine("Lala", "Bir şehzade kardeşine yenilmez… Bunu unutma, şehzadem.");
             yield return LineWithVignette(_hud.VignetteStrong, 3.0f, 1.8f);
-            _hud.HideSubtitle();
+            HideLine();
             for (int i = 0; i < _children.Count; i++) _children[i].SetBow(false);
             yield return new WaitForSeconds(0.9f);
         }
@@ -1216,7 +1277,7 @@ namespace MiniGames.Knucklebones
             _elder.FacePoint(_throwPoint);
             for (int i = 0; i < _children.Count; i++) _children[i].FacePoint(_elder.transform.position);
             _sibling.FacePoint(_elder.transform.position);
-            _hud.ShowSubtitle("Büyük Abin", "Yeter oyun. İmparator geldi; babam divanda bizi bekliyor.");
+            ShowLine("Büyük Abin", "Yeter oyun. İmparator geldi; babam divanda bizi bekliyor.");
             ObjectiveHUD.Set("İmparator geldi", "Büyük Abin seni çağırıyor.");
 
             Vector3 startPos = _elder.transform.position;
@@ -1244,7 +1305,7 @@ namespace MiniGames.Knucklebones
 
         private IEnumerator EmperorEpilogue()
         {
-            _hud.HideSubtitle();
+            HideLine();
             _hud.SetTurn("");
             ObjectiveHUD.Set("İmparator geldi", "Babam divanda bekliyor.");
 
@@ -1262,7 +1323,7 @@ namespace MiniGames.Knucklebones
             {
                 Vector3 awayPoint = _siblingPos + (_siblingPos - _throwPoint);
                 _sibling.FacePoint(awayPoint);
-                _hud.ShowSubtitle("Kardeşin", _siblingHits >= 2
+                ShowLine("Kardeşin", _siblingHits >= 2
                     ? "Seninle konuşmuyorum. Başım hâlâ acıyor."
                     : "Hâlâ acıyor, haberin olsun…");
                 StartCoroutine(HideSubtitleLater(2.6f));
@@ -1280,12 +1341,12 @@ namespace MiniGames.Knucklebones
             yield return WalkFigure(_lala, lalaStop, 2.4f, false);
             _lala.FacePoint(_throwPoint);
 
-            _hud.ShowSubtitle("Lala", "Şehzadem! Baban seni divana çağırıyor. İmparator gelmiş, çabuk!");
+            ShowLine("Lala", "Şehzadem! Baban seni divana çağırıyor. İmparator gelmiş, çabuk!");
             yield return DialogueInput.Wait(2.8f);
             _sibling.FacePoint(_lala.transform.position);
-            _hud.ShowSubtitle("Kardeşin", "İmparator mu? Ben de gelebilir miyim?");
+            ShowLine("Kardeşin", "İmparator mu? Ben de gelebilir miyim?");
             yield return DialogueInput.Wait(2.4f);
-            _hud.ShowSubtitle("Lala", "Sen annenin yanına. Haydi çocuklar, siz de annelerinize.");
+            ShowLine("Lala", "Sen annenin yanına. Haydi çocuklar, siz de annelerinize.");
             _sibling.SetBow(true);
             for (int i = 0; i < _children.Count; i++) _children[i].SetBow(true);
             yield return DialogueInput.Wait(3.0f);
@@ -1293,12 +1354,12 @@ namespace MiniGames.Knucklebones
             // Oyunda birilerine aşık attıysan Lala bunu bir kez hatırlatır.
             if (_lalaHits > 0 || TotalPeopleHits >= 3)
             {
-                _hud.ShowSubtitle("Lala", "Bugünkü kemik atışlarını babana anlatmayacağım, şehzadem. Bu seferlik.");
+                ShowLine("Lala", "Bugünkü kemik atışlarını babana anlatmayacağım, şehzadem. Bu seferlik.");
                 yield return DialogueInput.Wait(3.0f);
             }
 
             ObjectiveHUD.Set("Divana git — İmparator geldi", "Bahçe kapısından hareme, oradan divana.");
-            _hud.HideSubtitle();
+            HideLine();
 
             // Oyuncu ayağa kalkar ve bahçenin harem kapısına (MK_Exit) yürür; Lala ve çocuklar önden gider.
             yield return WalkToHaremGateRoutine();
@@ -1381,15 +1442,15 @@ namespace MiniGames.Knucklebones
                 yield return null;
             }
             _walker.SetInputLocked(true);
-            _hud.HideSubtitle();
+            HideLine();
         }
 
         /// <summary>Kapı ipucu satırı: 6 sn ekranda kalır, sol tıkla geçilir (yürüyüş bitince zaten gizlenir).</summary>
         private IEnumerator GateHintLine()
         {
-            _hud.ShowSubtitle("Lala", "Bu taraftan, şehzadem. Harem kapısı burada.");
+            ShowLine("Lala", "Bu taraftan, şehzadem. Harem kapısı burada.");
             yield return DialogueInput.Wait(6f);
-            if (_hud != null && !_leaving && _walkMode) _hud.HideSubtitle();
+            if (_hud != null && !_leaving && _walkMode) HideLine();
         }
 
         private void LateUpdate()
@@ -1690,6 +1751,7 @@ namespace MiniGames.Knucklebones
                 _gardener = KnucklebonesNpcFigure.Create("Bahcivan", gp, PB(7.0f, 6.0f), 1.68f,
                     new Color(0.36f, 0.40f, 0.22f), skin, new Color(0.56f, 0.46f, 0.30f), transform);
                 _gardener.SetBow(true);
+                Felt(_gardener, FeltCharacterId.Buyuk);   // bahçıvan → önemsiz yetişkin
             }
 
             // Abinin kapısı: önünde hafif, sıcak bir ışık — bahçenin öbür ucundan seçilsin.
@@ -1744,7 +1806,7 @@ namespace MiniGames.Knucklebones
                         _gardener.SetBow(false);
                         _gardener.FacePoint(p);
                     }
-                    _hud.ShowSubtitle("Bahçıvan", "Ağabeyiniz talimhaneye geçti, şehzadem. Kuzeydeki kapıdan.");
+                    ShowLine("Bahçıvan", "Ağabeyiniz talimhaneye geçti, şehzadem. Kuzeydeki kapıdan.");
                     StartCoroutine(HideSubtitleLater(4.2f));
                 }
 
@@ -1756,7 +1818,7 @@ namespace MiniGames.Knucklebones
             if (_leaving) yield break;
 
             _hud.SetPrompt(null);
-            _hud.HideSubtitle();
+            HideLine();
             _walker.SetInputLocked(true);
             ObjectiveHUD.Set("Talimhaneye geçiyorsun", "");
             if (_sfx != null)
@@ -1823,7 +1885,7 @@ namespace MiniGames.Knucklebones
         private IEnumerator HideSubtitleLater(float seconds)
         {
             yield return DialogueInput.Wait(seconds);
-            if (_hud != null) _hud.HideSubtitle();
+            if (_hud != null) HideLine();
         }
 
         /// <summary>

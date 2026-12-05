@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -999,6 +1000,16 @@ namespace MiniGames.WarCouncil
                     float lx = l % 2 == 0 ? -0.15f : 0.15f;
                     float lz = l < 2 ? 0.5f : -0.5f;
                     Part("Leg", PrimitiveType.Cylinder, h, new Vector3(lx, 0.45f, lz), Vector3.zero, new Vector3(0.1f, 0.45f, 0.1f), hm);
+                }
+                // 3D yer tutucu yerine 2D keçe at: kazığa bakan yüzü izleyiciye (h.forward tarafına) dönük, yanı görünsün
+                // diye 50° çapraz (yan yana sıkı dizildikleri için tam yandan dursalar üst üste binerdi). Gece, kandil ışığı.
+                FeltCharacterId[] coats = { FeltCharacterId.At2, FeltCharacterId.At4, FeltCharacterId.At3, FeltCharacterId.At1 };
+                FeltCharacterView fv = FeltCharacters.AttachSideways(h, coats[i % coats.Length], 2.1f, h.forward,
+                    Vector3.Cross(Vector3.up, h.forward), 50f, 0f, 0f);
+                if (fv != null)
+                {
+                    fv.autoWalk = false;
+                    fv.SetBrightness(0.6f);
                 }
             }
 

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -98,6 +99,8 @@ namespace MiniGames.NightmarePalace
         private NightmarePalaceSpider _spider;
         private NightmarePalaceChild[] _children;
         private readonly List<NightmarePalaceChild> _carried = new List<NightmarePalaceChild>();
+        private FeltCharacterView[] _childFelt;      // kardeşlerin keçe rig'leri (Çocuk)
+        private float[] _childTalkUntil;
         private NightmarePalaceHud _hud;
         private NightmarePalaceAudio _audio;
 
@@ -448,6 +451,8 @@ namespace MiniGames.NightmarePalace
             Color cap = new Color(0.82f, 0.78f, 0.70f);
 
             _children = new NightmarePalaceChild[SiblingCount];
+            _childFelt = new FeltCharacterView[SiblingCount];
+            _childTalkUntil = new float[SiblingCount];
             for (int i = 0; i < SiblingCount; i++)
             {
                 NightmarePalaceChild c = NightmarePalaceChild.Create("NP_Kardes_" + (i + 1), _siblingSpots[i],
@@ -455,6 +460,7 @@ namespace MiniGames.NightmarePalace
                 c.Index = i;
                 c.PickupLine = PickupLines[i];
                 c.HideAt(_siblingSpots[i], _corr.ProjectCorridor(_siblingSpots[i]));
+                _childFelt[i] = FeltChild(c);
                 if (_siblingCocoon[i] >= 0)
                 {
                     c.InCocoon = true;
@@ -790,6 +796,35 @@ namespace MiniGames.NightmarePalace
         {
             ResolvePlayerCollision();
             RecordTrail();
+            UpdateFeltChildren();
+        }
+
+        /// <summary>
+        /// Saklanan kardeşe keçe Çocuk rig'i takar. Rig figürün "Visual" çocuğuna taşınır ki çömelme (dikey basılma),
+        /// titreme ve yürüyüş zıplaması rig'e de geçsin. Gece kâbusu: loş.
+        /// </summary>
+        private static FeltCharacterView FeltChild(NightmarePalaceChild c)
+        {
+            if (c == null) return null;
+            FeltCharacterView v = FeltCharacters.Attach(c.transform, FeltCharacterId.Cocuk, 1.0f);
+            if (v == null) return null;
+            Transform visual = c.transform.Find("Visual");
+            if (visual != null) v.transform.SetParent(visual, true);
+            v.SetBrightness(0.5f);
+            return v;
+        }
+
+        /// <summary>Kardeş rig'leri: konuşma jesti süresi; kurtarılıp ışıklı daireye oturanlar biraz aydınlanır.</summary>
+        private void UpdateFeltChildren()
+        {
+            if (_childFelt == null || _children == null) return;
+            for (int i = 0; i < _childFelt.Length; i++)
+            {
+                FeltCharacterView v = _childFelt[i];
+                if (v == null || _children[i] == null) continue;
+                v.SetTalking(Time.time < _childTalkUntil[i]);
+                v.SetBrightness(_children[i].State == NightmarePalaceChild.ChildState.Rescued ? 0.75f : 0.5f);
+            }
         }
 
         private void UpdatePlaying(Keyboard kb, float dt)
@@ -1005,6 +1040,7 @@ namespace MiniGames.NightmarePalace
             c.StartFollow();
             _carried.Add(c);
             _hud.ShowSubtitle(SpeakerChild + c.PickupLine, 3.6f);
+            if (_childTalkUntil != null && index < _childTalkUntil.Length) _childTalkUntil[index] = Time.time + 3.2f;
             UpdateCounters();
         }
 

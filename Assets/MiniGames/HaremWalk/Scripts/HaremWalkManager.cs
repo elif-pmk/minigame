@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.HaremWalk
@@ -761,6 +762,7 @@ namespace MiniGames.HaremWalk
                 new Color(0.55f, 0.40f, 0.30f), new Color(0.93f, 0.91f, 0.86f), HaremWalkFigure.Pose.Standing,
                 HaremWalkFigure.Headwear.TallHat, root));
             _agha.FacePoint(W(9.3f, 24.0f));
+            Felt(_agha, FeltCharacterId.Buyuk, 1.8f);   // harem ağası → önemsiz yetişkin
             AddMoment(new Vector2(9.3f, CorridorBY), 4.6f, AghaRoutine);
 
             // 2) Hardal giysili cariye kendi odasında oturur (Saklambaç'taki Concubine_3), kapısından geçerken bakar.
@@ -770,6 +772,8 @@ namespace MiniGames.HaremWalk
                 _concubineMustard = HaremWalkFigure.Create("Cariye_Hardal", seat, 1.6f, MustardCloth, Skin, MustardVeil,
                     HaremWalkFigure.Pose.Seated, HaremWalkFigure.Headwear.Veil, root);
                 _concubineMustard.FacePoint(W(10.5f, 30.15f));
+                // Oturan cariye: rig minder yüzeyinden (kök) oturuş baş hizasına (~boyun %75'i) ölçeklenir.
+                Felt(_concubineMustard, FeltCharacterId.Cariye, _concubineMustard.Height * 0.75f);
                 AddMoment(new Vector2(10.5f, 26.0f), 3.0f, MustardNodRoutine);
             }
 
@@ -781,15 +785,19 @@ namespace MiniGames.HaremWalk
                 HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root));
             _laundryRose.FacePoint(W(6.2f, 19f));
             _laundryRose.SetArmRaise(0.92f, 0.85f);
+            Felt(_laundryRose, FeltCharacterId.Cariye, 1.6f);   // çamaşır seren cariye (ip/çamaşırlar ayrı nesne, görünür kalır)
             _laundryTeal = Grounded(HaremWalkFigure.Create("Cariye_Petrol", W(7.95f, 16.95f), 1.6f, TealCloth, Skin, TealVeil,
                 HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root));
             _laundryTeal.FacePoint(W(6.2f, 17.35f));
             _laundryTeal.Talk(4f);
+            Felt(_laundryTeal, FeltCharacterId.Cariye, 1.6f);   // çamaşır seren ikinci cariye
+            FeltTalk(_laundryTeal, 4f);
             // Yarıçap 7 m: kol B'den değil, kol A'nın avluya bakan kemerlerinden geçerken tetiklenir.
             AddMoment(new Vector2(6.9f, 18.0f), 7.0f, LaundryRoutine);
 
             // 4) Şadırvanın kenarında kumrular; yaklaşınca havalanır.
             _birds = HaremWalkBirds.Create(W(FountainB), 1.58f, 0.755f, 7, root);
+            FeltBirds(_birds);   // kumrular → keçe Kuş
             AddMoment(FountainB, 4.2f, BirdsRoutine);
 
             // 5) Avluya girince kardeşin bahçeden seslenir (yön bildirir).
@@ -831,6 +839,7 @@ namespace MiniGames.HaremWalk
         private IEnumerator LaundryRoutine()
         {
             _laundryTeal.Talk(4.2f);
+            FeltTalk(_laundryTeal, 4.2f);
             int line = Say(SpeakerConcubine + "“…kalfa duymasın ama, bu çarşaflar akşama kurumazsa yine bize kızacak.”", 4.2f, _laundryTeal);
             yield return WaitLine(line, 3.6f);
             _laundryRose.SetArmRaise(0.2f, 0.2f);
@@ -856,6 +865,7 @@ namespace MiniGames.HaremWalk
             _laundryTeal.SetLooking(false, Vector3.zero);
             _laundryRose.SetArmRaise(0.92f, 0.85f);
             _laundryTeal.Talk(3f);
+            FeltTalk(_laundryTeal, 3f);
         }
 
         private IEnumerator BirdsRoutine()
@@ -927,6 +937,9 @@ namespace MiniGames.HaremWalk
                 new Color(0.30f, 0.16f, 0.10f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
             _halfSibA.FacePoint(W(-1.0f, 18.0f));
             _halfSibB.FacePoint(W(-0.95f, 18.9f));
+            // Babanın diğer cariyelerinden olma oğlanlar → cariye çocukları (Çocuk rig'i, kendi boylarında)
+            Felt(_halfSibA, FeltCharacterId.Cocuk, 1.5f);
+            Felt(_halfSibB, FeltCharacterId.Cocuk, 1.42f);
             Moment whisper = AddMoment(Vector2.zero, 0f, HalfSiblingsRoutine);
             whisper.Condition = p => Mathf.Abs(p.x) < LegAHalf && p.y < 22.5f && p.y > 14f;
             if (_presWhisper) return; // sunum modu: şadırvandaki öz kardeş ve kumrular yok (avluya gidilmez)
@@ -936,16 +949,19 @@ namespace MiniGames.HaremWalk
             _littleSibling = Grounded(HaremWalkFigure.Create("Kardes", W(sibB), 1.3f, new Color(0.20f, 0.42f, 0.72f), Skin,
                 new Color(0.62f, 0.12f, 0.14f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
             _littleSibling.FacePoint(W(FountainB));
+            Felt(_littleSibling, FeltCharacterId.Cocuk, 1.3f);   // küçük kardeş (Ch2, büyümüş ama hâlâ çocuk)
             AddMoment(sibB, 4.0f, LittleSiblingRoutine);
 
             // 3) Şadırvanın kenarında kumrular.
             _birds = HaremWalkBirds.Create(W(FountainB), 1.58f, 0.755f, 5, root);
+            FeltBirds(_birds);   // kumrular → keçe Kuş
             AddMoment(FountainB, 3.6f, BirdsRoutine);
         }
 
         private IEnumerator HalfSiblingsRoutine()
         {
             _halfSibA.Talk(2.6f);
+            FeltTalk(_halfSibA, 2.6f);
             int line = Say(SpeakerHalfSibling + "“…babam ölünce yerine o geçecek. O zaman ilk iş…”", 3.0f, _halfSibA);
             yield return WaitLine(line, 2.2f);
             _halfSibB.SetLooking(true, _player.transform.position);
@@ -972,6 +988,7 @@ namespace MiniGames.HaremWalk
             _halfSibA.SetLooking(false, Vector3.zero);
             _halfSibB.SetLooking(false, Vector3.zero);
             _halfSibB.Talk(1.4f);
+            FeltTalk(_halfSibB, 1.4f);
         }
 
         private IEnumerator LittleSiblingRoutine()
@@ -1013,6 +1030,7 @@ namespace MiniGames.HaremWalk
             _lala = Grounded(HaremWalkFigure.Create("Lala", lalaPos, 1.75f, new Color(0.36f, 0.13f, 0.24f), Skin,
                 new Color(0.93f, 0.88f, 0.76f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
             _lala.FacePoint(lalaPos + gd.forward);
+            Felt(_lala, FeltCharacterId.Lala, 1.75f);   // ayakta/yürüyen Lala: bottom = 0 → otomatik tam boy LalaAyakta
 
             // 1) Kandilci: kol A'da ayaklı kandilleri birer birer yakar.
             _lamp1 = HaremWalkLamp.Create("HW_StandLamp_1", OnGround(W(Lamp1B)), brass, root);
@@ -1020,7 +1038,9 @@ namespace MiniGames.HaremWalk
             _lampLighter = Grounded(HaremWalkFigure.Create("Kandilci", W(0.25f, Lamp1B.y), 1.7f, new Color(0.36f, 0.30f, 0.22f), Skin,
                 new Color(0.75f, 0.68f, 0.55f), HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Cap, root));
             _lampLighter.FacePoint(W(Lamp1B));
-            _lampLighter.AttachToRightHand(BuildTaper(brass), Vector3.zero, Vector3.zero);
+            Transform taper = BuildTaper(brass);
+            _lampLighter.AttachToRightHand(taper, Vector3.zero, Vector3.zero);
+            Felt(_lampLighter, FeltCharacterId.Buyuk, 1.7f, 0f, taper);   // kandilci; fitilli çubuk görünür kalır
             _lampLighter.SetArmRaise(0f, 0.68f);
             // Avludan kemere yaklaşırken tetiklenir: kandilci kemerin hemen içinde, kemerden görünür.
             Moment lampMoment = AddMoment(Vector2.zero, 0f, LampLighterRoutine);
@@ -1030,6 +1050,7 @@ namespace MiniGames.HaremWalk
             _goodnightConcubine = Grounded(HaremWalkFigure.Create("Cariye_Petrol", W(-1.0f, 15.5f), 1.6f, TealCloth, Skin, TealVeil,
                 HaremWalkFigure.Pose.Standing, HaremWalkFigure.Headwear.Veil, root));
             _goodnightConcubine.FacePoint(W(1.0f, 15.5f));
+            Felt(_goodnightConcubine, FeltCharacterId.Cariye, 1.6f);   // "Hayırlı geceler" diyen cariye
             AddMoment(new Vector2(-0.3f, 15.5f), 2.4f, GoodnightRoutine);
 
             // 3) Dua köşesinde diz çökmüş yaşlı bir kalfa (sessiz).
@@ -1039,6 +1060,8 @@ namespace MiniGames.HaremWalk
                 HaremWalkFigure.Headwear.Veil, root));
             kalfa.FacePoint(W(-3.4f, 21.5f));
             kalfa.SetPraying(true);
+            // Diz çökmüş yaşlı kalfa: seccadenin üstünden diz çökmüş baş hizasına (~1.1 m) ölçeklenir.
+            Felt(kalfa, FeltCharacterId.Cariye, 1.1f);   // kalfa → kadın (Cariye)
 
             // 4) Dadı iki küçüğü çocuk odasına götürür (kol B -> çocuk odası kapısı, x = 4.5).
             _childSibling = Grounded(HaremWalkFigure.Create("Kardes", W(7.4f, 25.1f), 1.05f, new Color(0.20f, 0.42f, 0.72f), Skin,
@@ -1051,6 +1074,9 @@ namespace MiniGames.HaremWalk
             _childOther.FacePoint(W(0f, CorridorBY));
             _nanny.FacePoint(W(0f, CorridorBY));
             _childSibling.SetSleepy(true);
+            Felt(_childSibling, FeltCharacterId.Cocuk, 1.05f);   // uykulu küçük kardeş
+            Felt(_childOther, FeltCharacterId.Cocuk, 1.1f);      // cariye çocuğu
+            Felt(_nanny, FeltCharacterId.Cariye, 1.62f);         // dadı → kadın (Cariye)
             Moment kids = AddMoment(Vector2.zero, 0f, ChildrenRoutine);
             kids.Condition = p => p.x < LegAHalf && p.y > 15.5f;
         }
@@ -1118,6 +1144,7 @@ namespace MiniGames.HaremWalk
                     : "“Ağabey… yarın yine saklambaç oynar mıyız?”"), 3.4f, _childSibling);
             yield return WaitLine(line, 2.6f);
             _nanny.Talk(2.6f);
+            FeltTalk(_nanny, 2.6f);
             Say(SpeakerNanny + "“Haydi kuzularım, doğru yatağa.”", 2.8f, _nanny);
             while (_nanny.IsWalking) yield return null;
             _nanny.TurnToward(W(3.6f, 30.2f));
@@ -1438,6 +1465,8 @@ namespace MiniGames.HaremWalk
         {
             ResolvePlayerCollision();
             UpdateLalaFollow();
+            UpdateFeltTalking();
+            UpdateFeltBirds();
         }
 
         /// <summary>Kapı açılır, içeriden ışık vurur, bir adım atılır, ekran kısa sürede kararır ve hedef sahne açılır.</summary>
@@ -1542,6 +1571,95 @@ namespace MiniGames.HaremWalk
         // Altyazı
         // ------------------------------------------------------------------
 
+        // ------------------------------------------------------------------
+        // Keçe karakterler (3D yer tutucu figürlerin yerine görünen 2D rig'ler)
+        // ------------------------------------------------------------------
+
+        private readonly Dictionary<HaremWalkFigure, FeltCharacterView> _feltViews = new Dictionary<HaremWalkFigure, FeltCharacterView>();
+        private readonly Dictionary<FeltCharacterView, float> _feltTalkUntil = new Dictionary<FeltCharacterView, float>();
+
+        /// <summary>Figüre keçe rig takar; rotanın gün saatine göre karartır (akşam/gece loş).</summary>
+        private FeltCharacterView Felt(HaremWalkFigure f, FeltCharacterId id, float headTop, float bottom = 0f, params Transform[] keepVisible)
+        {
+            if (f == null) return null;
+            FeltCharacterView v = FeltCharacters.Attach(f.transform, id, headTop, bottom, true, keepVisible);
+            if (v == null) return null;
+            v.SetBrightness(FeltBrightness());
+            _feltViews[f] = v;
+            return v;
+        }
+
+        /// <summary>Işıksız sprite'lar gece parlamasın: gün saatine göre parlaklık.</summary>
+        private float FeltBrightness()
+        {
+            switch (TimeOfDayStage())
+            {
+                case StoryTimeOfDay.Stage.GoldenLow: return 0.85f;
+                case StoryTimeOfDay.Stage.EarlyNight: return 0.65f;
+                case StoryTimeOfDay.Stage.Night: return 0.55f;
+                default: return 1f;
+            }
+        }
+
+        // Kumrular: her kuşun köküne (Bird_i) keçe Kuş takılır; uçuş HaremWalkBirds'ün kök hareketiyle sürer.
+        private readonly List<FeltCharacterView> _feltBirds = new List<FeltCharacterView>();
+        private readonly List<float> _feltBirdPeck = new List<float>();
+        private bool _feltBirdsFlying;
+
+        private void FeltBirds(HaremWalkBirds flock)
+        {
+            if (flock == null) return;
+            foreach (Transform b in flock.transform)
+            {
+                if (!b.name.StartsWith("Bird_")) continue;
+                FeltCharacterView v = FeltCharacters.AttachAnimal(b, FeltCharacterId.Kus, 0.22f);
+                if (v == null) continue;
+                v.autoWalk = false;
+                v.SetBrightness(FeltBrightness());
+                _feltBirds.Add(v);
+                _feltBirdPeck.Add(Time.time + Random.Range(0.3f, 2.5f));
+            }
+        }
+
+        private void UpdateFeltBirds()
+        {
+            if (_feltBirds.Count == 0) return;
+            if (_birds != null && _birds.Scattered)
+            {
+                if (_feltBirdsFlying) return;
+                _feltBirdsFlying = true;
+                foreach (FeltCharacterView v in _feltBirds)
+                {
+                    if (v == null) continue;
+                    v.ClearForced();
+                    v.SetAnimalBase(FeltAnimalMode.None);   // uçarken dik dursun; hareketi kök verir
+                }
+                return;
+            }
+            // Yerde: ara ara başını eğip gagalar (3D kumruların gagalamasının yerine).
+            for (int i = 0; i < _feltBirds.Count; i++)
+            {
+                if (_feltBirds[i] == null || Time.time < _feltBirdPeck[i]) continue;
+                _feltBirds[i].PlayAnimal(FeltAnimalMode.Eat, Random.Range(0.4f, 0.9f));
+                _feltBirdPeck[i] = Time.time + Random.Range(1.4f, 3.2f);
+            }
+        }
+
+        /// <summary>Figürün keçe rig'i verilen süre boyunca konuşma jestleri yapar.</summary>
+        private void FeltTalk(HaremWalkFigure f, float seconds)
+        {
+            FeltCharacterView v;
+            if (f != null && _feltViews.TryGetValue(f, out v) && v != null) _feltTalkUntil[v] = Time.time + seconds;
+        }
+
+        private void UpdateFeltTalking()
+        {
+            foreach (KeyValuePair<FeltCharacterView, float> kv in _feltTalkUntil)
+            {
+                if (kv.Key != null) kv.Key.SetTalking(Time.time < kv.Value);
+            }
+        }
+
         /// <summary>Satırı kuyruğa ekler; satır numarasını döner (bitişte -1).</summary>
         private int Say(string text, float seconds, HaremWalkFigure speaker)
         {
@@ -1575,6 +1693,7 @@ namespace MiniGames.HaremWalk
                 Line l = _lines.Dequeue();
                 _hud.ShowSubtitle(l.Text, l.Seconds);
                 if (l.Speaker != null) l.Speaker.Talk(l.Seconds * 0.8f);
+                FeltTalk(l.Speaker, l.Seconds * 0.8f);
                 // Yanından geçilen yeni bir an varsa satır en az 1.8 sn gösterildikten sonra ona yer açar:
                 // altyazılar yürüyüşün gerisinde kalmaz. Sol tık satırı hemen geçirir.
                 float shown = 0f;
@@ -1585,6 +1704,7 @@ namespace MiniGames.HaremWalk
                     {
                         skipped = true;
                         _lastSkippedLine = Mathf.Max(_lastSkippedLine, l.Id);
+                        FeltTalk(l.Speaker, 0f);   // satır geçildi: keçe konuşma jesti de biter
                         break;
                     }
                     if (_lines.Count > 0 && shown >= Mathf.Min(1.8f, l.Seconds)) break;

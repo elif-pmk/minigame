@@ -1,6 +1,7 @@
 using System.Collections;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.NightmareFather
@@ -57,6 +58,8 @@ namespace MiniGames.NightmareFather
         private NightmareFatherWorld _world;
         private FirstPersonController _player;
         private NightmareFatherSpirit _spirit;
+        private FeltCharacterView _spiritFelt;   // babanın ruhunun 2D keçe görünümü (Baba, soluk / saydam)
+        private float _spiritTalkUntil;
         private NightmareFatherHud _hud;
         private NightmareFatherAudio _audio;
         private Vector3 _lastPlayerPos;
@@ -138,6 +141,7 @@ namespace MiniGames.NightmareFather
             SetupPlayer();
 
             _spirit = NightmareFatherSpirit.Create(this, _world, transform);
+            AttachSpiritFelt();
 
             _audio = gameObject.AddComponent<NightmareFatherAudio>();
             _audio.Build();
@@ -292,6 +296,7 @@ namespace MiniGames.NightmareFather
             if (_leaving) return;
             float dt = Time.deltaTime;
             _time += dt;
+            if (_spiritFelt != null) _spiritFelt.SetTalking(Time.time < _spiritTalkUntil);
             _stingCooldown -= dt;
             bool briefingBlocks = MissionBriefing.BlocksInput;
 
@@ -342,6 +347,7 @@ namespace MiniGames.NightmareFather
             {
                 _fragmentShown = true;
                 _spirit.Speak();
+                _spiritTalkUntil = Time.time + 3f;
                 _hud.ShowSubtitle(SpeakerFather + SearchFragments[Mathf.Clamp(_round, 0, SearchFragments.Length - 1)], 3f);
             }
 
@@ -598,8 +604,33 @@ namespace MiniGames.NightmareFather
         private IEnumerator Say(string text, float seconds, bool father = false)
         {
             if (father) _spirit.Speak();
+            if (father) _spiritTalkUntil = Time.time + seconds;
             _hud.ShowSubtitle(text, seconds + 0.3f);
             yield return DialogueInput.Wait(seconds);
+            if (father) _spiritTalkUntil = 0f;   // satır geçilince jest de biter
+        }
+
+        /// <summary>
+        /// Babanın ruhuna 2D keçe Baba takar: 3D yer tutucunun "Body"si (kaftan, yüzsüz baş, kavuk) gizlenir, eldeki soğuk
+        /// kandil (ışığı ruhun yaklaştığını haber verir) görünür kalır. Rig Body'nin çocuğu: Body gizlenince (ruh yere
+        /// çökünce) rig de gizlenir; kök ölçeği yerden doğrulmayı / yakalarken büyümeyi aynen uygular. Ruh olduğu için
+        /// gece salonunda soluk, saydam ve soğuk tonlu.
+        /// </summary>
+        private void AttachSpiritFelt()
+        {
+            if (_spirit == null) return;
+            Transform body = _spirit.transform.Find("Body");
+            if (body == null) return;
+            // Ruh gizli başlar (kök ölçeği y ≈ 0): rig doğru boyda kurulsun diye kurulum anında ölçek 1 alınır.
+            Transform root = _spirit.transform;
+            Vector3 saved = root.localScale;
+            root.localScale = Vector3.one;
+            _spiritFelt = FeltCharacters.Attach(body, FeltCharacterId.Baba, 2.6f, 0f, true, body.Find("HandLamp"));
+            root.localScale = saved;
+            if (_spiritFelt == null) return;
+            _spiritFelt.SetTint(new Color(0.78f, 0.84f, 1f));
+            _spiritFelt.SetBrightness(0.45f);
+            _spiritFelt.SetAlpha(0.72f);
         }
 
         /// <summary>Ruh seni ilk gördüğü anda kısa bir sızı (sık tekrarlanmaz).</summary>

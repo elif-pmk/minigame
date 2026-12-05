@@ -62,6 +62,29 @@ function standardBody(o) {
   return { parts, chains };
 }
 
+/** Dört ayaklı (at/tay) yan görünüş: Body + ön bacak (Leg_F) + arka bacak (Leg_B). */
+function quadruped(src, display, ppu) {
+  return {
+    src, ppu, display, kind: 'quadruped',
+    parts: {
+      Body: { at: [888, 392], order: 10 },
+      Leg_F: { at: [751, 793], parent: 'Hips', joint: { type: 'socket', into: 'Body', margin: 0.55 }, order: 3 },
+      Leg_B: { at: [1044, 786], parent: 'Hips', joint: { type: 'socket', into: 'Body', margin: 0.55 }, order: 4 },
+    },
+    // legR = ön bacak, legL = arka bacak (FeltQuadrupedAnimator böyle okur)
+    chains: { armR: [], armL: [], legR: ['Leg_F'], legL: ['Leg_B'] },
+  };
+}
+
+/** Bacakları gövdeyle tek parça hayvan (keçi, koyun, kuş): yalnızca Body kemiği. */
+function singlePiece(src, display, at, ppu) {
+  return {
+    src, ppu, display, kind: 'quadruped',
+    parts: { Body: { at, order: 10 } },
+    chains: { armR: [], armL: [], legR: [], legL: [] },
+  };
+}
+
 const CHARACTERS = {
   base: Object.assign({ src: 'base.png', ppu: 520, display: 'Temel Kalıp' }, standardBody({
     head: [938, 205], body: [956, 517], armsInFront: true, shoulderMargin: 0.4,
@@ -165,6 +188,62 @@ const CHARACTERS = {
     chains: { armR: ['UpperArm_R', 'Forearm_R'], armL: ['UpperArm_L', 'Forearm_L'], legR: [], legL: [] },
     noHead: true,
   },
+  // Cariye (kadınlar için genel): anne ile aynı kalıp, taçsız → aynı kolluk kesimi ve ön kollar
+  cariye: {
+    src: 'cariye.png', ppu: 552, display: 'Cariye (kadın)',
+    cutSleeves: {
+      UpperArm_R: { seed: [820, 580], box: [740, 470, 900, 680], minLum: 140, maxChroma: 18 },
+      UpperArm_L: { seed: [1090, 570], box: [1010, 470, 1160, 680], minLum: 140, maxChroma: 18 },
+    },
+    parts: {
+      Body: { at: [948, 618], order: 10 },
+      UpperArm_R: { cut: true, parent: 'Body', joint: { type: 'fixed', pivot: [858, 540] }, order: 15 },
+      UpperArm_L: { cut: true, parent: 'Body', joint: { type: 'fixed', pivot: [1050, 535] }, order: 15 },
+      Forearm_R: { at: [756, 721], parent: 'UpperArm_R', joint: { type: 'socket', into: 'UpperArm_R', margin: 0.6 }, order: 14 },
+      Forearm_L: { at: [1134, 726], parent: 'UpperArm_L', joint: { type: 'socket', into: 'UpperArm_L', margin: 0.6 }, order: 14 },
+    },
+    chains: { armR: ['UpperArm_R', 'Forearm_R'], armL: ['UpperArm_L', 'Forearm_L'], legR: [], legL: [] },
+    noHead: true,
+  },
+  // Ayakta Lala: baş, gövde, üst/ön kollar ayrı; pantolon tek parça (ofis gibi) → iki bacağa bölünür, gövdenin altına kayar
+  'lala-ayakta': (() => {
+    const c = Object.assign({ src: 'lala-ayakta.png', ppu: 560, display: 'Lala (ayakta)' }, standardBody({
+      head: [955, 163], body: [947, 561],
+      upperArm: [[733, 505], [1166, 495]], forearm: [[708, 711], [1208, 699]],
+      legs: { names: ['Leg'], R: [[900, 900]], L: [[1040, 900]] },
+      headOverlap: 26,
+    }));
+    c.cutPants = { at: [970, 884], pivotY: 818, crotchSearch: [760, 1020], lift: 88 };
+    c.parts.Leg_R.cut = true; c.parts.Leg_L.cut = true;
+    return c;
+  })(),
+  // Eğerli Kır (ordugâh, beyin atı): at3 kalıbı + eyer
+  'kir-egerli': quadruped('kir-egerli.png', 'Kır (eğerli)', 400),
+  // Köpek: gövde (baş dahil) + ayrı kuyruk + ön/arka bacak
+  kopek: {
+    src: 'kopek.png', ppu: 900, display: 'Köpek', kind: 'quadruped',
+    parts: {
+      Body: { at: [905, 478], order: 10 },
+      Tail: { at: [1292, 379], parent: 'Body', joint: { type: 'socket', into: 'Body', margin: 0.5, end: 'dist' }, order: 9 },
+      Leg_F: { at: [877, 733], parent: 'Hips', joint: { type: 'socket', into: 'Body', margin: 0.55 }, order: 3 },
+      Leg_B: { at: [1031, 729], parent: 'Hips', joint: { type: 'socket', into: 'Body', margin: 0.55 }, order: 4 },
+    },
+    chains: { armR: [], armL: [], legR: ['Leg_F'], legL: ['Leg_B'] },
+  },
+  // Bacakları gövdeyle tek parça çizilmiş küçük hayvanlar: tek kemik (Body), yürürken sallanır, yemde eğilir
+  keci: singlePiece('keci.png', 'Keçi', [894, 529], 520),
+  koyun: singlePiece('koyun.png', 'Koyun', [902, 544], 520),
+  kus: singlePiece('kus.png', 'Kuş (kumru)', [908, 574], 700),
+  // Atlar ve taylar: yandan görünüş, baş ekranın solunda. Gövde (baş + boyun + yele + kuyruk) tek parça,
+  // ön ve arka bacak gövdenin ARKASINA girer. tayN.png = atN.png (aynı çizim; tay daha küçük ölçekli).
+  at1: quadruped('at1.png', 'At 1 (açık kahve)', 400),
+  at2: quadruped('at2.png', 'At 2 (kahve)', 400),
+  at3: quadruped('at3.png', 'At 3 (beyaz-kır)', 400),
+  at4: quadruped('at4.png', 'At 4 (koyu, yağız)', 400),
+  tay1: quadruped('tay1.png', 'Tay 1 (açık kahve)', 620),
+  tay2: quadruped('tay2.png', 'Tay 2 (kahve)', 620),
+  tay3: quadruped('tay3.png', 'Tay 3 (beyaz)', 620),
+  tay4: quadruped('tay4.png', 'Tay 4 (koyu)', 620),
   lala: {
     src: 'lala.png', ppu: 640, display: 'Lala (oturan)', seated: true,
     parts: {
@@ -339,7 +418,7 @@ function cutSleeves(img, body, spec) {
       const i = (y * W + x) * 4; if (body.data[i + 3] < 100) return false;
       const r = body.data[i], g = body.data[i + 1], b = body.data[i + 2];
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-      return mx - mn < 30 && (r + g + b) / 3 > 115;
+      return mx - mn < (s.maxChroma ?? 30) && (r + g + b) / 3 > (s.minLum ?? 115);   // minLum: açık renk kolluk (cariye: gri yelekten ayırmak için)
     };
     const mask = new Uint8Array(W * H);
     const st = [[s.seed[0], s.seed[1]]]; mask[s.seed[1] * W + s.seed[0]] = 1;
@@ -620,7 +699,7 @@ function solveCharacter(name, cfg, srcDir) {
         pivot = V.add(neck, [0, Math.round(j.overlap * 0.35)]);
       } else if (j.type === 'socket') {
         const g = limbGeom(P.layer);
-        const ep = endPin(g, 'prox', j.k ?? 1, j.minFrac ?? 0.3);
+        const ep = endPin(g, j.end || 'prox', j.k ?? 1, j.minFrac ?? 0.3);   // end: 'dist' → alt uçtan bağla (ör. yukarı kıvrık kuyruk)
         const into = parts[j.into];
         if (isInside(into.layer, into.offset, ep.pin)) {
           offset = [0, 0]; pivot = ep.pin;
@@ -670,7 +749,9 @@ function solveCharacter(name, cfg, srcDir) {
   for (const p of Object.values(parts)) { const bb = p.layer.bbox(); groundY = Math.max(groundY, bb.y1 + 1 + p.offset[1]); }
   const root = legRoots.length === 2 ? [hips[0], groundY] : [hips[0], groundY];
 
-  return { name, cfg, img, parts, bones, root, hips };
+  // dört ayaklı: yatma pozu için kalçanın inmesi gereken miktar (gövdenin alt ucu zemine ~8 px kalana kadar)
+  const lyingDrop = cfg.kind === "quadruped" ? Math.max(0, groundY - (bodyB.y1 + 1 + parts.Body.offset[1]) - 8) : 0;
+  return { name, cfg, img, parts, bones, root, hips, lyingDrop };
 }
 
 // ---------------------------------------------------------------------------
@@ -793,9 +874,10 @@ function writeOutputs(res, outRoot) {
   const ppu = cfg.ppu;
   const toUnity = (p) => [+((p[0] - root[0]) / ppu).toFixed(5), +((root[1] - p[1]) / ppu).toFixed(5)];
   const rig = {
-    character: name, displayName: cfg.display, pixelsPerUnit: ppu, seated: !!cfg.seated,
+    character: name, displayName: cfg.display, pixelsPerUnit: ppu, seated: !!cfg.seated, kind: cfg.kind || 'human',
     bones: [], chains: cfg.chains,
   };
+  if (res.lyingDrop) rig.lyingDrop = +(res.lyingDrop / ppu).toFixed(5);
   rig.bones.push({ name: 'Hips', parent: '', sprite: '', order: 0, position: toUnity(bones.Hips.pivot), tip: toUnity(bones.Hips.pivot), pivot: [0.5, 0.5] });
   const names = ['Body', ...Object.keys(cfg.parts).filter((k) => k !== 'Body')];
   for (const pn of names) {
@@ -932,6 +1014,14 @@ function hconcat(ims) {
 function previewPoses(res) {
   const c = res.cfg.chains; const P = [];
   P.push({ label: 'rest', pose: {} });
+  if (res.cfg.kind === 'quadruped') {
+    // görüntü uzayı: + = saat yönü. Baş solda → Body +açı = burun yukarı, -açı = burun aşağı.
+    P.push({ label: 'walk-a', pose: { Leg_F: 22, Leg_B: -22 } });
+    P.push({ label: 'walk-b', pose: { Leg_F: -22, Leg_B: 22 } });
+    P.push({ label: 'eat', pose: { Body: -7 } });
+    P.push({ label: 'lying', pose: { Leg_F: -88, Leg_B: -88, hipsDY: res.lyingDrop || 0 } });
+    return P;
+  }
   const out = (side) => (side === 'R' ? 1 : -1); // görüntü uzayında dışa doğru (R ekranın solunda: saat yönü = dışa)
   const arms = (sh, el) => { const o = {}; for (const s of ['R', 'L']) { const ch = c['arm' + s]; if (ch[0]) o[ch[0]] = out(s) * sh; if (ch[1]) o[ch[1]] = out(s) * el; } return o; };
   P.push({ label: 'arms-out', pose: Object.assign(arms(55, 35), { Head: 6 }) });

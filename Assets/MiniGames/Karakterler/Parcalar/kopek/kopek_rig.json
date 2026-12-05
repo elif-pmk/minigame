@@ -1,0 +1,110 @@
+{
+  "character": "kopek",
+  "displayName": "Köpek",
+  "pixelsPerUnit": 900,
+  "seated": false,
+  "kind": "quadruped",
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.1448
+      ],
+      "tip": [
+        0,
+        0.1448
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.1448
+      ],
+      "tip": [
+        -0.24594,
+        0.4658
+      ],
+      "pivot": [
+        0.6431,
+        0.05943
+      ]
+    },
+    {
+      "name": "Tail",
+      "parent": "Body",
+      "sprite": "Tail.png",
+      "order": 9,
+      "position": [
+        0.18215,
+        0.26046
+      ],
+      "tip": [
+        0.33466,
+        0.53425
+      ],
+      "pivot": [
+        0.1371,
+        0.05524
+      ]
+    },
+    {
+      "name": "Leg_F",
+      "parent": "Hips",
+      "sprite": "Leg_F.png",
+      "order": 3,
+      "position": [
+        -0.0741,
+        0.14286
+      ],
+      "tip": [
+        -0.09771,
+        0.01002
+      ],
+      "pivot": [
+        0.57452,
+        0.9128
+      ]
+    },
+    {
+      "name": "Leg_B",
+      "parent": "Hips",
+      "sprite": "Leg_B.png",
+      "order": 4,
+      "position": [
+        0.0741,
+        0.14675
+      ],
+      "tip": [
+        0.10207,
+        0.00389
+      ],
+      "pivot": [
+        0.40927,
+        0.91207
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [],
+    "armL": [],
+    "legR": [
+      "Leg_F"
+    ],
+    "legL": [
+      "Leg_B"
+    ]
+  },
+  "lyingDrop": 0.11747
+}

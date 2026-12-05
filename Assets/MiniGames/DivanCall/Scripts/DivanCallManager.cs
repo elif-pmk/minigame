@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -168,23 +169,28 @@ namespace MiniGames.DivanCall
             // İmparator baldakenli koltukta, bey baba tahtında oturuyor; salona bakıyorlar.
             _emperor = DivanFigure.Create("Emperor", DivanFigureStyle.Emperor, _env.EmperorSeat, root);
             _emperor.SitAt(_env.EmperorSeat, B(3.45f, 8f));
+            AttachFelt(_emperor, FeltCharacterId.Buyuk, true);   // İmparator: ayrı rig yok, taç babada → Büyük
             _father = DivanFigure.Create("Father", DivanFigureStyle.Lord, _env.FatherSeat, root, 0, _ch1);
             _father.SitAt(_env.FatherSeat, B(0f, 8f));
+            AttachFelt(_father, FeltCharacterId.Baba, true);
 
             // Vezir İmparatorun yanında ayakta
             _vizier = DivanFigure.Create("Vizier", DivanFigureStyle.Vizier, B(2.15f, 20.95f, 0.8f), root);
             _vizier.FacePoint(B(0.8f, 12f), true);
+            AttachFelt(_vizier, FeltCharacterId.Buyuk);
 
             // Ağabey (küçük ağabey: lacivert kaftan, kırmızı börk, hançer) basamak dibinde, tahta dönük.
             // Chapter II'de kısa sakallı, 1.78; sağındaki (büyük ağabeyin) yer boş.
             _brother = DivanFigure.Create("YoungerBrother", DivanFigureStyle.YoungerBrother, _env.BrotherPos, root, 0, _ch1);
             _brother.FacePoint(B(-1.4f, 23f), true);
             _brother.AddBlocker(0.3f);
+            AttachFelt(_brother, FeltCharacterId.Abi2);   // küçük ağabey (Ch1 genç, Ch2 kısa sakallı) → Abi2
             if (_ch1) CreateElderBrotherCh1(root); // Chapter I: o yer boş değil, büyük ağabey orada
 
             // Kâtip rahlesinin başında bağdaş kurmuş
             _scribe = DivanFigure.Create("Scribe", DivanFigureStyle.Scribe, _env.ScribeSeat, root);
             _scribe.SitAt(_env.ScribeSeat, _env.ScribeFace, true);
+            AttachFelt(_scribe, FeltCharacterId.Buyuk, true);   // kâğıt rahlenin üstünde (çevrede), figürün parçası değil
 
             // Kapıkulları: sütun diplerinde, halıya dönük, teberli
             for (int i = 0; i < 4; i++)
@@ -194,6 +200,7 @@ namespace MiniGames.DivanCall
                 Vector3 across = g - _env.Right * Vector3.Dot(g - B(0f, 0f), _env.Right);
                 _guards[i].FacePoint(across, true);
                 _guards[i].AddBlocker(0.3f);
+                AttachFelt(_guards[i], FeltCharacterId.Genc);
             }
 
             // Divan ağaları sedirlerde (revak arkası)
@@ -205,6 +212,7 @@ namespace MiniGames.DivanCall
                     float y = 10f + 4f * k;
                     DivanFigure n = DivanFigure.Create("Aga_" + v, DivanFigureStyle.Notable, B(side * 6.42f, y, 0.48f), root, v);
                     n.SitAt(B(side * 6.42f, y, 0.48f), B(0f, y + 0.5f));
+                    AttachFelt(n, FeltCharacterId.Buyuk, true);
                     _notables.Add(n);
                     _notableSide.Add(side);
                     _notableY.Add(y);
@@ -215,6 +223,7 @@ namespace MiniGames.DivanCall
             // Lala oyuncunun sağ arkasında (kapının hemen içi)
             _lala = DivanFigure.Create("Lala", DivanFigureStyle.Lala, _env.LalaStart, root);
             _lala.FacePoint(_env.Spawn + _env.Forward * 3f, true);
+            AttachFelt(_lala, FeltCharacterId.Lala);   // ayakta (bottom = 0): otomatik tam boy LalaAyakta
 
             CreateCuriosities(root); // Chapter I: İmparatorun tekiri (bkz. DivanCallConduct)
         }
@@ -698,6 +707,7 @@ namespace MiniGames.DivanCall
             if (_audio != null) _audio.Tick(dt);
             UpdateLeavers();
             UpdateScribe(dt);
+            UpdateFelt();
             if (_cat != null) _cat.Tick(dt, _player != null ? _player.transform.position : Vector3.zero);
             if (_leaving) return;
 
@@ -1030,6 +1040,7 @@ namespace MiniGames.DivanCall
             if (who != null)
             {
                 who.TalkFor(seconds - 0.4f);
+                FeltTalkFor(who, seconds - 0.4f);
                 if (_cine && lookAtSpeaker) LookAtFigure(who);
             }
             return id;
@@ -1071,7 +1082,7 @@ namespace MiniGames.DivanCall
             {
                 _hud.HideSubtitle(id);
                 if (Time.time < _busyUntil) _busyUntil = Time.time;
-                if (who != null) who.StopTalking();
+                if (who != null) { who.StopTalking(); FeltStopTalking(who); }   // satır geçildi: keçe jest de biter
             }
             else
             {
@@ -1188,6 +1199,88 @@ namespace MiniGames.DivanCall
             float dx = a.x - b.x;
             float dz = a.z - b.z;
             return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        // ------------------------------------------------------------------
+        // Keçe karakterler: 2D rig'ler DivanFigure yer tutucularına takılır (3D görselleri gizlenir; yürüme, eğilme,
+        // oturup kalkma, collider ve HeadPosition aynen çalışır).
+        // ------------------------------------------------------------------
+
+        private class FeltEntry
+        {
+            public DivanFigure Figure;
+            public FeltCharacterView View;
+            public float BaseY;      // rig kökünün ayakta iken (host yerel) yüksekliği
+            public bool CanSit;      // oturan / kalkan figür: rig, figürün çöküşü kadar aşağı iner
+            public float TalkUntil;
+        }
+
+        private readonly Dictionary<DivanFigure, FeltEntry> _felt = new Dictionary<DivanFigure, FeltEntry>();
+        private float _feltBrightness = -1f;
+
+        /// <summary>
+        /// Figürün boyunda (Height: üslup + Ch1 'young' boyu) ayakta duran keçe rig takar. canSit: figür oturuyorsa
+        /// (İmparator, baba, ağalar, kâtip) rig her kare figürün oturuşundaki çöküş kadar aşağı kaydırılır; böylece baş
+        /// oturan figürün başı hizasında kalır, bacaklar koltuğun / sedirin / zeminin arkasında kalır. Kalkınca kendiliğinden
+        /// ayağa döner.
+        /// </summary>
+        private void AttachFelt(DivanFigure f, FeltCharacterId id, bool canSit = false)
+        {
+            if (f == null) return;
+            FeltCharacterView v = FeltCharacters.Attach(f.transform, id, f.Height);
+            if (v == null) return;
+            _felt[f] = new FeltEntry { Figure = f, View = v, BaseY = v.transform.localPosition.y, CanSit = canSit };
+            if (canSit) ApplyFeltSeat(_felt[f]);
+        }
+
+        private void FeltTalkFor(DivanFigure f, float seconds)
+        {
+            FeltEntry e;
+            if (f == null || !_felt.TryGetValue(f, out e)) return;
+            e.TalkUntil = Mathf.Max(e.TalkUntil, Time.time + Mathf.Max(0.2f, seconds));
+        }
+
+        private void FeltStopTalking(DivanFigure f)
+        {
+            FeltEntry e;
+            if (f != null && _felt.TryGetValue(f, out e)) e.TalkUntil = 0f;
+        }
+
+        private void FeltWave(DivanFigure f, float seconds)
+        {
+            FeltEntry e;
+            if (f == null || !_felt.TryGetValue(f, out e) || e.View == null) return;
+            e.View.Wave(seconds);
+        }
+
+        private void UpdateFelt()
+        {
+            if (_felt.Count == 0) return;
+            // Işıksız sprite'lar salonda parlamasın: altın saatte hafif, alacakaranlıkta (kandiller baskın) daha loş.
+            float bright = 0.88f;
+            if (_env != null) bright = Mathf.Lerp(0.88f, 0.6f, Mathf.Clamp01(_env.CurrentPreset().Lamps));
+            bool brightChanged = Mathf.Abs(bright - _feltBrightness) > 0.005f;
+            if (brightChanged) _feltBrightness = bright;
+
+            foreach (FeltEntry e in _felt.Values)
+            {
+                if (e.View == null || e.Figure == null) continue;
+                if (brightChanged) e.View.SetBrightness(bright);
+                e.View.SetTalking(Time.time < e.TalkUntil);
+                if (e.CanSit) ApplyFeltSeat(e);
+            }
+        }
+
+        /// <summary>DivanFigure oturunca görseli boyunun 0.46'sı kadar iner; aynı çöküşü baş yüksekliğinden okuyup rig'e uygular.</summary>
+        private static void ApplyFeltSeat(FeltEntry e)
+        {
+            float h = e.Figure.Height;
+            Transform ft = e.Figure.transform;
+            float drop = Mathf.Clamp(h * 0.93f - (e.Figure.HeadPosition.y - ft.position.y), 0f, h * 0.46f);
+            float hs = Mathf.Approximately(ft.lossyScale.y, 0f) ? 1f : ft.lossyScale.y;
+            Vector3 lp = e.View.transform.localPosition;
+            lp.y = e.BaseY - drop / hs;
+            e.View.transform.localPosition = lp;
         }
 
         private void LeaveToHub()

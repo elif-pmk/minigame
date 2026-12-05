@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using Game.Core;
+using MiniGames.Karakterler;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -83,6 +84,8 @@ namespace MiniGames.TamburGazel
         private Phase _phase = Phase.Intro;
         private LalaStudyEnvironment _env;
         private LalaFigure _lala;
+        private FeltCharacterView _lalaFelt;      // Lala'nın keçe rig'i (minderde oturan)
+        private float _lalaTalkUntil = -1f;
         private TamburRhythmGame _rhythm;
         private GazelPanel _gazel;
         private TrainingHUDRefs _hud;
@@ -133,6 +136,10 @@ namespace MiniGames.TamburGazel
 
             _musicEye = _env.MusicSeat + Vector3.up * seatedEyeHeight;
             _lala = LalaFigure.Create(studyGo.transform, _env.LalaSeat, _musicEye);
+            // Keçe Lala (oturan rig): kök minderin üstünde; görselin altı minder hizası, başın üstü ~1.1 m
+            // (bottom 0 verilirse yardımcı ayakta-bel kipine geçer, o yüzden küçük pozitif değer).
+            _lalaFelt = FeltCharacters.Attach(_lala.transform, FeltCharacterId.Lala, 1.1f, 0.02f);
+            if (_lalaFelt != null) _lalaFelt.SetBrightness(0.9f);   // iç mekân, kısık kandiller
             _musicLookRot = SafeLookRotation(_lala.HeadWorldPosition - Vector3.up * 0.05f - _musicEye, Vector3.up);
 
             _writingEye = _env.WritingSeat + Vector3.up * seatedEyeHeight;
@@ -928,16 +935,19 @@ namespace MiniGames.TamburGazel
             _hud.FeedbackSubtitleText.text = "\"" + line + "\"";
             _hud.FeedbackGroup.alpha = 1f;
             _feedbackTimer = Mathf.Max(1f, duration);
+            _lalaTalkUntil = Time.time + Mathf.Max(1f, duration) * 0.85f;
         }
 
         private void UpdateFeedbackFade()
         {
+            if (_lalaFelt != null) _lalaFelt.SetTalking(Time.time < _lalaTalkUntil && _feedbackTimer > 0f);
             if (_hud == null || _hud.FeedbackGroup == null) return;
             // Lala'nın satırı tam görünürken sol tık satırı geçer: hızla söner, bekleyen akış (WaitLine) devam eder.
             // (Ritim tellere klavye/pad ile basılır, gazel butonları UI'dır — sol tık oyun girdisi değil.)
             if (_feedbackTimer > 0.6f && DialogueInput.TryConsumeAdvance())
             {
                 _feedbackTimer = 0.25f;
+                _lalaTalkUntil = Time.time;   // satır geçildi: keçe Lala'nın konuşma jesti de biter
                 _lineSkips++;
             }
             if (_feedbackTimer > 0f)

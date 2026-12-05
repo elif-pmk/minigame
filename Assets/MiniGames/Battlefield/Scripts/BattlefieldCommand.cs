@@ -962,6 +962,7 @@ namespace MiniGames.Battlefield
             _callouts.Clear();
             ShowLine(BattlefieldHud.SpeakerAlp, "“Şehzadem, kalın burada!”", 3.2f);
             _alp.Talk(2.5f);
+            FeltTalk(_alp, 2.5f);
             _audio.SetHeart(0.5f);
             yield return LineWait(1.2f);
 

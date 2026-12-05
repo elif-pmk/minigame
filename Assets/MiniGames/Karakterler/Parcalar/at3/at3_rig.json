@@ -1,0 +1,92 @@
+{
+  "character": "at3",
+  "displayName": "At 3 (beyaz-kır)",
+  "pixelsPerUnit": 400,
+  "seated": false,
+  "kind": "quadruped",
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.81282
+      ],
+      "tip": [
+        0,
+        0.81282
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.81282
+      ],
+      "tip": [
+        -0.53,
+        1.76707
+      ],
+      "pivot": [
+        0.51208,
+        0.15121
+      ]
+    },
+    {
+      "name": "Leg_F",
+      "parent": "Hips",
+      "sprite": "Leg_F.png",
+      "order": 3,
+      "position": [
+        -0.24914,
+        0.81105
+      ],
+      "tip": [
+        -0.33213,
+        0.04553
+      ],
+      "pivot": [
+        0.48806,
+        0.92495
+      ]
+    },
+    {
+      "name": "Leg_B",
+      "parent": "Hips",
+      "sprite": "Leg_B.png",
+      "order": 4,
+      "position": [
+        0.24914,
+        0.81459
+      ],
+      "tip": [
+        0.22712,
+        0.00625
+      ],
+      "pivot": [
+        0.46378,
+        0.92088
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [],
+    "armL": [],
+    "legR": [
+      "Leg_F"
+    ],
+    "legL": [
+      "Leg_B"
+    ]
+  },
+  "lyingDrop": 0.62582
+}

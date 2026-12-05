@@ -1,0 +1,92 @@
+{
+  "character": "tay1",
+  "displayName": "Tay 1 (açık kahve)",
+  "pixelsPerUnit": 620,
+  "seated": false,
+  "kind": "quadruped",
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.5244
+      ],
+      "tip": [
+        0,
+        0.5244
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.5244
+      ],
+      "tip": [
+        -0.34193,
+        1.14005
+      ],
+      "pivot": [
+        0.51208,
+        0.15121
+      ]
+    },
+    {
+      "name": "Leg_F",
+      "parent": "Hips",
+      "sprite": "Leg_F.png",
+      "order": 3,
+      "position": [
+        -0.16073,
+        0.52326
+      ],
+      "tip": [
+        -0.21428,
+        0.02937
+      ],
+      "pivot": [
+        0.48806,
+        0.92495
+      ]
+    },
+    {
+      "name": "Leg_B",
+      "parent": "Hips",
+      "sprite": "Leg_B.png",
+      "order": 4,
+      "position": [
+        0.16073,
+        0.52554
+      ],
+      "tip": [
+        0.14653,
+        0.00403
+      ],
+      "pivot": [
+        0.46378,
+        0.92088
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [],
+    "armL": [],
+    "legR": [
+      "Leg_F"
+    ],
+    "legL": [
+      "Leg_B"
+    ]
+  },
+  "lyingDrop": 0.40376
+}

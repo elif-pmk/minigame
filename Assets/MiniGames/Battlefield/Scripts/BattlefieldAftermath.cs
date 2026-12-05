@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
 using MiniGames.DivanCall;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -193,7 +194,9 @@ namespace MiniGames.Battlefield
         {
             ShowLine(speaker, text, dur);
             if (who != null) who.TalkFor(dur * 0.85f);
+            FeltTalk(who, dur * 0.85f);
             yield return LineWait(dur + gap);
+            FeltStopTalk(who);
         }
 
         private IEnumerator LookAtSmooth(Vector3 target, float seconds)
@@ -249,6 +252,7 @@ namespace MiniGames.Battlefield
         private IEnumerator EnvoyComes()
         {
             BattlefieldRider envoy = BattlefieldRider.Create("Elci", RiderStyle.Envoy, new Vector3(34f, 0f, 44.5f), -90f, _afterRoot);
+            AttachFeltRider(envoy, FeltCharacterId.Genc, FeltCharacterId.At4);   // elçi genç, koyu at; ak bayrak görünür kalır
             envoy.RideTo(new Vector3(7.5f, 0f, 45.5f), 3f);
             yield return SayWaitFigure(BattlefieldHud.SpeakerAlp, "“Ak bayrak. Karaca'nın elçisi.”", 2.8f, _alpFoot);
             float w = 0f;
@@ -341,7 +345,9 @@ namespace MiniGames.Battlefield
                 float dur = Mathf.Clamp(1.6f + a.Lines[i].Length * 0.045f, 2.2f, 4.4f);
                 ShowLine(speaker, a.Lines[i], dur);
                 if (who != null) who.TalkFor(dur * 0.85f);
+                FeltTalk(who, dur * 0.85f);
                 yield return LineWait(dur + 0.4f);
+                FeltStopTalk(who);
             }
             if (a.Silent)
             {
@@ -356,6 +362,7 @@ namespace MiniGames.Battlefield
                 if (a.A != null)
                 {
                     a.A.SetTalking(false);
+                    FeltStopTalk(a.A);
                     a.A.FacePoint(_walker.transform.position, false);
                     a.A.Bow(1.4f, 0.5f);
                 }
@@ -384,6 +391,12 @@ namespace MiniGames.Battlefield
             _kir = BattlefieldRider.Create("Kir", RiderStyle.Guard, new Vector3(-6f, 0f, 42.6f), 80f, _afterRoot, true);
             _groom = DivanFigure.Create("Seyis", DivanFigureStyle.Kapikulu, new Vector3(-5.2f, 0f, 41.4f), _afterRoot, 3);
             _groom.FacePoint(_kir.transform.position, true);
+            // keçe: Alp Ağa (yaşlı), Lala (ayakta → tam boy), Turgut (genç; bağdaş: rig çöküş kadar iner), seyis (genç), eğerli Kır
+            AttachFeltFoot(_alpFoot, FeltCharacterId.Buyuk);
+            AttachFeltFoot(_lalaFoot, FeltCharacterId.Lala);
+            AttachFeltFoot(_turgutFoot, FeltCharacterId.Genc);
+            AttachFeltFoot(_groom, FeltCharacterId.Genc);
+            AttachFeltRider(_kir, FeltCharacterId.Genc, FeltCharacterId.KirEgerli);
             BuildFatherBody();
 
 
@@ -509,6 +522,9 @@ namespace MiniGames.Battlefield
             else a.A.FacePoint(pb, true);
             if (bSits) a.B.SitAt(pb, pa, true);
             else a.B.FacePoint(pa, true);
+            // keçe: konuşan askerler (nefer) genç
+            AttachFeltFoot(a.A, FeltCharacterId.Genc);
+            AttachFeltFoot(a.B, FeltCharacterId.Genc);
             _asides.Add(a);
         }
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.FinalScenes
@@ -996,6 +997,17 @@ namespace MiniGames.FinalScenes
             }
         }
 
+        /// <summary>
+        /// Keçe (2D) ofis çalışanı: oturan iş arkadaşının başı ~1.42 m'de; ayakta Ofis rig'i o hizaya indirilir, bacakları
+        /// sandalye / masa / zeminin arkasında kalır. Akşam floresanı altında hafif karartılır.
+        /// </summary>
+        private static void AttachColleagueFelt(OfficeColleagueFigure f)
+        {
+            if (f == null) return;
+            FeltCharacterView v = FeltCharacters.Attach(f.transform, FeltCharacterId.Ofis, 1.42f, -0.33f);
+            if (v != null) v.SetBrightness(0.85f);
+        }
+
         /// <summary>Mesai bitmiş ama masalarından kalkmayan iş arkadaşları. Hiçbiri dönüp bakmaz.</summary>
         private void BuildColleagues(Transform root)
         {
@@ -1004,17 +1016,17 @@ namespace MiniGames.FinalScenes
             Color skinC = new Color(0.88f, 0.74f, 0.62f);
 
             // Sol komşu (yazıyor)
-            OfficeColleagueFigure.Create(root, new Vector3(-2.70f, 0f, 0.66f), 0f,
-                new Color(0.52f, 0.56f, 0.60f), new Color(0.18f, 0.15f, 0.13f), skinA, OfficeColleagueFigure.Activity.Typing);
+            AttachColleagueFelt(OfficeColleagueFigure.Create(root, new Vector3(-2.70f, 0f, 0.66f), 0f,
+                new Color(0.52f, 0.56f, 0.60f), new Color(0.18f, 0.15f, 0.13f), skinA, OfficeColleagueFigure.Activity.Typing));
             // Kuzey-doğu masası (telefonda; sırtı pencereye)
-            OfficeColleagueFigure.Create(root, new Vector3(3.10f, 0f, 4.04f), 180f,
-                new Color(0.55f, 0.47f, 0.44f), new Color(0.30f, 0.24f, 0.18f), skinB, OfficeColleagueFigure.Activity.Phone);
+            AttachColleagueFelt(OfficeColleagueFigure.Create(root, new Vector3(3.10f, 0f, 4.04f), 180f,
+                new Color(0.55f, 0.47f, 0.44f), new Color(0.30f, 0.24f, 0.18f), skinB, OfficeColleagueFigure.Activity.Phone));
             // Güney-batı masası (sadece ekrana bakıyor)
-            OfficeColleagueFigure.Create(root, new Vector3(-2.25f, 0f, -2.69f), 0f,
-                new Color(0.38f, 0.44f, 0.50f), new Color(0.42f, 0.36f, 0.30f), skinC, OfficeColleagueFigure.Activity.Staring);
+            AttachColleagueFelt(OfficeColleagueFigure.Create(root, new Vector3(-2.25f, 0f, -2.69f), 0f,
+                new Color(0.38f, 0.44f, 0.50f), new Color(0.42f, 0.36f, 0.30f), skinC, OfficeColleagueFigure.Activity.Staring));
             // Güney masası (yazıyor)
-            OfficeColleagueFigure.Create(root, new Vector3(-0.55f, 0f, -2.69f), 0f,
-                new Color(0.46f, 0.50f, 0.44f), new Color(0.12f, 0.11f, 0.11f), skinA, OfficeColleagueFigure.Activity.Typing);
+            AttachColleagueFelt(OfficeColleagueFigure.Create(root, new Vector3(-0.55f, 0f, -2.69f), 0f,
+                new Color(0.46f, 0.50f, 0.44f), new Color(0.12f, 0.11f, 0.11f), skinA, OfficeColleagueFigure.Activity.Typing));
 
             TypingSoundPoints = new[]
             {

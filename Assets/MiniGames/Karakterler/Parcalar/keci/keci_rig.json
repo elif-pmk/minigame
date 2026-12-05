@@ -1,0 +1,51 @@
+{
+  "character": "keci",
+  "displayName": "Keçi",
+  "pixelsPerUnit": 520,
+  "seated": false,
+  "kind": "quadruped",
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.04946
+      ],
+      "tip": [
+        0,
+        0.04946
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.04946
+      ],
+      "tip": [
+        -0.08574,
+        0.78942
+      ],
+      "pivot": [
+        0.47909,
+        0.06647
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [],
+    "armL": [],
+    "legR": [],
+    "legL": []
+  }
+}

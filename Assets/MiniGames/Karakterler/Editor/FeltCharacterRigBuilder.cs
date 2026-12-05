@@ -16,7 +16,7 @@ namespace MiniGames.Karakterler.EditorTools
     public static class FeltCharacterRigBuilder
     {
         public const string PartsRoot = "Assets/MiniGames/Karakterler/Parcalar";
-        public const string PrefabRoot = "Assets/MiniGames/Karakterler/Prefabs";
+        public const string PrefabRoot = "Assets/MiniGames/Karakterler/Resources/KeceKarakterler";
 
 #pragma warning disable 0649 // JsonUtility tarafından doldurulur
         [Serializable]
@@ -47,6 +47,8 @@ namespace MiniGames.Karakterler.EditorTools
             public string displayName;
             public float pixelsPerUnit;
             public bool seated;
+            public string kind;        // "human" (varsayılan) ya da "quadruped" (at/tay)
+            public float lyingDrop;    // dört ayaklı: yatma pozunda kalçanın inme miktarı (m, ölçek 1)
             public BoneData[] bones;
             public ChainData chains;
         }
@@ -216,7 +218,15 @@ namespace MiniGames.Karakterler.EditorTools
                 }
                 rigComp.SetBoneGizmos(gizmos);
 
-                root.AddComponent<FeltCharacterAnimator>();
+                if (rig.kind == "quadruped")
+                {
+                    FeltQuadrupedAnimator qa = root.AddComponent<FeltQuadrupedAnimator>();
+                    qa.lyingDrop = rig.lyingDrop;
+                }
+                else
+                {
+                    root.AddComponent<FeltCharacterAnimator>();
+                }
 
                 Directory.CreateDirectory(PrefabRoot);
                 bool ok;

@@ -1,6 +1,7 @@
 using System.Collections;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.FinalScenes
@@ -62,6 +63,7 @@ namespace MiniGames.FinalScenes
         private FinalOfficeHud _hud;
         private FinalOfficeAudio _audio;
         private OfficeManagerFigure _manager;
+        private FeltCharacterView _managerFelt;   // keçe müdür (Ofis rig)
         private FirstPersonController _player;
 
         private State _state = State.Intro;
@@ -230,6 +232,9 @@ namespace MiniGames.FinalScenes
 
             _manager = OfficeManagerFigure.Create(transform, _env.ManagerSpawnPos, _env.ManagerWaypointPos);
             _manager.Footstep = p => _audio.PlayFootstep(p);
+            // keçe müdür: Ofis rig'i (baş ~1.80 m); kupa ve tablet kostüm parçası sayılıp gizlenir. Akşam floresanı → hafif loş.
+            _managerFelt = FeltCharacters.Attach(_manager.transform, FeltCharacterId.Ofis, 1.80f);
+            if (_managerFelt != null) _managerFelt.SetBrightness(0.85f);
 
             yield return _manager.WalkTo(_env.ManagerWaypointPos, 1.85f);
 
@@ -244,6 +249,7 @@ namespace MiniGames.FinalScenes
             yield return camTurn;
 
             _manager.SetTalking(true);
+            if (_managerFelt != null) _managerFelt.SetTalking(true);
             string skipHint = GameInput.Hint("[Enter / Tıkla] Devam", "[A] Devam");
 
             ManagerLine[] lines = FinalOfficeDialogueData.ManagerLines;
@@ -260,6 +266,7 @@ namespace MiniGames.FinalScenes
             }
 
             _manager.SetTalking(false);
+            if (_managerFelt != null) _managerFelt.SetTalking(false);
             _hud.HideSubtitle();
             yield return new WaitForSeconds(0.35f);
 

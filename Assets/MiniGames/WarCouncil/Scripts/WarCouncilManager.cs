@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.WarCouncil
@@ -195,22 +196,29 @@ namespace MiniGames.WarCouncil
             _turgut.FacePoint(_env.AlpPos, true);
             _alp.AddBlocker();
             _turgut.AddBlocker();
+            AttachFelt(_alp, FeltCharacterId.Buyuk);      // yaşlı sipahi komutanı
+            AttachFelt(_turgut, FeltCharacterId.Genc);    // genç akıncı beyi
 
             // Lala ordugâh girişinde otağın kapısında bekler; beyle birlikte içeri girip yerine (LalaPos) geçer.
             _lala = WarFigure.Create("Lala", WarFigureStyle.Lala, _env.LalaDoorPos, root);
             _lala.FacePoint(_env.LalaDoorPos + Vector3.forward * 5f, true);
             _lala.AddBlocker();
+            AttachFelt(_lala, FeltCharacterId.Lala);      // ayakta → tam boy LalaAyakta
 
             _scout = WarFigure.Create("KesifEri", WarFigureStyle.Scout, _env.ScoutIdle, root);
             _scout.FacePoint(map, true);
             _scout.AddBlocker(0.25f);
+            AttachFelt(_scout, FeltCharacterId.Genc);
 
             _servant = WarFigure.Create("Sakaci", WarFigureStyle.Servant, _env.DoorOutside + Vector3.forward * 3f, root);
+            AttachFelt(_servant, FeltCharacterId.Buyuk);  // ibrik görünür kalır
             _servant.SetVisible(false);
 
             // Dışarıda (yalnızca şafakta görünür): fısıldaşan iki nefer + ateş başındakiler
             _whisperA = WarFigure.Create("Nefer_A", WarFigureStyle.Soldier, new Vector3(1.9f, 0f, 7.5f), root, 0);
             _whisperB = WarFigure.Create("Nefer_B", WarFigureStyle.Soldier, new Vector3(2.6f, 0f, 8.0f), root, 1);
+            AttachFelt(_whisperA, FeltCharacterId.Genc);
+            AttachFelt(_whisperB, FeltCharacterId.Genc);
             _whisperA.FacePoint(_whisperB.transform.position, true);
             _whisperB.FacePoint(_whisperA.transform.position, true);
             Vector3[] fireSpots = { new Vector3(-4.0f, 0f, 10.4f), new Vector3(-5.2f, 0f, 9.0f), new Vector3(5.6f, 0f, 12.8f), new Vector3(-1.5f, 0f, 17.8f) };
@@ -219,6 +227,7 @@ namespace MiniGames.WarCouncil
             {
                 WarFigure s = WarFigure.Create("Nefer_Ates_" + i, WarFigureStyle.Soldier, fireSpots[i], root, i + 2);
                 s.FacePoint(fires[i], true);
+                AttachFelt(s, FeltCharacterId.Genc);
                 s.SetVisible(false); // akşamüstü ateş başlarında ordugâh girişinin kişileri durur; bunlar şafakta görünür
                 _campSoldiers.Add(s);
             }
@@ -317,6 +326,7 @@ namespace MiniGames.WarCouncil
             }
 
             ProcessQueue();
+            UpdateFelt();
             UpdateFather();
             UpdateGaze();
             UpdatePulse();
@@ -857,6 +867,7 @@ namespace MiniGames.WarCouncil
 
             // Bir saatlik dinlenme (kararma = geçen zaman). Gün ağarır; perde açıktır, oyuncu kendi yürüyerek çıkar.
             _env.GoDawn();
+            SetFeltLight(FeltDawn);
             _audio.SetDawn();
             _lala.SetVisible(false);
             ShowDawnCamp();

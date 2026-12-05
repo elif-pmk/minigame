@@ -83,8 +83,10 @@ namespace MiniGames.WarCouncil
             _hud.ShowSubtitle(speaker + text, seconds);
             _busyUntil = Time.time + seconds;
             _queuedLineShowing = false;
+            if (_speaker != null && _speaker != who) FeltStopTalk(_speaker);
             _speaker = who;
             if (who != null) who.TalkFor(seconds - 0.4f);
+            FeltTalk(who, seconds - 0.4f);
         }
 
         private IEnumerator SayWait(string speaker, WarFigure who, string text, float seconds = -1f)
@@ -110,6 +112,7 @@ namespace MiniGames.WarCouncil
             {
                 _busyUntil = Time.time;
                 if (_speaker != null) _speaker.StopTalking();
+                FeltStopTalk(_speaker);
                 _hud.HideSubtitle();
             }
         }
@@ -328,7 +331,8 @@ namespace MiniGames.WarCouncil
                 if (_huddleTalkTimer <= 0f)
                 {
                     _huddleTalkTimer = Random.Range(1.4f, 2.6f);
-                    if (Random.value < 0.5f) _turgut.TalkFor(1.2f); else _alp.TalkFor(1.0f);
+                    if (Random.value < 0.5f) { _turgut.TalkFor(1.2f); FeltTalk(_turgut, 1.2f); }
+                    else { _alp.TalkFor(1.0f); FeltTalk(_alp, 1.0f); }
                 }
             }
 
@@ -405,6 +409,7 @@ namespace MiniGames.WarCouncil
             yield return LineWait(3.0f);
             _huddle = false;
             _turgut.StopTalking();
+            FeltStopTalk(_turgut);
             _alp.FacePoint(_env.MapCenter, false);
             _turgut.FacePoint(_env.MapCenter, false);
             GazeOverride(_alp, mainCamera.transform.position, 3.5f);

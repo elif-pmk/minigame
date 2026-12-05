@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.Stable
@@ -93,6 +94,8 @@ namespace MiniGames.Stable
         private StableFigure _father;
         private StableFigure _elder;
         private StableFigure _middle;
+        // Keçe karakter görünümleri (yer tutucu figürlere takılı 2D rig'ler)
+        private readonly Dictionary<StableFigure, FeltCharacterView> _felt = new Dictionary<StableFigure, FeltCharacterView>();
         private bool _farmerWatchesPlayer = true;
         private bool _dyingNudge;
 
@@ -368,6 +371,154 @@ namespace MiniGames.Stable
             }
             // Çiftçi bakış noktasının biraz önünde (ön kapı tarafında) durur; oyuncu arkadan gelince ikisi de görünür.
             _dyingStand = _dyingView + _front * 1.0f;
+
+            SetupFeltAnimals();
+        }
+
+        // ------------------------------------------------------------------
+        // Keçe atlar ve taylar (2D, yandan çizim)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Atlar ve taylar yandan çizilmiş 2D keçe rig'ler: bölmede koridora YAN dönük, başları koridora doğru
+        /// ~25° çapraz durur (kameraya dönmez; önden bakınca da yanları görünür). 3D modeller gizlenir, StableAnimal'ın
+        /// bakış/nefes hareketi rig'e de geçer. Bölme 3 m, at ~2.3 m: ara duvarlara taşmaz.
+        /// Renkler adlara göre: Doru → kahve, Al → açık kahve, Kır → beyaz, Yağız → koyu; tay Pamuk → beyaz, Kömür → koyu.
+        /// Sahnede yeri olmayan iki tay çizimi (açık kahve, kahve) boş R3 bölmesine yeni tay olarak eklenir.
+        /// </summary>
+        private void SetupFeltAnimals()
+        {
+            Vector3 aisle = AisleDirection();
+            StableAnimal lastFoal = null;
+            for (int i = 0; i < _animals.Count; i++)
+            {
+                StableAnimal a = _animals[i];
+                switch (a.Label)
+                {
+                    case "Doru": AttachFeltHorse(a, FeltCharacterId.At2, HorseHeadTop, aisle); break;
+                    case "Yağız": AttachFeltHorse(a, FeltCharacterId.At4, HorseHeadTop, -aisle); break;
+                    case "Kır": AttachFeltHorse(a, FeltCharacterId.At3, HorseHeadTop, -aisle); break;
+                    case "Al": AttachFeltHorse(a, FeltCharacterId.At1, HorseHeadTop, aisle); break;
+                    // taylar açık kapı aralığında (+koridor yönü); başları kapıdan dışarı baksın
+                    case "Pamuk": AttachFeltHorse(a, FeltCharacterId.Tay3, FoalHeadTop, aisle); lastFoal = a; break;
+                    case "Kömür": AttachFeltHorse(a, FeltCharacterId.Tay4, FoalHeadTop, aisle); lastFoal = a; break;
+                    // avludaki keçiler: tek keçi çizimi, adlarına göre ton (Sakız beyaz, Karakız kara, Kınalı kınalı/kahve)
+                    case "Sakız": AttachFeltYardAnimal(a, FeltCharacterId.Keci, GoatHeadTop, Color.white); break;
+                    case "Karakız": AttachFeltYardAnimal(a, FeltCharacterId.Keci, GoatHeadTop, new Color(0.32f, 0.3f, 0.29f)); break;
+                    case "Kınalı": AttachFeltYardAnimal(a, FeltCharacterId.Keci, GoatHeadTop, new Color(0.85f, 0.58f, 0.38f)); break;
+                    // köpekler: Aslan sarı/kahve, Karabaş kara
+                    case "Aslan": AttachFeltYardAnimal(a, FeltCharacterId.Kopek, DogHeadTop, new Color(0.9f, 0.74f, 0.5f)); break;
+                    case "Karabaş": AttachFeltYardAnimal(a, FeltCharacterId.Kopek, DogHeadTop, new Color(0.35f, 0.33f, 0.32f)); break;
+                }
+            }
+
+            // Yeni taylar: Kömür'ün bölmesinden (R2) bir sonraki boş bölme (R3, kapısı açık).
+            StableAnimal komur = FindAnimal("Kömür") ?? lastFoal;
+            if (komur != null)
+            {
+                Vector3 basePos = komur.transform.position + aisle * StallPitch;
+                AddFeltFoal("Foal_03", "Fındık", FeltCharacterId.Tay1, basePos, komur.Forward, aisle, FoalHeadTop);
+                // ikincisi biraz daha içeride ve geride: yarım panelin arkasından başını uzatır
+                AddFeltFoal("Foal_04", "Tarçın", FeltCharacterId.Tay2, basePos - aisle * 0.85f - komur.Forward * 0.6f,
+                    komur.Forward, aisle, FoalHeadTop * 0.93f);
+            }
+
+            // Can çekişen Akça: samanda yatıyor (bacaklar kıvrık), yanı koridora dönük.
+            if (_dying != null)
+            {
+                Vector3 viewer = _dyingView - _dying.transform.position;
+                FeltCharacterView v = FeltCharacters.AttachSideways(_dying.transform, FeltCharacterId.At3, HorseHeadTop,
+                    viewer, aisle, 8f, 0.25f, 0f);
+                if (v != null)
+                {
+                    v.autoWalk = false;
+                    v.SetAnimalBase(FeltAnimalMode.Lying);
+                    v.SetBrightness(BarnBrightness * 0.92f);
+                    _feltAnimals[_dying] = v;
+                }
+            }
+        }
+
+        private const float HorseHeadTop = 2.15f;   // kulak ucu (3D at ~2.4 m; insanlar 1.6-1.9 m)
+        private const float FoalHeadTop = 1.4f;
+        private const float StallPitch = 3f;        // bölmeler arası (Stable.py STALL_W)
+        private const float BarnBrightness = 0.88f; // ahır içi loş: ışıksız keçe parlamasın
+
+        private readonly Dictionary<StableAnimal, FeltCharacterView> _feltAnimals = new Dictionary<StableAnimal, FeltCharacterView>();
+
+        private void AttachFeltHorse(StableAnimal a, FeltCharacterId id, float headTop, Vector3 headAlong)
+        {
+            // Merkez bölmenin ortasından koridora doğru biraz öne: baş yarım kapının üstünden koridora uzanır.
+            float forward = id >= FeltCharacterId.Tay1 ? 0.15f : 0.55f;
+            FeltCharacterView v = FeltCharacters.AttachSideways(a.transform, id, headTop, a.Forward, headAlong, 25f, forward, 0f);
+            if (v == null) return;
+            v.SetBrightness(BarnBrightness);
+            _feltAnimals[a] = v;
+        }
+
+        private const float GoatHeadTop = 0.95f;    // keçi boynuz/kulak ucu (FocusPoint 0.85 m)
+        private const float DogHeadTop = 0.75f;     // köpek kulak ucu (FocusPoint 0.62 m)
+        private const float YardBrightness = 0.95f; // avlu açık hava ama sabahın erken saati
+
+        /// <summary>
+        /// Avludaki keçi/köpek: kameraya dönen (billboard) keçe rig, başı hayvanın baktığı yöne aynalanır.
+        /// FBX modelin kendi ileri ekseni StableAnimal.Forward ile aynı olmayabilir (yedek dünyada dik); bu yüzden
+        /// rig, host'un altında ileri ekseni Forward'a hizalı bir pivota takılır — StableAnimal'ın oyuncuya dönüşü,
+        /// zıplaması ve kıpırtısı pivotla birlikte rig'e geçer. 3D model elle gizlenir (pivotun dışında kalıyor).
+        /// </summary>
+        private void AttachFeltYardAnimal(StableAnimal a, FeltCharacterId id, float headTop, Color tint)
+        {
+            Transform pivot = new GameObject("Kece_Pivot").transform;
+            pivot.SetParent(a.transform, false);
+            pivot.rotation = Quaternion.LookRotation(a.Forward, Vector3.up);
+            FeltCharacterView v = FeltCharacters.AttachAnimal(pivot, id, headTop);
+            if (v == null)
+            {
+                Destroy(pivot.gameObject);
+                return;
+            }
+            foreach (Renderer r in a.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r != null && !r.transform.IsChildOf(pivot)) r.enabled = false;
+            }
+            v.SetTint(tint);
+            v.SetBrightness(YardBrightness);
+            _feltAnimals[a] = v;
+        }
+
+        private void AddFeltFoal(string objectName, string label, FeltCharacterId id, Vector3 pos, Vector3 forward,
+            Vector3 headAlong, float headTop)
+        {
+            GameObject go = new GameObject(objectName);
+            go.transform.SetParent(transform, true);
+            go.transform.position = pos;
+            go.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
+            StableAnimal a = StableAnimal.Attach(go.transform, StableAnimalKind.Foal, label, forward);
+            _animals.Add(a);
+            AttachFeltHorse(a, id, headTop, headAlong);
+        }
+
+        private StableAnimal FindAnimal(string label)
+        {
+            for (int i = 0; i < _animals.Count; i++) if (_animals[i].Label == label) return _animals[i];
+            return null;
+        }
+
+        /// <summary>Koridor boyunca yön (bölmelerin dizildiği eksen): aynı sıradaki iki atın arasından.</summary>
+        private Vector3 AisleDirection()
+        {
+            StableAnimal a = FindAnimal("Kır"), b = FindAnimal("Al");
+            if (a == null || b == null) { a = FindAnimal("Doru"); b = FindAnimal("Yağız"); }
+            Vector3 d = a != null && b != null ? b.transform.position - a.transform.position : Vector3.zero;
+            d.y = 0f;
+            if (d.sqrMagnitude < 0.01f) d = _front;   // yedek: oyuncunun ileri yönü koridor boyunca
+            return d.normalized;
+        }
+
+        private FeltCharacterView FeltAnimalOf(StableAnimal a)
+        {
+            FeltCharacterView v;
+            return a != null && _feltAnimals.TryGetValue(a, out v) ? v : null;
         }
 
         private void AddAnimal(string objectName, StableAnimalKind kind, string label)
@@ -395,6 +546,14 @@ namespace MiniGames.Stable
             _father.FacePoint(_fatherSpot, true);
             _elder.FacePoint(_elderSpot, true);
             _middle.FacePoint(_middleSpot, true);
+
+            // 3D yer tutucuların yerine keçe karakterler: çiftçi Hasan → Buyuk, bey baba → Baba,
+            // büyük abi → Abi1, küçük abi → Abi2 (boy = yer tutucunun boyu)
+            AttachFelt(_farmer, FeltCharacterId.Buyuk);
+            AttachFelt(_father, FeltCharacterId.Baba);
+            AttachFelt(_elder, FeltCharacterId.Abi1);
+            AttachFelt(_middle, FeltCharacterId.Abi2);
+
             _father.gameObject.SetActive(false);
             _elder.gameObject.SetActive(false);
             _middle.gameObject.SetActive(false);
@@ -448,6 +607,8 @@ namespace MiniGames.Stable
             _talking = true;
             yield return Say(_farmer, SpeakerFarmer + "Hayırlı sabahlar şehzadem! Hayvanlar seni gördü mü, yerlerinde duramaz olurlar.", 4.6f);
             _farmer.Point(2.6f);
+            FeltCharacterView farmerFelt = FeltOf(_farmer);
+            if (farmerFelt != null) farmerFelt.Wave(2.6f);
             yield return Say(_farmer, SpeakerFarmer + "Yem kovası şu çuvalların yanında. Atlara, taylara birer avuç ver; keçilerle köpekler de avluda seni bekler.", 5.6f);
             _talking = false;
 
@@ -627,9 +788,12 @@ namespace MiniGames.Stable
         {
             if (_hud != null) _hud.ShowSubtitle(text, seconds);
             if (who != null) who.Nod(Mathf.Min(1.2f, seconds * 0.4f));
+            FeltCharacterView felt = FeltOf(who);
+            if (felt != null) felt.SetTalking(true);
             _sayActive = true;
             yield return DialogueInput.Wait(seconds);
             _sayActive = false;
+            if (felt != null) felt.SetTalking(false);
             // Satır geçildiyse altyazı asılı kalmasın (sıradaki satır aynı karede yenisini gösterir).
             if (_hud != null) _hud.HideSubtitle();
         }
@@ -646,6 +810,21 @@ namespace MiniGames.Stable
                 _hud.HideSubtitle();
                 _reactionUntil = 0f;
             }
+        }
+
+        /// <summary>Yer tutucu figüre keçe rig takar (başın üstü = figürün boyu).</summary>
+        private void AttachFelt(StableFigure figure, FeltCharacterId id)
+        {
+            if (figure == null) return;
+            FeltCharacterView view = FeltCharacters.Attach(figure.transform, id, figure.Height);
+            if (view != null) _felt[figure] = view;
+        }
+
+        private FeltCharacterView FeltOf(StableFigure figure)
+        {
+            FeltCharacterView view;
+            if (figure != null && _felt.TryGetValue(figure, out view) && view != null) return view;
+            return null;
         }
 
         /// <summary>Can çekişen at görüş alanında mı? (yakın ya da ~9 m içinde, ona bakıyor ve araya engel girmiyor)</summary>
@@ -812,6 +991,7 @@ namespace MiniGames.Stable
         private void PetAnimal(StableAnimal a)
         {
             a.PlayPet();
+            FeltAnimalOf(a)?.PlayAnimal(FeltAnimalMode.Happy, 1.6f);
             PlaySfx(StableAudio.Joy, 0.4f, Random.Range(0.95f, 1.08f));
             _hud.ShowToast(PetToast(a));
 
@@ -828,6 +1008,7 @@ namespace MiniGames.Stable
         private void FeedAnimal(StableAnimal a)
         {
             a.PlayFeed();
+            FeltAnimalOf(a)?.PlayAnimal(FeltAnimalMode.Eat, 2.6f);
             a.Fed = true;
             _fedCount++;
             _offerAnim = 0f;

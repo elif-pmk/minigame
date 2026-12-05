@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.SageTea
@@ -120,6 +121,11 @@ namespace MiniGames.SageTea
         // Figürler, oyuncu, arayüz, ses
         private SageTeaMotherFigure _mother;
         private SageTeaChildFigure _sibling;
+        // Keçe karakter görünümleri (3D yer tutucuların yerine görünen 2D rig'ler) ve konuşma süreleri
+        private FeltCharacterView _motherView;
+        private FeltCharacterView _siblingView;
+        private float _motherTalkUntil;
+        private float _siblingTalkUntil;
         private FirstPersonController _player;
         private Vector3 _lastPlayerPos;
         private Vector3 _prevFramePos;
@@ -516,6 +522,10 @@ namespace MiniGames.SageTea
         private void BuildFigures()
         {
             _mother = SageTeaMotherFigure.Create(transform, _motherSeat, _serve);
+            // Anne → keçe anne. Sedirde oturuyor: elbisenin alt ucu sedir yüzeyinde (kök), baş tepesi oturuş
+            // yüksekliğinde (~0.95 m). Fincan yuvası görünür kalır (ona verilen fincan gizlenmesin). Loş oda → karart.
+            _motherView = FeltCharacters.Attach(_mother.transform, FeltCharacterId.Anne, 0.95f, 0f, true, _mother.CupSocket);
+            if (_motherView != null) _motherView.SetBrightness(0.75f);
 
             // Kardeş: minderlerin olduğu tarafta, annenin yanında durur.
             Transform cushions = _loc.Find("NC_Cushions");
@@ -531,6 +541,11 @@ namespace MiniGames.SageTea
             _sibling = SageTeaChildFigure.Create("Kardes", start, 1.05f,
                 new Color(0.20f, 0.42f, 0.72f), skin, new Color(0.62f, 0.12f, 0.14f), transform);
             _sibling.FacePoint(_motherSeat, true);
+            // Küçük kardeş → keçe çocuk; "Visual" çocuğuna taşınır ki koşu hoplaması / sevinç zıplaması rig'e de geçsin.
+            _siblingView = FeltCharacters.Attach(_sibling.transform, FeltCharacterId.Cocuk, 1.05f);
+            Transform siblingVisual = _sibling.transform.Find("Visual");
+            if (_siblingView != null && siblingVisual != null) _siblingView.transform.SetParent(siblingVisual, true);
+            if (_siblingView != null) _siblingView.SetBrightness(0.75f);
         }
 
         private void SetupPlayer()
@@ -808,6 +823,14 @@ namespace MiniGames.SageTea
             UpdateKettle(Time.deltaTime);
             UpdateStream();
             UpdateMarker(Time.deltaTime);
+            UpdateFeltTalking();
+        }
+
+        /// <summary>Altyazısı süren konuşmacının keçe rig'i konuşma jestleri yapar.</summary>
+        private void UpdateFeltTalking()
+        {
+            if (_motherView != null) _motherView.SetTalking(Time.time < _motherTalkUntil);
+            if (_siblingView != null) _siblingView.SetTalking(Time.time < _siblingTalkUntil);
         }
 
         private void UpdateMotherLook()
@@ -1488,6 +1511,9 @@ namespace MiniGames.SageTea
             _hud.ShowSubtitle(speaker, line, seconds);
             _dialogUntil = Time.time + seconds;
             _subtitleUntil = Time.time + seconds;
+            // Yeni satır öncekini keser: sadece konuşan karakter jest yapar.
+            _motherTalkUntil = speaker == SpeakerMother ? Time.time + seconds : 0f;
+            _siblingTalkUntil = speaker == SpeakerSibling ? Time.time + seconds : 0f;
         }
 
         /// <summary>
@@ -1510,6 +1536,8 @@ namespace MiniGames.SageTea
             if (_hud != null) _hud.HideSubtitle();
             _subtitleUntil = 0f;
             if (_dialogUntil > Time.time) _dialogUntil = Time.time;
+            _motherTalkUntil = 0f;
+            _siblingTalkUntil = 0f;
         }
 
         /// <summary>

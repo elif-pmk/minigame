@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using TMPro;
 using UnityEngine;
 
@@ -46,6 +47,7 @@ namespace MiniGames.Archery
         private Vector3 _standPos;
         private Vector3 _targetPos;
         private ArcheryStoryBrother _brother;
+        private FeltCharacterView _brotherFelt;   // ağabeyin 2D keçe görünümü (Abi2)
         private Camera _cam;
 
         // Altyazı
@@ -129,6 +131,15 @@ namespace MiniGames.Archery
                 _targetPos = Vector3.zero;
                 _brother = ArcheryStoryBrother.Create(transform, new Vector3(-2.9f, 0f, -d + 3.6f), _standPos);
             }
+            AttachBrotherFelt();
+        }
+
+        /// <summary>Ağabeyin (Ch II'deki küçük abi, büyümüş hâli) 3D yer tutucusuna 2D keçe rig'i takar.</summary>
+        private void AttachBrotherFelt()
+        {
+            if (_brother == null) return;
+            // yer tutucu ~1.85 m (ölçek 1.03, börk dahil); kuşluk ışığı → tam parlaklık
+            _brotherFelt = FeltCharacters.Attach(_brother.transform, FeltCharacterId.Abi2, 1.85f);
         }
 
         private bool TryLoadLocation()
@@ -661,6 +672,9 @@ namespace MiniGames.Archery
                     ShowNext();
                 }
             }
+
+            // keçe ağabey: satır ekrandayken konuşma jesti; satır geçilince / bitince durur
+            if (_brotherFelt != null) _brotherFelt.SetTalking(_subTimer > 0.35f);
 
             if (_subTimer > 0f)
             {
