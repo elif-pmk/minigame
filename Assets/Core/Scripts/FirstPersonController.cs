@@ -10,6 +10,12 @@ namespace Game.Core
     /// </summary>
     public class FirstPersonController : MonoBehaviour
     {
+        /// <summary>
+        /// Hikâye sahnelerinde Space ile boş alanda zıplama hızı (yaklaşık 0.55 m tepe; iç mekânlarda kafa tavana değmez).
+        /// Sahneler zıplamayı kapatmak yerine <c>jumpVelocity = StoryJumpVelocity</c> kullanır.
+        /// </summary>
+        public const float StoryJumpVelocity = 5.0f;
+
         [Header("Hareket Ayarları")]
         public float eyeHeight = 1.66f;
         public float walkSpeed = 6.5f;
