@@ -20,6 +20,14 @@ namespace MiniGames.WarCouncil
         public const string SpeakerHero = "<color=#F2D27A><b>Bey</b></color>\n";
         public const string SpeakerThought = "<color=#B9C8FF><i>Bey (içinden)</i></color>\n";
         public const string SpeakerSoldiers = "<color=#B0A898><b>Askerler (fısıltı)</b></color>\n";
+        // Ordugâh girişi
+        public const string SpeakerOldSipahi = "<color=#C8B48A><b>Yaşlı sipahi</b></color>\n";
+        public const string SpeakerHekim = "<color=#C4A8D8><b>Hekim</b></color>\n";
+        public const string SpeakerCook = "<color=#D8B890><b>Aşçı</b></color>\n";
+        public const string SpeakerBoy = "<color=#C9D9E8><b>Saka çocuğu</b></color>\n";
+        public const string SpeakerHalfBrother = "<color=#9FC9B8><b>Üvey kardeş</b></color>\n";
+        public const string SpeakerAkinci = "<color=#8FA8C8><b>Akıncılar (fısıltı)</b></color>\n";
+        public const string SpeakerSeyis = "<color=#C9B79A><b>Seyis</b></color>\n";
 
         private TextMeshProUGUI _promptText;
         private TextMeshProUGUI _controlsText;
@@ -68,7 +76,7 @@ namespace MiniGames.WarCouncil
             _promptText = TrainingHUDBuilder.CreateText("InteractPrompt", root, "", 32f, FontStyles.Bold,
                 new Color(1f, 0.93f, 0.72f, 1f), TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -100f), new Vector2(1000f, 90f));
+                new Vector2(0f, -110f), new Vector2(1100f, 110f));
             _promptText.gameObject.SetActive(false);
 
             _controlsText = TrainingHUDBuilder.CreateText("ControlsHint", root,

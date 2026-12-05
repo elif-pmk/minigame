@@ -82,7 +82,9 @@ namespace MiniGames.Knucklebones
         private int _throwIndex;
         private bool _leaving;
 
-        // Hafif uyarlanır yardım: üst üste ıskalamada yeşil bölge biraz genişler (sonucu zorlamaz).
+        // Güç [_sweetMin, _sweetMax] arasındaysa aşık tam nişan noktasına düşer; altında kısa, üstünde uzun düşer.
+        // Çubukta renkli bölge çizilmez: yerdeki sarı işaret güçle birlikte kayar ve düşeceği yeri gösterir.
+        // Hafif uyarlanır yardım: üst üste ıskalamada bu aralık biraz genişler (sonucu zorlamaz).
         private int _missStreak;
         private float _sweetMin = 0.45f;
         private float _sweetMax = 0.70f;
@@ -969,14 +971,15 @@ namespace MiniGames.Knucklebones
         private void SetObjectivePlayerTurn()
         {
             string tip = GameInput.Hint(
-                "Sol tıkı basılı tut, çubuk <color=#7BE38A>yeşildeyken</color> bırak",
-                "RT'yi basılı tut, çubuk <color=#7BE38A>yeşildeyken</color> bırak");
+                "Sol tıkı basılı tut, <color=#F5C75C>sarı işaret</color> aşıklara gelince bırak",
+                "RT'yi basılı tut, <color=#F5C75C>sarı işaret</color> aşıklara gelince bırak");
             ObjectiveHUD.Set("Sıra sende: aşıkları halkanın dışına vur",
                 tip + "\n" + ProgressDetail());
         }
 
         /// <summary>
-        /// Üst üste ıskalamada hafif yardım: yeşil bölge biraz genişler, güç çubuğu yavaşlar, nişan yardımı güçlenir.
+        /// Üst üste ıskalamada hafif yardım: isabetli güç aralığı biraz genişler (ekranda gösterilmez; sarı işaret
+        /// nişan noktasında daha uzun durur), güç çubuğu yavaşlar, nişan yardımı güçlenir.
         /// Sonucu zorlamaz — maç kaybedilebilir de.
         /// </summary>
         private void ApplyAssist()
@@ -988,25 +991,24 @@ namespace MiniGames.Knucklebones
             _chargeSpeed = Mathf.Max(0.42f, 0.75f * (1f - 0.11f * level));
             _assistRadius = 0.30f + 0.12f * level;
             _assistPull = Mathf.Min(0.95f, 0.65f + 0.08f * level);
-            if (_hud != null) _hud.SetSweetZone(_sweetMin, _sweetMax);
         }
 
         private IEnumerator MatchRoutine()
         {
             yield return null;
 
-            ObjectiveHUD.Set("Kuralları oku", "Aşık Kemiği");
+            ObjectiveHUD.Set("Kardeşinle aşık oyna", GameInput.Hint("Kurallar: H", "Kurallar: Menu"));
             yield return MissionBriefing.ShowAndWait(
                 "AŞIK KEMİĞİ",
                 "Saray bahçesindesin. Kardeşin seni aşık oynamaya çağırdı.",
                 new[]
                 {
                     "Ortadaki çizili halkanın içine aşıklar (küçük kemikler) dizilir.",
-                    "Fareyle nişan al: yerdeki <color=#F5C75C>sarı işaret</color>, atacağın aşığın düşeceği yeri gösterir.",
-                    "Sol tıkı basılı tut: alttaki GÜÇ çubuğu dolup boşalır. Çubuk <color=#7BE38A>yeşil bölgedeyken</color> bırak. "
-                        + "Yeşilin altında bırakırsan kısa, üstünde bırakırsan uzun düşer.",
+                    "Nişan al: yerdeki <color=#F5C75C>sarı işaret</color>, atacağın aşığın düşeceği yeri gösterir.",
+                    "Fırlatma tuşunu basılı tut: alttaki GÜÇ çubuğu dolup boşalır, sarı işaret de ileri geri kayar. "
+                        + "İşaret aşıkların üstüne gelince bırak.",
                     "Vurup <b>halkanın dışına çıkardığın her aşık 1 puan</b>. Kardeşinle sırayla atarsınız (her turda 3'er atış).",
-                    "Aşığı halkaya at: birine değerse atış <b>faul</b> sayılır, puan almazsın.",
+                    "Aşığı halkaya at: kardeşine, çocuklara ya da Lala'ya değerse atış <b>faul</b> sayılır, puan almazsın.",
                     "<b>3 tur</b> oynanır. Sonunda puanı fazla olan kazanır; eşitse berabere biter."
                 },
                 GameInput.Hint(
@@ -1795,9 +1797,8 @@ namespace MiniGames.Knucklebones
             }
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                Debug.LogWarning("[Knucklebones] Bahçe geçişi: " + scene + " Build Settings'te yok — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
-                return;
+                // Hikâye hub'a düşmez; yalnızca hata yazılır ve yine de Okçuluk açılmaya çalışılır.
+                Debug.LogError("[Knucklebones] Bahçe geçişi: " + scene + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
             PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
             PlayerPrefs.Save();

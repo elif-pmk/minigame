@@ -64,13 +64,26 @@ namespace MiniGames.HaremWalk
             }
 
             Debug.LogWarning("[HaremWalk] " + scene + " Build Settings'te yok — doğrudan sonraki sahneye geçiliyor: " + nextScene);
-            if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene))
+            EnterDirect(nextScene, nextId);
+        }
+
+        /// <summary>
+        /// Zincirde sıradaki sahneyi doğrudan açar. Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa
+        /// yalnızca hata yazılır (MiniGames > Build Settings'i Otomatik Senkronize Et).
+        /// </summary>
+        public static void EnterDirect(string scene, string id)
+        {
+            if (string.IsNullOrEmpty(scene))
             {
-                MiniGameSession.EnterMiniGame(nextScene, nextId, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                Debug.LogError("[HaremWalk] Sıradaki sahne adı boş — zincir burada duruyor (hub'a dönülmez).");
                 return;
             }
-            MiniGameSession.ReturnToHub();
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogError("[HaremWalk] " + scene + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
+            }
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
 
         public const string SceneName = "HaremWalk_Scene";
@@ -102,7 +115,7 @@ namespace MiniGames.HaremWalk
 
         /// <summary>
         /// Rotayı ayarlar ve yürüyüş sahnesini açar. Yürüyüş sahnesi Build Settings'te yoksa doğrudan hedefe,
-        /// o da yoksa hub'a geçer (zincir hiçbir durumda takılı kalmaz).
+        /// hub'a asla dönülmez (EnterDirect).
         /// </summary>
         public static void Go(Route route, string targetScene, string targetId)
         {
@@ -130,20 +143,14 @@ namespace MiniGames.HaremWalk
                 EnterTrainingThroughGarden(targetScene, targetId);
                 return;
             }
-            if (!string.IsNullOrEmpty(targetScene) && Application.CanStreamedLevelBeLoaded(targetScene))
-            {
-                MiniGameSession.EnterMiniGame(targetScene, targetId, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
-                return;
-            }
-            MiniGameSession.ReturnToHub();
+            EnterDirect(targetScene, targetId);
         }
 
         /// <summary>
         /// Chapter II sabahı, harem bahçe kapısından sonra: talimhane bahçenin (Aşık Kemiği mekânı) ardında, abinin
         /// kapısının ötesindedir. Aşık Kemiği sahnesi geçiş modunda açılır ("knucklebones_mode"="ch2_pass"; oyun yok,
         /// oyuncu bahçeyi yürüyerek geçer ve "story_chain"="ch2"yi kendisi bırakıp Okçuluk'u açar). Bahçe sahnesi
-        /// Build Settings'te yoksa doğrudan Okçuluk'a (anahtar burada bırakılır), o da yoksa hub'a geçilir.
+        /// Build Settings'te yoksa doğrudan Okçuluk'a (anahtar burada bırakılır), hub'a asla dönülmez.
         /// </summary>
         public static void EnterTrainingThroughGarden(string trainingScene, string trainingId)
         {
@@ -160,15 +167,9 @@ namespace MiniGames.HaremWalk
             }
 
             Debug.LogWarning("[HaremWalk] Bahçe sahnesi (" + garden + ") yok — doğrudan Okçuluk'a geçiliyor.");
-            if (!string.IsNullOrEmpty(trainingScene) && Application.CanStreamedLevelBeLoaded(trainingScene))
-            {
-                PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
-                PlayerPrefs.Save();
-                MiniGameSession.EnterMiniGame(trainingScene, trainingId, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
-                return;
-            }
-            MiniGameSession.ReturnToHub();
+            PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
+            PlayerPrefs.Save();
+            EnterDirect(trainingScene, trainingId);
         }
 
         /// <summary>

@@ -116,9 +116,13 @@ namespace MiniGames.SwordTraining
                     strikesPerRound + " darbeden sonra talim biter; [E] ile bitirirsin ya da bir tur daha atarsın.",
                     "Zorlanırsan dert etme: her yeni turda parıltı daha uzun sürer; bir süre sonra yanlış yön de affedilir."
                 },
-                GameInput.Hint(
-                    "Vur: Sol tık / Space (açık yere)  •  Yön: A sol · W üst · D sağ  •  Bir tur daha: R  •  Çıkış: Tab",
-                    "Vur: RT / A (açık yere)  •  Yön: X sol · Y üst · B sağ  •  Bir tur daha (tur bitince): Y  •  Çıkış: View"));
+                _storyMode
+                    ? GameInput.Hint(
+                        "Vur: Sol tık / Space (açık yere)  •  Yön: A sol · W üst · D sağ",
+                        "Vur: RT / A (açık yere)  •  Yön: X sol · Y üst · B sağ")
+                    : GameInput.Hint(
+                        "Vur: Sol tık / Space (açık yere)  •  Yön: A sol · W üst · D sağ  •  Bir tur daha: R  •  Çıkış: Tab",
+                        "Vur: RT / A (açık yere)  •  Yön: X sol · Y üst · B sağ  •  Bir tur daha (tur bitince): Y  •  Çıkış: View"));
 
             _gameStarted = true;
         }
@@ -471,7 +475,7 @@ namespace MiniGames.SwordTraining
             if (_roundFinished)
             {
                 line = _storyMode
-                    ? GameInput.Hint("E: Ava çık  •  R: Bir tur daha  •  H: Nasıl oynanır", "X: Ava çık  •  Y: Bir tur daha  •  Menu: Nasıl oynanır")
+                    ? GameInput.Hint("E: Ava çık", "X: Ava çık")
                     : GameInput.Hint("E: Talimi bitir  •  R: Bir tur daha  •  Tab: Çıkış", "X: Talimi bitir  •  Y: Bir tur daha  •  View: Çıkış");
             }
             else
@@ -503,10 +507,11 @@ namespace MiniGames.SwordTraining
             }
             // Y (buttonNorth) oyun sürerken üst vuruş; yalnızca tur bitince "yeniden".
             // Oyun sürerken klavye R her zaman yeniden başlatır.
+            // Hikâyede tekrar dene yok (R / Y yalnızca hub'dan açılınca yeni tur başlatır).
             Keyboard kb = Keyboard.current;
-            bool retry = _roundFinished
+            bool retry = !_storyMode && (_roundFinished
                 ? GameInput.RetryPressed
-                : (kb != null && kb.rKey.wasPressedThisFrame);
+                : (kb != null && kb.rKey.wasPressedThisFrame));
 
             if (retry)
             {
@@ -746,7 +751,8 @@ namespace MiniGames.SwordTraining
             }
 
             string title = wrongDirection && decision.FinalScore <= 0 ? "Yanlış yana savurdun." : GetStrikeLabel(decision.FinalScore);
-            if (_hud != null) _hud.ShowToast(title, sub, SwordHud.ToastColorFor(decision.FinalScore));
+            // Hikâyede darbe başına ara yazı yok: ağabey altyazıyla yorumlar (SwordTalimhaneStory.OnStrikeImpact).
+            if (_hud != null && !_storyMode) _hud.ShowToast(title, sub, SwordHud.ToastColorFor(decision.FinalScore));
             if (_storyDuel != null) _storyDuel.OnStrikeImpact(chosenDir, wrongDirection, decision.FinalScore, decision.SabotageType);
 
             if (_strikesRemaining <= 0)
@@ -782,9 +788,8 @@ namespace MiniGames.SwordTraining
                         "Elin yine kaydı. Rahmetli de böyleydi; o da senin gibi bir haltı beceremezdi.",
                         "Senin iyiliğin için sertim. Atlar hazır, babam ava çağırıyor.");
                 }
-                string detail = tally + (_storyDuel != null ? _storyDuel.SummaryLine() : string.Empty) + "\n"
-                    + GameInput.Hint("[E] Atına bin, ağabeyinle ava çık  •  [R] Bir tur daha", "[X] Atına bin, ağabeyinle ava çık  •  [Y] Bir tur daha");
-                ObjectiveHUD.Set("Ava çık", detail);
+                // Chapter I üslubu: sayım / sonuç satırı ve tekrar dene yok; tek görev satırı + [E].
+                ObjectiveHUD.Set("Ava çık", GameInput.Hint("[E] Atına bin, ağabeyinle ava çık", "[X] Atına bin, ağabeyinle ava çık"));
                 _storyAwaitContinue = true;
                 return;
             }
@@ -821,7 +826,8 @@ namespace MiniGames.SwordTraining
         // Hikâye zinciri (Yalın'ın Chapter II'si) — YALNIZCA hikâyeden gelindiyse
         // Okçuluk (hikâyede) PlayerPrefs "story_chain" = "ch2" bırakır; açılışta okunur ve silinir.
         // Hub portalından açılınca anahtar yoktur: tur sonunda [E] / Tab ile ReturnToHub, ağabey satırları çıkmaz.
-        // Hikâyede tur bitince [E] ile Domuz Kovalamacası'na (av) geçilir (anahtar yeniden bırakılır).
+        // Hikâyede tur bitince [E] ile Domuz Kovalamacası'na (av) geçilir (anahtar yeniden bırakılır). Hikâyede darbe
+        // ara yazısı (toast), sayım satırı ve tekrar dene (R) yoktur; hub'a yalnızca Tab ile dönülür.
         // ------------------------------------------------------------------
 
         private const string StoryChainKey = "story_chain";
@@ -895,11 +901,10 @@ namespace MiniGames.SwordTraining
                 scene = def.sceneName;
                 id = def.miniGameId;
             }
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca hata yazılır.
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                Debug.LogWarning("[SwordTraining] Hikâye: " + scene + " Build Settings'te yok — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
-                yield break;
+                Debug.LogError("[SwordTraining] Hikâye: " + scene + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
             PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
             PlayerPrefs.Save();

@@ -18,6 +18,18 @@ namespace Game.Core
         public static float SavedReturnYaw { get; private set; }
         public static string ActiveMiniGameId { get; private set; } = string.Empty;
 
+        /// <summary>
+        /// (Yalnızca bildirim.) EnterMiniGame sahneyi yüklemeden hemen önce (sahne adı, mini-game id) ile çağrılır.
+        /// Hikâye adımı takibi (Game.Story.StorySteps) için; davranışı değiştirmez.
+        /// </summary>
+        public static event System.Action<string, string> MiniGameEntering;
+
+        /// <summary>
+        /// İsteğe bağlı: ReturnToHub çağrıldığında önce bu sorulur; true dönerse hub'a dönülmez (çağıran başka yere
+        /// gitmiştir). Atanmamışsa ya da false dönerse davranış aynen eskisi gibidir. (Sunum modu: Game.Story.PresentationMode.)
+        /// </summary>
+        public static System.Func<bool> ReturnToHubOverride;
+
         public static void EnterMiniGame(string sceneName, string miniGameId, string fromSceneName, Vector3 returnPosition, float returnYaw)
         {
             ReturnSceneName = string.IsNullOrEmpty(fromSceneName) ? MainWorldSceneName : fromSceneName;
@@ -25,6 +37,13 @@ namespace Game.Core
             SavedReturnYaw = returnYaw;
             HasSavedReturnPosition = true;
             ActiveMiniGameId = miniGameId ?? string.Empty;
+
+            System.Action<string, string> entering = MiniGameEntering;
+            if (entering != null)
+            {
+                try { entering(sceneName, ActiveMiniGameId); }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -58,6 +77,9 @@ namespace Game.Core
 
         public static void ReturnToHub()
         {
+            System.Func<bool> redirect = ReturnToHubOverride;
+            if (redirect != null && redirect()) return;
+
             string target = string.IsNullOrEmpty(ReturnSceneName) ? MainWorldSceneName : ReturnSceneName;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;

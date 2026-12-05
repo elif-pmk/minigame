@@ -6,6 +6,10 @@ using UnityEngine;
 namespace MiniGames.WarCouncil
 {
     /// <summary>
+    /// 0) Ordugâh girişi (WarCouncilCamp.cs; 2026-12-05 kullanıcı kararı: Chapter III seferde başlar): "Dört yıl sonra"dan sonra
+    ///    akşamüstü ordugâhta açılır; oyuncu otağa yürür, yolda askerlerden ağabeyin ölümünü öğrenir (iki konuşma yolda kaçınılmaz,
+    ///    gerisi isteğe bağlı [E] Konuş, en fazla iki soru), kapıda Lala karşılar, [E] Otağa gir → içeri yürür → meclis.
+    ///    Sonda şafak: otağdan çıkılır, fısıltı, [E] Atına bin → kararma → Battlefield.
     /// Otağ — Savaş Masası (Chapter III). Sınır ırmağının kıyısındaki ordugâh, savaştan önceki gece. Yeni bey (oyuncu) babasının
     /// komutanlarıyla (Alp Ağa, Turgut, Lala; bir de keşif eri) boyalı vadi haritasının başında. Masa başı bir çıkarım oyunu:
     ///  1) Masadaki keşif raporlarını oku (bak + E). İstersen bir bölgeye bakıp E ile keşif eri gönder (3 er); er bir süre sonra
@@ -37,11 +41,13 @@ namespace MiniGames.WarCouncil
 
         private enum Phase
         {
+            Camp,   // ordugâh girişi (akşamüstü, dışarıda)
             Intro,
             Council,
             Sealed,
             Leave,
-            Outro
+            Outro,
+            Dawn    // şafak: otağdan çık, atına bin
         }
 
         [Header("Oyuncu (genç bey)")]
@@ -68,7 +74,7 @@ namespace MiniGames.WarCouncil
         private WarFigure _whisperA, _whisperB;
         private readonly List<WarFigure> _campSoldiers = new List<WarFigure>();
 
-        private Phase _phase = Phase.Intro;
+        private Phase _phase = Phase.Camp;
         private bool _leaving;
         private bool _locked;
         private bool _placementOpen;
@@ -110,6 +116,7 @@ namespace MiniGames.WarCouncil
             SetupCamera();
             _env = gameObject.AddComponent<WarCouncilEnvironment>();
             _env.Build(mainCamera);
+            _env.GoDusk();
             _intel = new WarIntel();
 
             SetupPlayer();
@@ -129,7 +136,8 @@ namespace MiniGames.WarCouncil
             foreach (IntelNote n in _intel.InitialNotes()) PlaceNote(n);
 
             _lastProgress = 0f;
-            StartCoroutine(IntroRoutine());
+            CreateCampFigures();
+            StartCoroutine(CampIntroRoutine());
         }
 
         private void OnDisable()
@@ -164,7 +172,7 @@ namespace MiniGames.WarCouncil
             _player.jumpVelocity = 0f;
             _player.headBobAmount = 0.03f;
             _player.headSwayAmount = 0.03f;
-            _player.Initialize(mainCamera, _env.Spawn, _env.SpawnYaw);
+            _player.Initialize(mainCamera, _env.CampSpawn, _env.CampSpawnYaw);
             _lastPlayerPos = _player.transform.position;
             LockPlayer(true);
         }
@@ -184,8 +192,9 @@ namespace MiniGames.WarCouncil
             _alp.AddBlocker();
             _turgut.AddBlocker();
 
-            _lala = WarFigure.Create("Lala", WarFigureStyle.Lala, _env.LalaPos, root);
-            _lala.FacePoint(map, true);
+            // Lala ordugâh girişinde otağın kapısında bekler; beyle birlikte içeri girip yerine (LalaPos) geçer.
+            _lala = WarFigure.Create("Lala", WarFigureStyle.Lala, _env.LalaDoorPos, root);
+            _lala.FacePoint(_env.LalaDoorPos + Vector3.forward * 5f, true);
             _lala.AddBlocker();
 
             _scout = WarFigure.Create("KesifEri", WarFigureStyle.Scout, _env.ScoutIdle, root);
@@ -206,8 +215,11 @@ namespace MiniGames.WarCouncil
             {
                 WarFigure s = WarFigure.Create("Nefer_Ates_" + i, WarFigureStyle.Soldier, fireSpots[i], root, i + 2);
                 s.FacePoint(fires[i], true);
+                s.SetVisible(false); // akşamüstü ateş başlarında ordugâh girişinin kişileri durur; bunlar şafakta görünür
                 _campSoldiers.Add(s);
             }
+            _whisperA.AddBlocker();
+            _whisperB.AddBlocker();
         }
 
         // ------------------------------------------------------------------
@@ -216,6 +228,8 @@ namespace MiniGames.WarCouncil
 
         private IEnumerator IntroRoutine()
         {
+            _phase = Phase.Intro;
+            _sceneTime = 0f; // meclisin zamanlayıcıları (fısıltı, yerleştirme) ordugâh girişinden sonra başlar
             _hud.SetGameplayUiVisible(false);
             _hud.FadeTo(0f, 1.6f);
             yield return MissionBriefing.ShowAndWait(
@@ -311,6 +325,12 @@ namespace MiniGames.WarCouncil
 
             switch (_phase)
             {
+                case Phase.Camp:
+                    UpdateCamp();
+                    break;
+                case Phase.Dawn:
+                    UpdateDawn();
+                    break;
                 case Phase.Council:
                     UpdateCouncil();
                     UpdateScouts();
@@ -448,7 +468,7 @@ namespace MiniGames.WarCouncil
 
         private void LateUpdate()
         {
-            if (!_locked && (_phase == Phase.Council || _phase == Phase.Leave)) ResolvePlayerCollision();
+            if (!_locked && (_phase == Phase.Council || _phase == Phase.Leave || _phase == Phase.Camp || _phase == Phase.Dawn)) ResolvePlayerCollision();
 
             float k = 1f - Mathf.Exp(-12f * Time.deltaTime);
             for (int i = 0; i < _env.Pieces.Count; i++)
@@ -825,37 +845,24 @@ namespace MiniGames.WarCouncil
             ObjectiveHUD.Hide();
             LockPlayer(true, true);
             _audio.Play("flap", 0.9f);
-            _env.OpenFlap();
             _hud.FadeTo(1f, 1.2f);
             yield return new WaitForSeconds(1.4f);
 
-            // Dışarısı: şafak. Oyuncu yürüyemez ama etrafa bakabilir.
+            // Bir saatlik dinlenme (kararma = geçen zaman). Gün ağarır; perde açıktır, oyuncu kendi yürüyerek çıkar.
             _env.GoDawn();
             _audio.SetDawn();
             _lala.SetVisible(false);
-            _player.walkSpeed = 0f;
-            _player.sprintSpeed = 0f;
-            _player.Initialize(mainCamera, _env.DoorOutside, 0f);
+            ShowDawnCamp();
+            _player.Initialize(mainCamera, _env.DoorInside, 0f);
             _lastPlayerPos = _player.transform.position;
             _whisperA.FacePoint(_whisperB.transform.position, true);
             _whisperB.FacePoint(_whisperA.transform.position, true);
-            LockPlayer(false);
-            _hud.SetCinematic(true);
             _hud.FadeTo(0f, 2.0f);
-            yield return new WaitForSeconds(2.2f);
-
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperA, "…ağabeyi yaşasaydı, bugün başımızda o olurdu. Şerbeti de—");
-            _whisperB.SetLookAt(true, mainCamera.transform.position);
-            yield return SayWait(WarCouncilHud.SpeakerSoldiers, _whisperB, "Sus! Bey çıktı.", 2.4f);
-            _whisperA.Bow(1.6f);
-            _whisperB.Bow(1.6f);
-            yield return new WaitForSeconds(1.2f);
-            yield return SayWait(WarCouncilHud.SpeakerThought, null, "<i>Bu yükü ben istemedim. Ama atı ben süreceğim.</i>", 4.4f);
-
-            _hud.FadeTo(1f, 2.2f);
-            _audio.FadeAll();
-            yield return new WaitForSeconds(2.5f);
-            GoToBattlefield();
+            yield return new WaitForSeconds(1.0f);
+            _hud.SetGameplayUiVisible(true);
+            LockPlayer(false);
+            _phase = Phase.Dawn;
+            _lastProgress = Time.time;
         }
 
         private void GoToBattlefield()
@@ -871,11 +878,10 @@ namespace MiniGames.WarCouncil
                 scene = def.sceneName;
                 if (!string.IsNullOrEmpty(def.miniGameId)) id = def.miniGameId;
             }
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca uyarılır.
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                Debug.LogWarning("[WarCouncil] " + scene + " Build Settings'te yok — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
-                return;
+                Debug.LogError("[WarCouncil] " + scene + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
             MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
                 MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
@@ -999,10 +1005,18 @@ namespace MiniGames.WarCouncil
                 }
             }
 
-            // Güvenlik: çadırın içinde kal
+            // Güvenlik: dışarıdayken ordugâhın içinde, meclis boyunca çadırın içinde kal
             Vector3 flat = new Vector3(pos.x, 0f, pos.z);
-            float maxR = WarCouncilEnvironment.TentRadius * 0.9f - PlayerRadius;
-            if (flat.magnitude > maxR) flat = flat.normalized * maxR;
+            if (_phase == Phase.Camp || _phase == Phase.Dawn)
+            {
+                flat.x = Mathf.Clamp(flat.x, WarCouncilEnvironment.CampMinX, WarCouncilEnvironment.CampMaxX);
+                flat.z = Mathf.Clamp(flat.z, WarCouncilEnvironment.CampMinZ, WarCouncilEnvironment.CampMaxZ);
+            }
+            else
+            {
+                float maxR = WarCouncilEnvironment.TentRadius * 0.9f - PlayerRadius;
+                if (flat.magnitude > maxR) flat = flat.normalized * maxR;
+            }
             Vector3 resolved = new Vector3(flat.x, cur.y, flat.z);
             Vector3 delta = resolved - cur;
             if (delta.sqrMagnitude > 0.0000001f)

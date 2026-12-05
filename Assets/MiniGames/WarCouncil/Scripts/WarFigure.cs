@@ -11,7 +11,11 @@ namespace MiniGames.WarCouncil
         Lala,     // şehzadenin hocası (Divan / Şehzadenin Odası'ndaki Lala'nın renkleri)
         Scout,    // keşif eri: kahverengi kısa kaftan, keçe başlık, çamurlu çizme
         Servant,  // sakacı: açık renk entari, küçük takke
-        Soldier   // ordugâhta sipahi neferi
+        Soldier,  // ordugâhta sipahi neferi
+        Hekim,    // ordu hekimi: koyu mor cübbe, ak sarık, kır sakal
+        Cook,     // ordu aşçısı: açık önlük, takke
+        Boy,      // saka çocuğu: kısa boy, sakalsız, elde ibrik
+        Noble     // üvey kardeşler (Gülbahar'ın oğulları): renkli kısa kaftan, kalpak, kılıç (variant: renk)
     }
 
     /// <summary>
@@ -57,6 +61,10 @@ namespace MiniGames.WarCouncil
                 case WarFigureStyle.Lala: f._h = 1.72f; break;
                 case WarFigureStyle.Scout: f._h = 1.70f; break;
                 case WarFigureStyle.Servant: f._h = 1.64f; break;
+                case WarFigureStyle.Hekim: f._h = 1.70f; break;
+                case WarFigureStyle.Cook: f._h = 1.72f; break;
+                case WarFigureStyle.Boy: f._h = 1.38f; break;
+                case WarFigureStyle.Noble: f._h = 1.78f + (variant % 2) * 0.04f; break;
                 default: f._h = 1.74f + (variant % 3) * 0.03f; break;
             }
             f.Build(style, variant);
@@ -128,6 +136,31 @@ namespace MiniGames.WarCouncil
                     hat = new Color(0.92f, 0.90f, 0.84f); hatAccent = new Color(0.92f, 0.90f, 0.84f);
                     beard = new Color(0.20f, 0.15f, 0.11f); hasBeard = false;
                     break;
+                case WarFigureStyle.Hekim:
+                    robe = new Color(0.26f, 0.20f, 0.30f); inner = new Color(0.85f, 0.82f, 0.74f);
+                    sash = new Color(0.55f, 0.45f, 0.25f); legs = new Color(0.20f, 0.15f, 0.12f);
+                    hat = new Color(0.93f, 0.91f, 0.86f); hatAccent = new Color(0.30f, 0.45f, 0.35f);
+                    beard = new Color(0.62f, 0.60f, 0.58f); beardLen = 1.1f;
+                    break;
+                case WarFigureStyle.Cook:
+                    robe = new Color(0.50f, 0.40f, 0.30f); inner = new Color(0.86f, 0.83f, 0.75f);
+                    sash = new Color(0.40f, 0.30f, 0.20f); legs = new Color(0.30f, 0.24f, 0.18f);
+                    hat = new Color(0.92f, 0.90f, 0.84f); hatAccent = new Color(0.92f, 0.90f, 0.84f);
+                    beard = new Color(0.22f, 0.16f, 0.12f); beardLen = 0.7f;
+                    break;
+                case WarFigureStyle.Boy:
+                    robe = new Color(0.55f, 0.48f, 0.36f); inner = new Color(0.70f, 0.64f, 0.50f);
+                    sash = new Color(0.36f, 0.26f, 0.16f); legs = new Color(0.34f, 0.28f, 0.20f);
+                    hat = new Color(0.82f, 0.80f, 0.74f); hatAccent = new Color(0.82f, 0.80f, 0.74f);
+                    beard = new Color(0.20f, 0.15f, 0.11f); hasBeard = false; skirtLen = 0.8f;
+                    break;
+                case WarFigureStyle.Noble:
+                    robe = (variant % 2 == 0) ? new Color(0.18f, 0.36f, 0.34f) : new Color(0.50f, 0.36f, 0.14f);
+                    inner = new Color(0.80f, 0.70f, 0.45f);
+                    sash = new Color(0.60f, 0.14f, 0.12f); legs = new Color(0.22f, 0.15f, 0.10f);
+                    hat = new Color(0.26f, 0.18f, 0.12f); hatAccent = new Color(0.60f, 0.14f, 0.12f);
+                    beard = new Color(0.12f, 0.09f, 0.07f); beardLen = 0.4f; skirtLen = 0.8f;
+                    break;
                 default:
                     Color[] robes = { new Color(0.46f, 0.14f, 0.10f), new Color(0.30f, 0.22f, 0.14f), new Color(0.20f, 0.24f, 0.34f) };
                     robe = robes[Mathf.Abs(variant) % robes.Length];
@@ -189,6 +222,7 @@ namespace MiniGames.WarCouncil
                     break;
                 case WarFigureStyle.Turgut:
                 case WarFigureStyle.Soldier:
+                case WarFigureStyle.Noble:
                     // Sol yanda kılıç
                     TrainingVisualUtils.CreatePart("Scabbard", PrimitiveType.Cube, _visual,
                         new Vector3(-H * 0.16f, H * 0.36f, H * 0.02f), new Vector3(20f, 0f, -10f), new Vector3(H * 0.025f, H * 0.42f, H * 0.04f),
@@ -216,7 +250,7 @@ namespace MiniGames.WarCouncil
                     new Vector3(0f, -H * 0.31f, 0f), Vector3.zero, Vector3.one * (H * 0.05f), skinMat);
             }
 
-            if (style == WarFigureStyle.Servant)
+            if (style == WarFigureStyle.Servant || style == WarFigureStyle.Boy)
             {
                 // Sol elde bakır ibrik
                 Material copper = TrainingVisualUtils.CreateMaterial(new Color(0.66f, 0.38f, 0.20f), 0.7f, 0.7f);
@@ -244,14 +278,18 @@ namespace MiniGames.WarCouncil
                     new Vector3(0f, H * (0.035f - 0.012f * beardLen), H * 0.04f), Vector3.zero,
                     new Vector3(H * 0.09f, H * 0.08f * beardLen, H * 0.06f), beardMat);
             }
-            TrainingVisualUtils.CreatePart("Moustache", PrimitiveType.Cube, _headPivot,
-                new Vector3(0f, H * 0.043f, H * 0.056f), Vector3.zero,
-                new Vector3(H * (style == WarFigureStyle.Turgut ? 0.075f : 0.045f), H * 0.009f, H * 0.009f), beardMat);
+            if (style != WarFigureStyle.Boy)
+            {
+                TrainingVisualUtils.CreatePart("Moustache", PrimitiveType.Cube, _headPivot,
+                    new Vector3(0f, H * 0.043f, H * 0.056f), Vector3.zero,
+                    new Vector3(H * (style == WarFigureStyle.Turgut ? 0.075f : 0.045f), H * 0.009f, H * 0.009f), beardMat);
+            }
 
             // Başlık
             switch (style)
             {
                 case WarFigureStyle.Turgut:
+                case WarFigureStyle.Noble:
                     TrainingVisualUtils.CreatePart("Kalpak", PrimitiveType.Cylinder, _headPivot,
                         new Vector3(0f, H * 0.15f, -H * 0.005f), new Vector3(-6f, 0f, 0f), new Vector3(H * 0.13f, H * 0.065f, H * 0.13f), hatMat);
                     TrainingVisualUtils.CreatePart("KalpakTop", PrimitiveType.Cylinder, _headPivot,
@@ -262,6 +300,8 @@ namespace MiniGames.WarCouncil
                         new Vector3(0f, H * 0.13f, -H * 0.01f), Vector3.zero, new Vector3(H * 0.13f, H * 0.09f, H * 0.13f), hatMat);
                     break;
                 case WarFigureStyle.Servant:
+                case WarFigureStyle.Cook:
+                case WarFigureStyle.Boy:
                     TrainingVisualUtils.CreatePart("Takke", PrimitiveType.Sphere, _headPivot,
                         new Vector3(0f, H * 0.12f, 0f), Vector3.zero, new Vector3(H * 0.12f, H * 0.06f, H * 0.12f), hatMat);
                     break;

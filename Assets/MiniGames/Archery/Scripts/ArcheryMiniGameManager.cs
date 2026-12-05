@@ -143,9 +143,13 @@ namespace MiniGames.Archery
                     "Az gerersen ok düşer. Sadağındaki " + arrowsPerRound + " okun hepsini at; sağ altta kalan okları görürsün.",
                     "Zorlanırsan dert etme: her yeni sırada nefesin oturur, oklar ortaya daha yakın gider."
                 },
-                GameInput.Hint(
-                    "Nişan: Fare / WASD  •  At: Sol tık ya da Space (basılı tut, bırak)  •  Yeni sıra: R  •  Çıkış: Tab",
-                    "Nişan: Sol / Sağ çubuk  •  At: RT ya da A (basılı tut, bırak)  •  Yeni sıra: Y  •  Çıkış: View"));
+                _storyMode
+                    ? GameInput.Hint(
+                        "Nişan: Fare / WASD  •  At: Sol tık ya da Space (basılı tut, bırak)",
+                        "Nişan: Sol / Sağ çubuk  •  At: RT ya da A (basılı tut, bırak)")
+                    : GameInput.Hint(
+                        "Nişan: Fare / WASD  •  At: Sol tık ya da Space (basılı tut, bırak)  •  Yeni sıra: R  •  Çıkış: Tab",
+                        "Nişan: Sol / Sağ çubuk  •  At: RT ya da A (basılı tut, bırak)  •  Yeni sıra: Y  •  Çıkış: View"));
 
             _gameStarted = true;
         }
@@ -480,8 +484,14 @@ namespace MiniGames.Archery
             string text;
             if (_storyMode && _storyAwaitContinue)
             {
-                text = GameInput.Hint("[E] Kum avluya geç  •  [R] Bir tur daha at  •  [Tab] Çıkış",
-                    "[X] Kum avluya geç  •  [Y] Bir tur daha at  •  [View] Çıkış");
+                // Hikâye (Chapter I üslubu): tekrar dene seçeneği yok, yalnızca [E].
+                text = GameInput.Hint("[E] Kum avluya geç", "[X] Kum avluya geç");
+            }
+            else if (_storyMode)
+            {
+                text = GameInput.Hint(
+                    "Nişan: Fare / WASD  •  Yayı ger: Sol tık ya da Space (basılı tut, bırak)",
+                    "Nişan: Sol / Sağ çubuk  •  Yayı ger: RT ya da A (basılı tut, bırak)");
             }
             else
             {
@@ -494,6 +504,8 @@ namespace MiniGames.Archery
 
         private void ShowToast(string text, float seconds)
         {
+            // Hikâyede kutulu ara yazı / sonuç satırı yok: atışları ağabey altyazıyla yorumlar (ArcheryTalimhaneStory).
+            if (_storyMode) return;
             if (_toastText == null || string.IsNullOrEmpty(text)) return;
             _toastText.text = text;
             _toastGroup.alpha = 1f;
@@ -689,7 +701,8 @@ namespace MiniGames.Archery
                 StartCoroutine(StoryContinueRoutine());
                 return;
             }
-            if (GameInput.RetryPressed)
+            // Hikâyede tekrar dene yok (R / Y yalnızca hub'dan açılınca yeni sıra başlatır).
+            if (!_storyMode && GameInput.RetryPressed)
             {
                 StartNewRound();
             }
@@ -962,11 +975,11 @@ namespace MiniGames.Archery
 
             if (_storyMode)
             {
-                // Hikâye: ağabey iki sözünü söyler; [E] kum avluya, [R] bir tur daha.
+                // Hikâye: ağabey iki sözünü söyler; tek görev satırı + [E] kum avluya (tekrar dene yok).
                 if (_talimhane != null) _talimhane.OnRoundFinished();
                 _storyGateStart = -1f;
-                ObjectiveHUD.Set("Ağabeyin seni kılıç talimine çağırıyor",
-                    GameInput.Hint("[E] Kum avluya geç  •  [R] Bir tur daha at", "[X] Kum avluya geç  •  [Y] Bir tur daha at"));
+                ObjectiveHUD.Set("Ağabeyinin peşinden kum avluya geç",
+                    GameInput.Hint("[E] Kum avluya geç", "[X] Kum avluya geç"));
                 _storyAwaitContinue = true;
                 RefreshControlsHint();
                 return;
@@ -1005,7 +1018,8 @@ namespace MiniGames.Archery
         // Hikâye zinciri (Yalın'ın Chapter II'si) — YALNIZCA hikâyeden gelindiyse
         // Önceki adım (Harem yürüyüşü, sabah) PlayerPrefs "story_chain" = "ch2" bırakır; açılışta okunur ve silinir.
         // Hub portalından açılınca anahtar yoktur: oyun ReturnToHub ile biter, ağabey satırları çıkmaz.
-        // Hikâyede tur bitince [E] ile Kılıç İdmanı'na geçilir (anahtar yeniden bırakılır).
+        // Hikâyede tur bitince [E] ile Kılıç İdmanı'na geçilir (anahtar yeniden bırakılır). Hikâyede kutulu ara yazı
+        // (toast), sonuç satırı ve tekrar dene (R) yoktur; hub'a yalnızca Tab ile dönülür.
         // ------------------------------------------------------------------
 
         private const string StoryChainKey = "story_chain";
@@ -1074,11 +1088,10 @@ namespace MiniGames.Archery
                 scene = def.sceneName;
                 id = def.miniGameId;
             }
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca hata yazılır.
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                Debug.LogWarning("[Archery] Hikâye: " + scene + " Build Settings'te yok — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
-                yield break;
+                Debug.LogError("[Archery] Hikâye: " + scene + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
             PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
             PlayerPrefs.Save();

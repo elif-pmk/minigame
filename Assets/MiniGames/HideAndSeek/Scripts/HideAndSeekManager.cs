@@ -1414,13 +1414,18 @@ namespace MiniGames.HideAndSeek
             Cursor.visible = true;
 
             // Oyun bittiyse hikâye bir sonraki adıma (Adaçayı) geçer; Tab / View ile çıkış geliştirici kısayolu olarak hub'a döner.
-            if (completed && Application.CanStreamedLevelBeLoaded(NextSceneName))
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca hata yazılır.
+            if (completed)
             {
+                if (!Application.CanStreamedLevelBeLoaded(NextSceneName))
+                {
+                    Debug.LogError("[HideAndSeek] " + NextSceneName + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
+                }
                 MiniGameSession.EnterMiniGame(NextSceneName, NextMiniGameId, MiniGameSession.ReturnSceneName,
                     MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
                 return;
             }
-            MiniGameSession.ReturnToHub();
+            MiniGameSession.ReturnToHub(); // yalnızca Tab / View
         }
     }
 }

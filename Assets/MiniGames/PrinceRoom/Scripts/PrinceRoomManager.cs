@@ -15,6 +15,8 @@ namespace MiniGames.PrinceRoom
     /// Chapter II modları ("prince_room_mode" PlayerPrefs, açılışta okunup silinir):
     ///  - ch2_morning: "Altı yıl sonra" → ağabey kapıdan uyandırır → [E] Odadan çık → HaremWalk sabah rotası → Okçuluk.
     ///  - ch2_night:   Lala "senden iyi bey olur" → yorgandaki ağabeyin eski yayı → [E] Yat → Kabus 2 (NightmarePalace).
+    ///  - ch2_dawn:    ordu yola çıkar, pencereden son bakış → kararma → karanlıkta "Dört yıl sonra" → Chapter III: Otağ (WarCouncil).
+    /// Hikâye hiçbir noktada hub'a dönmez; hub'a yalnızca Tab / View (geliştirici kısayolu) ile dönülür.
     /// </summary>
     public class PrinceRoomManager : MonoBehaviour
     {
@@ -716,15 +718,42 @@ namespace MiniGames.PrinceRoom
                 yield return null;
             }
 
-            _hud.ShowCard("II. Bölüm Sonu", "", 1.5f);
-            yield return new WaitForSeconds(4.2f);
+            // Chapter I → II geçişindeki gibi: bölüm sonu kartı yok; karanlıkta tek, sade bir zaman atlaması başlığı,
+            // ardından Chapter III'ün ilk sahnesi (Otağ — Savaş Masası). Hub'a dönülmez.
+            yield return new WaitForSeconds(0.8f);
+            _hud.ShowCard("Dört yıl sonra", "", 1.4f);
+            yield return new WaitForSeconds(3.2f);
             _hud.HideCard(1.2f);
-            yield return new WaitForSeconds(1.6f);
+            yield return new WaitForSeconds(1.4f);
 
             _leaving = true;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            MiniGameSession.ReturnToHub();
+            GoToChapterThree();
+        }
+
+        // Chapter III'ün şu an var olan ilk sahnesi: Otağ — Savaş Masası (WarCouncil; anahtar beklemez).
+        private const string ChapterThreeDefResource = "MiniGames/WarCouncil_Def";
+        private const string ChapterThreeSceneFallback = "WarCouncil_Scene";
+        private const string ChapterThreeIdFallback = "war_council";
+
+        private static void GoToChapterThree()
+        {
+            string scene = ChapterThreeSceneFallback;
+            string id = ChapterThreeIdFallback;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(ChapterThreeDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                if (!string.IsNullOrEmpty(def.miniGameId)) id = def.miniGameId;
+            }
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogError("[PrinceRoom] Chapter III sahnesi Build Settings'te yok: " + scene
+                    + " — MiniGames > Build Settings'i Otomatik Senkronize Et.");
+            }
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
 
         private IEnumerator LeaveRoomRoutine()
@@ -967,16 +996,14 @@ namespace MiniGames.PrinceRoom
                 id = def.miniGameId;
             }
 
-            if (Application.CanStreamedLevelBeLoaded(scene))
+            // Hikâye hiçbir durumda hub'a (Rüya Alemi dahil) düşmez: sahne Build Settings'te yoksa yalnızca uyarılır.
+            if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                Debug.LogError("[PrinceRoom] Kâbus sahnesi Build Settings'te yok: " + scene
+                    + " — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
-            else
-            {
-                Debug.LogWarning("[PrinceRoom] Kâbus sahnesi Build Settings'te yok: " + scene + " — Rüya Alemi'ne geçiliyor.");
-                MiniGameSession.TravelToRealm(MiniGameSession.DreamWorldSceneName);
-            }
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
 
         private IEnumerator MoveCamera(Vector3 fromPos, Quaternion fromRot, Vector3 toPos, Quaternion toRot, float seconds)

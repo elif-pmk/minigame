@@ -88,7 +88,7 @@ namespace MiniGames.MabeynWalk
 
         /// <summary>
         /// Avludan çıkınca sonraki sahneyi açar. HaremWalk'a harem kapısından girilir (kol A → şehzadenin odası);
-        /// diğer sahneler Def / verilen ad ile açılır. Sahne yoksa hub.
+        /// diğer sahneler Def / verilen ad ile açılır. Hub'a asla dönülmez.
         /// </summary>
         public static void EnterNext(string nextScene, string nextId)
         {
@@ -98,15 +98,20 @@ namespace MiniGames.MabeynWalk
                     HaremWalkRoute.PrinceRoomFallbackScene, HaremWalkRoute.PrinceRoomFallbackId);
                 return;
             }
-            if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene))
+            if (string.IsNullOrEmpty(nextScene))
             {
-                string id = string.IsNullOrEmpty(nextId) ? IdForScene(nextScene) : nextId;
-                MiniGameSession.EnterMiniGame(nextScene, id, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
+                Debug.LogError("[MabeynWalk] Sonraki sahne adı boş — zincir burada duruyor (hub'a dönülmez).");
                 return;
             }
-            Debug.LogWarning("[MabeynWalk] Sonraki sahne Build Settings'te yok: " + nextScene + " — hub'a dönülüyor.");
-            MiniGameSession.ReturnToHub();
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca hata yazılır.
+            if (!Application.CanStreamedLevelBeLoaded(nextScene))
+            {
+                Debug.LogError("[MabeynWalk] Sonraki sahne Build Settings'te yok: " + nextScene
+                    + " — MiniGames > Build Settings'i Otomatik Senkronize Et.");
+            }
+            string id = string.IsNullOrEmpty(nextId) ? IdForScene(nextScene) : nextId;
+            MiniGameSession.EnterMiniGame(nextScene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
 
         /// <summary>Bekleyen isteği okur ve anahtarları siler. Anahtar yoksa varsayılan: dış kapı → divan, Ch1 gündüz.</summary>

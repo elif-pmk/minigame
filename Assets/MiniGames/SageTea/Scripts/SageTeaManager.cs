@@ -1580,7 +1580,7 @@ namespace MiniGames.SageTea
             Cursor.visible = true;
 
             // Bitince harem koridorundan bahçeye yürünür (HaremWalk, gündüz), oradan Aşık Kemiği açılır.
-            // HaremWalk ya da Aşık Kemiği Build Settings'te yoksa Go() sıradakine / hub'a düşer.
+            // HaremWalk ya da Aşık Kemiği Build Settings'te yoksa Go() doğrudan sıradakine geçer (hub'a asla).
             // Tab / View geliştirici kısayolu olarak hub'a döner.
             if (completed)
             {

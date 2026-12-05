@@ -17,6 +17,8 @@ namespace Game.Core.Editor
     {
         private const string MainWorldPath = "Assets/MainGame/Scenes/MainWorld_Scene.unity";
         private const string DreamWorldPath = "Assets/DreamWorld/Scenes/DreamWorld_Scene.unity";
+        // Oyun ana menüden başlar: varsa her zaman Build Settings'te 0. sırada tutulur.
+        private const string MainMenuPath = "Assets/MainMenu/Scenes/MainMenu_Scene.unity";
 
         static MiniGameBuildSettingsSync()
         {
@@ -33,6 +35,12 @@ namespace Game.Core.Editor
         public static void OpenDreamWorld()
         {
             OpenSceneIfExists(DreamWorldPath);
+        }
+
+        [MenuItem("MiniGames/Ana Menü Sahnesini Aç (MainMenu)", false, 0)]
+        public static void OpenMainMenu()
+        {
+            OpenSceneIfExists(MainMenuPath);
         }
 
         [MenuItem("MiniGames/Build Settings'i Otomatik Senkronize Et", false, 20)]
@@ -92,7 +100,22 @@ namespace Game.Core.Editor
                 }
             }
 
-            if (added > 0 || current.Count != oldList.Length)
+            // Ana menü sahnesi build'in açılış sahnesi olsun (index 0).
+            bool menuMoved = false;
+            if (File.Exists(MainMenuPath))
+            {
+                int menuIndex = current.FindIndex(s => string.Equals(s.path, MainMenuPath, StringComparison.OrdinalIgnoreCase));
+                if (menuIndex != 0 || !current[0].enabled)
+                {
+                    if (menuIndex > 0) current.RemoveAt(menuIndex);
+                    else if (menuIndex == 0) current.RemoveAt(0);
+                    else added++;
+                    current.Insert(0, new EditorBuildSettingsScene(MainMenuPath, true));
+                    menuMoved = true;
+                }
+            }
+
+            if (added > 0 || menuMoved || current.Count != oldList.Length)
             {
                 EditorBuildSettings.scenes = current.ToArray();
                 if (verbose)

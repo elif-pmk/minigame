@@ -1454,14 +1454,8 @@ namespace MiniGames.HaremWalk
                 HaremWalkRoute.EnterMabeyn("harem", "divan", _targetScene, _targetId, "ch1_evening");
                 return;
             }
-            if (!string.IsNullOrEmpty(_targetScene) && Application.CanStreamedLevelBeLoaded(_targetScene))
-            {
-                MiniGameSession.EnterMiniGame(_targetScene, _targetId, MiniGameSession.ReturnSceneName,
-                    MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
-                return;
-            }
-            Debug.LogWarning("[HaremWalk] Hedef sahne Build Settings'te yok: " + _targetScene + " — hub'a dönülüyor.");
-            MiniGameSession.ReturnToHub();
+            // Hikâye hiçbir durumda hub'a düşmez (hedef Build Settings'te yoksa yalnızca hata yazılır).
+            HaremWalkRoute.EnterDirect(_targetScene, _targetId);
         }
 
         private void LeaveToHub()

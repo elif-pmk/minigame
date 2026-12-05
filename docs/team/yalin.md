@@ -17,8 +17,9 @@
 | Tambur ve Gazel | `Assets/MiniGames/TamburGazel/` | `TamburGazel_Scene` | `MainWorld` | `(36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Kabus — Ahırdaki Karabasan | `Assets/MiniGames/NightmareStable/` | `NightmareStable_Scene` | `DreamWorld` | `(-14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Kabus — Kardeşleri Topla (sıcak-soğuk çubuklu) | `Assets/MiniGames/NightmarePalace/` | `NightmarePalace_Scene` | `DreamWorld` | `(14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
-| Otağ — Savaş Masası (Chapter III; harita masasında çıkarım; Alp Ağa, Turgut, Lala, keşif eri) | `Assets/MiniGames/WarCouncil/` | `WarCouncil_Scene` | `MainWorld` | `(-46, 0, 40)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. Mühürde `ch3_war_*` anahtarlarını yazar → Battlefield |
-| Meydan — Karaca Bey'e Karşı (Chapter III; komuta + beyin kendi hücumu) | `Assets/MiniGames/Battlefield/` | `Battlefield_Scene` | `MainWorld` | `(46, 0, 46)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. `ch3_war_*` okur; sonda `ch3_battle_done`, `ch3_battle_outcome` (iyi/pahali/agir) yazar → şimdilik hub |
+| Otağ — Savaş Masası (Chapter III; önce ordugâh girişi, sonra harita masasında çıkarım; Alp Ağa, Turgut, Lala, keşif eri) | `Assets/MiniGames/WarCouncil/` | `WarCouncil_Scene` | `MainWorld` | `(-46, 0, 40)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. Zincirde Chapter II şafağından ("Dört yıl sonra") açılır, anahtar beklemez. Akşamüstü ordugâhta yürüyerek başlar (askerlerden ağabeyin ölümü), otağa yürüyerek girilir; mühürde `ch3_war_*` yazar; şafakta yürüyerek çıkılır, [E] Atına bin → Battlefield |
+| Meydan — Karaca Bey'e Karşı (Chapter III; komuta + beyin kendi hücumu) | `Assets/MiniGames/Battlefield/` | `Battlefield_Scene` | `MainWorld` | `(46, 0, 46)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. `ch3_war_*` okur; sonda `ch3_battle_done`, `ch3_battle_outcome` (iyi/pahali/agir) yazar → hub'a dönmez: karanlık ekranda kalıcı "Devam edecek…" (sonraki Ch3 sahnesi gelene kadar) |
+| Kabus — Layık (Chapter III sonu; babanın ruhundan kaçış, sonunda itiraf) | `Assets/MiniGames/NightmareFather/` | `NightmareFather_Scene` | `DreamWorld` | `(16, 0, 28)` | Derleniyor (proje kopyasıyla `dotnet build`, 0 hata, 0 uyarı); Unity'de açılıp oynanmadı. Giriş: `EnterMiniGame("NightmareFather_Scene", "nightmare_father", …)`, anahtar beklemez (`ch3_battle_outcome` varsa bir cevabı değiştirir). Sonda `ch3_nightmare_done`=1, `nightmare3_caught_count` yazar → doğrudan `FinalOffice` (Eylül; `MiniGames/FinalOffice_Def`), hub'a dönmez. Tasarım: `docs/senaryo-yetiskinlik.md` §5.3 karar notu. Elif'in `FatherShadowParkour`'undan ayrı bir oyun |
 
 ## Kısa Hatırlatma (Conflict Önleme)
 - Kendi mini-game'lerini mutlaka `Assets/MiniGames/<MiniGameAdi>/` klasörü altında geliştir.
@@ -30,8 +31,11 @@
 
 Oyun hikâye sırasıyla ilerler; hub portalları yalnızca geliştirme kısayoludur. Her oyun bitince sıradakine
 `MiniGameSession.EnterMiniGame(sahne, id, MiniGameSession.ReturnSceneName, SavedReturnPosition, SavedReturnYaw)` ile geçilir
-(Core değişmedi); böylece zincirin sonunda oyuncu hub'da oyuna girdiği yere döner. Sıradaki oyunun sahne/id değeri
-`Resources/MiniGames/<Oyun>_Def.asset`'ten okunur. Tab / View her oyunda doğrudan hub'a döndürür.
+(Core değişmedi). Sıradaki oyunun sahne/id değeri `Resources/MiniGames/<Oyun>_Def.asset`'ten okunur.
+**Hikâye hiçbir noktada hub'a (Ana Dünya ya da Rüya Alemi) dönmez** (2026-12-05): ne bir bölüm sonunda ne de yedek yol olarak.
+Sıradaki sahne Build Settings'te yoksa artık hub'a düşülmez; hata yazılır ve sahne yine de açılmaya çalışılır
+(`MiniGames > Build Settings'i Otomatik Senkronize Et` düzeltir; editör açılışta zaten eksikleri ekler). Hub'a yalnızca
+**Tab / View** (geliştirici kısayolu) döndürür.
 
 Sıra: **Ahır → (dış kapı) Mabeyn → Lala'nın odası: Tambur ve Gazel → (Lala'nın kapısı) Mabeyn → harem kapısı → Saklambaç →
 annenin kapısına yürü → Adaçayı → Harem yürüyüşü (gündüz, bahçe kapısına) → Aşık Kemiği → bahçe kapısı → Harem yürüyüşü (akşam,
@@ -116,8 +120,8 @@ göre bir `Stage` uygular (güneş yüksekliği/pusulası, renk, ortam, sis, Pos
   (Lala arkadan gelir, kandilci, yatsı ezanı, uykulu kardeşler). Kapıda "[E] Kapıyı aç". Bahçe ve oda kapıları mekânda yok,
   düz duvara çalışma zamanında kurulur. Portaldan açılırsa gündüz rotası gelir.
 - **Şehzadenin Odası** (`PrinceRoom`): kapıdan girilmiş gibi başlar (kart yok) → Lala "Hayırlı geceler" → kapı kapanır →
-  "Uyku vakti — yatağına yat" (isteğe bağlı: tahta at, tahta kılıç, pencere) → [E] Yat → kandiller kısılır → doğrudan Kabus 1 (`NightmareStable`; sahne yoksa Rüya Alemi).
-- Sonraki sahne Build Settings'te yoksa zincir hub'a döner (takılı kalınmaz).
+  "Uyku vakti — yatağına yat" (isteğe bağlı: tahta at, tahta kılıç, pencere) → [E] Yat → kandiller kısılır → doğrudan Kabus 1 (`NightmareStable`; Rüya Alemi'ne yedek geçiş kaldırıldı).
+- Sonraki sahne Build Settings'te yoksa zincir hub'a dönmez (eski yedek yollar kaldırıldı; bkz. yukarıdaki not).
 - PlayerPrefs (Ahır): `stable_animals_loved` (sevilen/beslenen hayvan sayısı), `stable_comforted_dying_horse` (0/1) — finalde
   "hayvan sevgisi" bağı için.
 
@@ -126,7 +130,11 @@ göre bir `Stage` uygular (güneş yüksekliği/pusulası, renk, ortam, sis, Pos
 Kabus 1'in sonundan devam eder; yine çizgisel, ışınlanma en az (yalnızca uzak yerler arasında kısa kararma).
 
 Sıra: **Kabus 1 → "Altı yıl sonra" → Şehzadenin Odası (sabah) → Harem yürüyüşü (sabah) → Saray bahçesinden geçiş → Okçuluk (Talimhane) → Kılıç → Domuz Kovalamacası (av) → (dönüş, kararma)
-dış kapı → Mabeyn → Divan (İmparator sefere çağırır) → Mabeyn → harem ana kapısı → Harem yürüyüşü (akşam, kol A) → Şehzadenin Odası (gece) → Kabus 2: Kardeşleri Topla → Şafak (II. Bölüm Sonu)**.
+dış kapı → Mabeyn → Divan (İmparator sefere çağırır) → Mabeyn → harem ana kapısı → Harem yürüyüşü (akşam, kol A) → Şehzadenin Odası (gece) → Kabus 2: Kardeşleri Topla → Şafak →
+"Dört yıl sonra" → Chapter III: Otağ (WarCouncil) → Meydan (Battlefield) → "Devam edecek…"**. Hiçbir adım hub'a dönmez.
+
+Oynanış Chapter I üslubundadır: kısa altyazı, iç ses, tek görev satırı, [E] istemleri, kararmalar. Sonuç paneli, puan kutusu,
+kutulu ara yazı, "tekrar dene" seçeneği ya da bölüm sonu kartı yoktur (Elif'in üç oyununda yalnızca hikâye modunda; aşağıya bak).
 
 Coğrafya: Harem koridoru → (bahçe kapısı) → Saray bahçesi (`PalaceGarden`; güneyde harem kapısı, kuzeyde abinin kapısı) →
 abinin kapısının ardında Talimhane (giriş güney duvarında). Chapter I'de büyük abi bahçeye bu kuzey kapıdan girer.
@@ -151,8 +159,13 @@ abinin kapısının ardında Talimhane (giriş güney duvarında). Chapter I'de 
   2. ve 4. darbeden sonra telgraflı karşı hamle (A/W/D ya da Space ile karşılanır, puanı etkilemez). Iskaladıkça sertleşir
   ("Cenk meydanında karşında ağabeyin olmayacak, düşman olacak!"); sonda "Rahmetli de böyleydi; o da senin gibi bir haltı beceremezdi." /
   "Senin iyiliğin için sertim. Atlar hazır, babam ava çağırıyor." → [E] ava çık (kararma) → Domuz Kovalamacası (ağabeyin oku bitişi
-  aynen) → sonuç paneline ağabeyin sözü ("Bir dahaki sefere yanında olmayabilirim.") ve atlı ulağın çağrısı → [E] saraya dön (kararma)
-  → `DivanCall` (Def: `MiniGames/DivanCall_Def`, yoksa `DivanCall_Scene` / `divan_call`).
+  aynen) → ağabeyin sözü altyazıyla ("Bir dahaki sefere yanında olmayabilirim.") ve atlı ulağın çağrısı → [E] saraya dön (kararma)
+  → Mabeyn (dış kapı → divan) → `DivanCall` (Def: `MiniGames/DivanCall_Def`, yoksa `DivanCall_Scene` / `divan_call`).
+- **Hikâye modunda kutu yok (2026-12-05):** Okçuluk'ta kutulu ara yazı (atış sonrası "toast" ve "Beş oktan üçü hedefte" satırı)
+  çıkmaz, atışları yalnızca ağabey altyazıyla yorumlar; tur bitince tek görev satırı "Ağabeyinin peşinden kum avluya geç" + [E].
+  Kılıç'ta darbe ara yazısı ("Kusursuz darbe." vb.) ve görev panelindeki sayım/karşı hamle özeti yok; "Ava çık" + [E]. Üç oyunda da
+  hikâye modunda R / Y ile "bir tur daha / bir daha koş" (tekrar dene) kapalı, tuş ipuçlarından ve kartın tuş satırından çıkarıldı.
+  Hub portalından açılınca (anahtar yok) üç oyun aynen eskisi gibi (toast, sayım, R ile yeni tur, [E] ile hub).
 - **Divan — Sefere Çağrı** (`DivanCall`, mekân `DivanRoom`): av dönüşü, akşamüstü; Lala önden yürür → halıda basamakların önüne git →
   İmparator ve divan kalkar → [E] eteğini öp → İmparator babayı ve ağabeyi sefere çağırır, "Küçük şehzade sarayda kalsın" → vezirin yarım
   kalan "Nizam-ı âlem için…" → baba: "Bu ev sana emanet" → ağabey omza el koyar: "Ben dönünce de göreceğiz" (yerde bir an örümcek bacaklı
@@ -165,17 +178,46 @@ abinin kapısının ardında Talimhane (giriş güney duvarında). Chapter I'de 
   (Chapter I'deki cümlenin tekrarı), kardeş katli korkusu ("Geçince… bize ne yapacak?", "Abin seni öldürecek. Saçma. …Değil mi?") →
   Kabus 2 (`NightmarePalace`).
 - **Kabus 2 sonu**: `prince_room_mode`="ch2_dawn" → Şehzadenin Odası, şafak: ordunun mehteri uzaktan duyulur → "Pencereye git" →
-  [E] iç ses ("Gidiyorlar." … "Bu ev artık bana emanet. Ben istemedim ki.") → "II. Bölüm Sonu" → hub (Chapter III / yetişkinlik henüz yok).
+  [E] iç ses ("Gidiyorlar." … "Bu ev artık bana emanet. Ben istemedim ki.") → yavaş kararma, mehter söner → bölüm sonu kartı yok;
+  Chapter I → II geçişi gibi karanlıkta tek sade başlık **"Dört yıl sonra"** (`docs/senaryo-yetiskinlik.md` §2.1) → Chapter III'ün
+  şu an var olan ilk sahnesi **Otağ** (`WarCouncil`, Def `MiniGames/WarCouncil_Def`; anahtar beklemez, kendi kararmasıyla açılır).
+  **Karar (2026-12-05, kullanıcı):** ziyafet / haber / kılıç kuşanma / baba yatağı sahneleri oynanmaz; Chapter III seferde,
+  Otağ sahnesinin ordugâh girişiyle başlar (aşağıda Chapter III).
 - Mod anahtarı `prince_room_mode` PrinceRoom açılınca okunur ve silinir; yoksa Chapter I gecesi değişmeden oynanır.
 - **Elif'in üç oyunu (Okçuluk, Kılıç, Domuz Kovalamacası) yalnızca hikâye modunda farklı davranır:** açılışta PlayerPrefs `story_chain`
   okunup silinir; "ch2" ise bitişte hub yerine zincirde sıradakine geçilir ve ağabey satırları çıkar. Hub portalından açılınca anahtar
-  yoktur, oyunlar eskisi gibi `ReturnToHub` ile biter (görünüm/oynanış değişmedi). Elif'in bilgisine.
+  yoktur, oyunlar eskisi gibi `ReturnToHub` ile biter (görünüm/oynanış değişmedi). Hikâye modunda sıradaki sahne Build Settings'te
+  yoksa artık hub'a düşülmez (hata yazılır, sahne yine açılmaya çalışılır). Elif'in bilgisine.
+
+### Hub'a dönüş: yalnızca Tab / View
+
+Zincirdeki her sahnede hub'a dönen tek yol geliştirici kısayolu Tab / View'dır (CLAUDE.md gereği bırakıldı): Ahır
+(`StableManager.LeaveToHub`), Tambur ve Gazel (`ReturnToMainWorld`; sonuç kartındaki düğme kart hiç açılmadığı için görünmez),
+Mabeyn, Saklambaç, Adaçayı, Harem yürüyüşü, Aşık Kemiği / bahçe geçişi (`LeaveGame`), Divan, Şehzadenin Odası, Kabus 1, Kabus 2,
+Okçuluk (atış yerine yürürken de), Kılıç, Domuz Kovalamacası, Otağ, Meydan.
 
 ## Chapter III (taslak)
 
 Hikâye: `docs/senaryo-yetiskinlik.md` §2 (2026-12-05'te yeniden yazıldı). Baba sağ ama yatalak (nüzul), beyliği sağlığında
 devreder; Chapter II'deki ağabey veliahtlık ziyafetinde şerbetten **zehirlenir** (kahramanın kadehini almıştı); kahraman bey olur;
 ilk sınavı sınır ırmağını geçen **Karaca Bey**: Otağ (`WarCouncil`) → Meydan (`Battlefield`), ikisi de yapılıyor.
+
+- **Zincire bağlandı (2026-12-05):** Chapter II şafağı → karanlıkta "Dört yıl sonra" (PrinceRoom `ch2_dawn` sonu) → Otağ → Meydan.
+  Meydan bitince (`ch3_battle_done`, `ch3_battle_outcome` yazılır) hub'a dönülmez: ekran kararır, ses söner ve karanlıkta sade
+  **"Devam edecek…"** başlığı belirip kalır (`BattlefieldManager.EndOfStoryRoutine`, `BattlefieldHud.ShowEndTitle`; kutu / düğme yok).
+  Sonraki Chapter III sahnesi yazılınca `EndOfStoryRoutine` ona geçecek şekilde değiştirilmeli. Otağ'ın sonuç / skor paneli yok
+  (keşif raporu kâğıdı oyunun parçası). Otağ'ın yedek "Battlefield yoksa hub" yolu kaldırıldı.
+- **Ordugâh girişi (2026-12-05, `WarCouncilCamp.cs`, `WarCouncilCampEnvironment.cs`):** "Dört yıl sonra"dan sonra akşamüstü
+  ordugâhın kuzey ucunda (ırmağa, Karaca'nın ateşlerine bakarak) açılır; iç ses → "Otağa git". Yolda iki kaçınılmaz konuşma:
+  ateş başında iki nefer (baba nüzulden yatalak, beylik sağlığında devredildi, veliaht ziyafette şerbetten sonra sabahı görmedi,
+  hekimin "yemekten dokundu"su → "Sus. Bey geçiyor." → iç ses: "Seninki daha soğuk. Ver bakalım."), otağ kapısında suyu önce
+  kendisi içen saka çocuğu ve yarım kalan "kimi Gülbahar, kimi Nigâr…" → Lala karşılar. İsteğe bağlı [E] Konuş (en fazla iki
+  soru, [1] / [2]): yaşlı sipahi, hekim, aşçı, saka çocuğu, üvey kardeşler, Lala; akıncı ateşinde fısıltı. [E] Otağa gir →
+  perde açılır, Lala önden girer, oyuncu yürüyerek girer → çok kısa kararma (ışık gece iç mekânına döner) → meclis (değişmedi).
+  Şafak: [E] Otağdan çık → kararma (bir saat dinlenme) → perde açık, oyuncu yürüyerek çıkar → iki neferin fısıltısı →
+  "Atına bin" → seyisin tuttuğu Kır → [E] Atına bin → kararma → Battlefield. 32 sn takılınca Lala / seyis ipucu (kapı ya da eğer
+  nabız atar). Yeni söylenti satırları `PoisonRumors` dizilerinin sonuna eklendi; yeni kimlikler `asci`, `saka`, `seyis`
+  (`docs/senaryo-zehir.md` §7). Otağ duvarının kapı kesiti artık açılıp kapanan `DoorBlocker`.
 
 - **Zehir muamması:** `docs/senaryo-zehir.md`. Hiç çözülmez; görev değil, sürekli konu (fısıltı, ani sessizlik, kadehe bakış;
   konuşma başına en fazla 1-2 soru, kaçamak cevap). Şüpheliler: Gülbahar Hatun, Nigâr Hatun, kahramanın kendisi, (yem) şerbetçi
@@ -244,3 +286,35 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   4 kademe / 50 m / yüksek yumuşak gölge → **2 kademe / 30 m / orta kalite**. Gölge çizim maliyeti yaklaşık yarıya iner;
   açık alanlarda 30 m'den uzaktaki gölgeler artık çizilmez (Okçuluk/Domuz sahnelerinde fark edilirse mesafe 40 m'ye çekilebilir).
 - 
+
+## Sunum modu / StorySteps (`Assets/Story/Scripts/`)
+- **`Game.Story.StorySteps`** (`StorySteps.cs`): hikâyenin tam sırası, 32 adım (I: 0-14, II: 15-27, III: 28-30 Otağ → Meydan → Kâbus: Baba, Final: 31 `FinalOffice_Scene`; yürüyüşler ve
+  Mabeyn geçişleri ayrı adım). `Count`, `Title(i)`, `Chapter(i)`, `SceneName(i)`, `CurrentIndex`, `StepStarted`, `Launch(i)` /
+  `TryLaunch(i)`. `Launch` zincirin bıraktığı mod anahtarlarını (`story_chain`, `prince_room_mode`, `divan_mode`,
+  `knucklebones_mode`, `mabeyn_*`, HaremWalk rotası) aynen kurar, eskileri siler (`ch3_war_*` Meydan dışında silinir) ve sahneyi
+  açar; sahne Build Settings'te yoksa sonraki var olan adıma atlar. Adım takibi: `MiniGameSession.EnterMiniGame` anında sahne adı +
+  bekleyen anahtarlar adımla eşleştirilir (sıradaki eşleşen tercih edilir), sahne yüklenince `StepStarted`. Hub sahnelerinde -1.
+- **`Game.Story.PresentationMode`** (`PresentationMode.cs`): `Enabled` (PlayerPrefs `presentation_mode`). Açıkken sol üst köşede
+  kutusuz küçük `dd:ss` sayacı (her sahnede 0'dan), Tab / View → sonraki adım. Sahnelerin Tab → `ReturnToHub` çağrıları da sunum
+  modunda sonraki adıma yönlenir (hikâye sahnelerinde; hub'a dönülmez). Son adımda (Final) Tab hiçbir şey yapmaz. **F8**: aç/kapa.
+- **Core'a küçük ek (Elif'in bilgisine):** `MiniGameSession.MiniGameEntering` olayı (yalnızca bildirim) ve
+  `MiniGameSession.ReturnToHubOverride` (atanmamışsa / false dönerse eski davranış). Sunum modu kapalıyken hiçbir şey değişmez.
+
+## Ana Menü ve Kayıt
+
+- **Ana menü** (`Assets/MainMenu/`, namespace `Game.MainMenu`): `Scenes/MainMenu_Scene.unity` build'in açılış sahnesi (Build Settings
+  index 0). Sahnede yalnızca kamera + `MainMenu` nesnesi (`MainMenuManager`) var; arayüz kodla kurulur (diğer sahnelerimdeki gibi elle
+  yazılmış YAML + çalışma zamanı kurulum). Butonlar: **Devam Et** (otomatik kayıt yoksa gizli), **Yeni Oyun** (otomatik kayıt varsa
+  onay; adım 0), **Kayıtlı Oyunlar** (otomatik + 3 elle kayıt: bölüm, adım, tarih; Yükle / Sil), **Sunum Modu: Açık/Kapalı**
+  (`PresentationMode.Enabled`), **Çıkış**. Hub butonu yok. Başlık şimdilik yer tutucu: "Şehzade" (alt satır "istenmeyen bir miras";
+  `MainMenuManager.gameTitle/gameSubtitle`). Klavye/fare ve oyun kolu (yön/sol çubuk, A onay, B/Esc geri).
+- **Kayıt** (`StorySave.cs`): her hikâye adımı başlayınca (`StorySteps.StepStarted`) otomatik kayıt yazılır. Dosyalar
+  `Application.persistentDataPath/Saves/autosave.json`, `slot1..3.json` (JSON: `stepIndex`, `chapter`, `stepTitle`, `sceneName`,
+  `savedAtTicks`). Yükleme yalnızca adım numarasıyla `StorySteps.TryLaunch(stepIndex)`; adım içindeki ilerleme ve adımların
+  kendi PlayerPrefs sonuçları (ör. `hideseek_found`) kayda girmez.
+- **Duraklatma** (`PauseMenu.cs`): Esc → Devam / Kaydet (yuva 1-3, doluysa üzerine yazma onayı) / Ana Menü (onaylı). Tek küresel
+  DontDestroyOnLoad nesnesi (`[RuntimeInitializeOnLoadMethod]`), sahnelere eklenmez; ana menüde açılmaz, "Nasıl oynanır" kartı
+  açıkken açılmaz. Açıkken `Time.timeScale = 0`, ses durur, imleç serbest; kapanınca imleç Esc'den önceki haline döner.
+  Bilinen sınır: oyunların kendi girdisi (E, tık) duraklatmada susturulmaz; isteyen oyun `Game.MainMenu.PauseMenu.IsPaused`'a bakabilir.
+- **Core'a küçük ek (Elif'in bilgisine):** `MiniGameBuildSettingsSync` ana menü sahnesini varsa Build Settings'te hep 0. sıraya
+  koyar; menüye "MiniGames > Ana Menü Sahnesini Aç (MainMenu)" eklendi.

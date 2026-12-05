@@ -19,8 +19,9 @@ namespace MiniGames.Battlefield
     ///  4. Hücum (BattlefieldCharge.cs): atla yokuş aşağı, sol tıkla kılıç; Turgut'a yetişince düşman bozulur. Ölüm yok.
     ///  5. Sonrası (BattlefieldAftermath.cs): duman, sessizlik; yaya olarak ölüler arasından yürü, askerlerin fısıltıları
     ///     (zehir meselesi; çözülmez), Alp Ağa'nın kayıp raporu, elçi ya da geri çekilen düşman, iç ses: "Ağırmış."
-    ///     Sonra PlayerPrefs ch3_battle_done=1, ch3_battle_outcome (iyi | agir | pahali) ve hub'a dönüş.
-    /// Tab / View her an hub'a döndürür.
+    ///     Sonra PlayerPrefs ch3_battle_done=1, ch3_battle_outcome (iyi | agir | pahali). Hub'a dönülmez: ekran kararır ve
+    ///     Kâbus 3'e (NightmareFather) geçilir (EndOfStoryRoutine).
+    /// Tab / View (geliştirici kısayolu) her an hub'a döndürür.
     /// </summary>
     public partial class BattlefieldManager : MonoBehaviour
     {
@@ -411,7 +412,52 @@ namespace MiniGames.Battlefield
             PlayerPrefs.SetInt(PrefsDone, 1);
             PlayerPrefs.SetString(PrefsOutcome, _outcome);
             PlayerPrefs.Save();
-            LeaveToHub();
+            StartCoroutine(EndOfStoryRoutine());
+        }
+
+        private const string NextDefResource = "MiniGames/NightmareFather_Def";
+        private const string NextFallbackScene = "NightmareFather_Scene";
+        private const string NextFallbackId = "nightmare_father";
+
+        /// <summary>
+        /// Savaşın sonu: ekran kararır, ses söner, bey o gece uyur → Kâbus 3: Babanın Ruhu (NightmareFather).
+        /// Hub'a hiçbir durumda dönülmez; sahne Build Settings'te yoksa yalnızca hata yazılır ve yine de denenir.
+        /// Kutu, düğme ya da menü yok. Tab / View geliştirici kısayolu olarak kalır.
+        /// </summary>
+        private IEnumerator EndOfStoryRoutine()
+        {
+            ObjectiveHUD.Hide();
+            _hud.HideSubtitle();
+            _hud.SetPrompt(null);
+            _hud.SetOrders(null);
+            _hud.SetControls("");
+            _hud.SetDot(false);
+            _hud.FadeTo(1f, 0.6f);
+            _audio.SetWind(0f);
+            _audio.SetFire(0f);
+            yield return new WaitForSeconds(2.4f);
+            GoToNightmare();
+        }
+
+        private void GoToNightmare()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            ObjectiveHUD.Hide();
+            string scene = NextFallbackScene;
+            string id = NextFallbackId;
+            MiniGameDefinition def = Resources.Load<MiniGameDefinition>(NextDefResource);
+            if (def != null && !string.IsNullOrEmpty(def.sceneName))
+            {
+                scene = def.sceneName;
+                if (!string.IsNullOrEmpty(def.miniGameId)) id = def.miniGameId;
+            }
+            if (!Application.CanStreamedLevelBeLoaded(scene))
+            {
+                Debug.LogError("[Battlefield] " + scene + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
+            }
+            MiniGameSession.EnterMiniGame(scene, id, MiniGameSession.ReturnSceneName,
+                MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
         }
 
         private void LeaveToHub()

@@ -1218,7 +1218,7 @@ namespace MiniGames.Stable
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             // Ahırdan saraya dış kapıdan girilir; Mabeyn avlusundan Lala'nın odasına yürünür (her kapı tek yere açılır).
-            // Mabeyn sahnesi yoksa MabeynRoute doğrudan Tambur ve Gazel'e, o da yoksa hub'a geçer.
+            // Mabeyn sahnesi yoksa MabeynRoute doğrudan Tambur ve Gazel'e geçer (hub'a asla).
             MiniGames.MabeynWalk.MabeynRoute.Go(MiniGames.MabeynWalk.MabeynRoute.Dis, MiniGames.MabeynWalk.MabeynRoute.Lala,
                 scene, id, MiniGames.MabeynWalk.MabeynRoute.Ch1Day);
         }

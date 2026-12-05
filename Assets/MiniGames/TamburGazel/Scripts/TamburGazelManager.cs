@@ -835,7 +835,7 @@ namespace MiniGames.TamburGazel
             }
 
             // Lala'nın kapısı Mabeyn avlusuna açılır; oradan harem kapısıyla Saklambaç'a (her kapı tek yere açılır).
-            // Mabeyn sahnesi yoksa MabeynRoute doğrudan Saklambaç'a, o da yoksa hub'a geçer.
+            // Mabeyn sahnesi yoksa MabeynRoute doğrudan Saklambaç'a geçer (hub'a asla).
             MiniGames.MabeynWalk.MabeynRoute.Go(MiniGames.MabeynWalk.MabeynRoute.Lala, MiniGames.MabeynWalk.MabeynRoute.Harem,
                 scene, id, MiniGames.MabeynWalk.MabeynRoute.Ch1Day);
         }

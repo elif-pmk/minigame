@@ -325,6 +325,18 @@ Diğer iki Chapter III oyunuyla uyumlu (otağdaki harp meclisi `WarCouncil`, mey
 
 Otağda Alp Ağa, Turgut ve Lala kendi `ch3_war` satırlarından birini söyleyebilir; zehir otağda hiçbir zaman toplantının konusu olmaz, yalnızca kenarında durur.
 
+**Ordugâh girişi (2026-12-05, kullanıcı kararı).** Ziyafet / haber / kuşanma / baba yatağı sahneleri oynanmaz; Chapter III seferde başlar ve oyuncu ağabeyin ölümünü ordugâhta askerlerden öğrenir (`WarCouncilCamp.cs`). Bu sahnede söylenti sayısı §4.5'teki "en fazla iki"yi aşar; çünkü oyuncu geçmişi yalnızca buradan öğrenir. Kaçınılmaz olan yalnızca iki konuşmadır, gerisi isteğe bağlıdır. Satırlar dizilerin **sonuna** eklendi (sahne sıra numarasıyla okur):
+
+- **Ateş başı, kaçınılmaz** (`asker` ch3_war 2-5, sonra `asker` ch3_early "Sus. Bey geçiyor."): "Yaşlı bey nüzulden beri yataktan kalkamıyormuş. Sol yanı tutmuyor." · "Beyliği sağlığında küçüğe bıraktı. Büyüğü toprağa gireli daha bir ay olmadı." · "Veliahtlık ziyafetinde şerbet içmiş. Gece yarısı karnını tutup kalkmış, sabahı görmemiş." · "Hekim 'yemekten dokundu' demiş. Yüksek sesle. Alçak sesle ne dediyse—" → iç ses (`ic_ses` ch3_war 2): "“Seninki daha soğuk. Ver bakalım.” Kadehimi aldı. Her zaman alırdı."
+- **Otağ kapısı, kaçınılmaz** (`kamp` ch3_war 0 ve 3): "Otağa su getiren çocuğa bak. Önce kendisi içiyor." · "Haremde kimi Gülbahar Hatun der, kimi Nigâr Hatun. Ordugâhta da kimi—" · "Sus." → Lala (`lala` ch3_early 0).
+- **Akıncı ateşi, isteğe bağlı** (`asker` ch3_war 1, `kamp` ch3_war 4, `Deflect("kamp")`): "…kardeş katili bey, diye." · "Kimin işine yaradı, ona bakmalı. Bak bakalım kim bey oldu." · "Sus. Bey geliyor."
+- **Yaşlı sipahi** (`asker` ch3_war 6-8): "Babanız nasıl, beyim? Ata binemez olmuş diyorlar." · "Nüzulden önceki bahar gördüm. Dizgini sol eliyle tutardı. Şimdi kaşığı tutamıyormuş." · "O gece kapıda nöbetteydim beyim. Tepsiyi taşıyanı gördüm, yüzünü görmedim. Görmedim de diyeyim."
+- **Hekim** (`hekim` ch3_war 0-1, ch3_early 0): "Herkesin duyacağı yerde 'yemekten dokundu' dedim beyim. Herkesin duyması gereken oydu." İlk sorudan sonra bir kez iç ses: "Nefesim genişledi. Sonra bunu fark ettim."
+- **Aşçı** — `asci` (yeni), şüphe **Nigâr**, ch3_war: "Kazanı ben kaynatırım, kepçeyi ben tutarım. Beyin tasına başka el değmez." · "Ziyafetin tepsisi haremin mutfağından gelmiş beyim. Benim kazanımdan değil." · "Tepsiyi Nigâr Hatun'un cariyesi tuttu derler. Derler işte. Ben kazanın başındaydım." Kaçamak: "Kazan taşıyor beyim, kusura bakmayın."
+- **Saka çocuğu** — `saka` (yeni), şüphe **kimse**, ch3_war: "Lala Ağa öyle buyurdu beyim. Ben içerim, bir şey olmazsa siz içersiniz." · "Korkarım beyim. Ama bu su, şerbet değil." Kaçamak: "Ben su taşırım beyim. Başka bir şey bilmem."
+- **Üvey kardeşler** (`uvey_kardes` ch3_war 0, ch3_early 1, 3, 2 arkadan) ve **Lala** (`lala` ch3_early 1, `Deflect("lala")`).
+- **Seyis** — `seyis` (yeni, şafak), ch3_war: "Kır hazır, beyim. Bu sabah kimseyi yanına yaklaştırmadı; sizi bekledi." Kaçamak: "Ben atı bilirim beyim."
+
 ---
 
 ## 8. Sahnelere serpiştirme önerisi
@@ -337,6 +349,7 @@ Otağda Alp Ağa, Turgut ve Lala kendi `ch3_war` satırlarından birini söyleye
 | Harem koridoru (taziye) | Üvey kardeşler (arkadan) · Cariye · Gülbahar ya da Nigâr kapı önünde | 2 |
 | Annenin odası | Anne `ch3_early` | 1-2 |
 | Avlu / ahır | Asker (arkadan) · Hasan | 1-2 |
+| Ordugâh girişi (WarCouncil başı; 2026-12-05) | Kaçınılmaz: ateş başı fısıltısı + otağ kapısı. İsteğe bağlı: sipahi, hekim, aşçı, saka, üvey kardeşler, Lala, akıncılar (§7) | 2 + isteğe bağlı |
 | Otağ (WarCouncil) | Kamp `ch3_war` 3 satır, Alp Ağa ya da Turgut 1 | 1-3 |
 | Meydan sonrası (Battlefield) | Kamp `ch3_after_war` 5 satır, iç ses 1 | 3-5 |
 | Dönüş, harem | Öz kardeş: "Sen yapmadın, değil mi?" · Nigâr ya da Gülbahar | 2 |

@@ -1390,11 +1390,11 @@ namespace MiniGames.NightmarePalace
                 id = def.miniGameId;
             }
 
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca uyarılır.
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                Debug.LogWarning("[NightmarePalace] PrinceRoom sahnesi Build Settings'te yok: " + scene + " — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
-                return;
+                Debug.LogError("[NightmarePalace] PrinceRoom sahnesi Build Settings'te yok: " + scene
+                    + " — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
 
             PlayerPrefs.SetString(PrinceRoomModeKey, "ch2_dawn");

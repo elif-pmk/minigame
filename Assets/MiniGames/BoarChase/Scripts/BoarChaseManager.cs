@@ -176,9 +176,13 @@ namespace MiniGames.BoarChase
                     "Domuzun ne kadar yakın olduğunu görmek için arkana bakabilirsin.",
                     "Zorlanırsan bir sonraki denemede domuz daha ağır koşar."
                 },
-                GameInput.Hint(
-                    "Koş: WASD  •  Bak: Fare  •  Depar: Shift  •  Atla: Space  •  Arkana bak: Sağ tık  •  Yeniden: R  •  Çıkış: Tab",
-                    "Koş: Sol çubuk  •  Bak: Sağ çubuk  •  Depar: L3 ya da B  •  Atla: A  •  Arkana bak: LT  •  Yeniden: Y  •  Çıkış: View"));
+                _storyMode
+                    ? GameInput.Hint(
+                        "Koş: WASD  •  Bak: Fare  •  Depar: Shift  •  Atla: Space  •  Arkana bak: Sağ tık",
+                        "Koş: Sol çubuk  •  Bak: Sağ çubuk  •  Depar: L3 ya da B  •  Atla: A  •  Arkana bak: LT")
+                    : GameInput.Hint(
+                        "Koş: WASD  •  Bak: Fare  •  Depar: Shift  •  Atla: Space  •  Arkana bak: Sağ tık  •  Yeniden: R  •  Çıkış: Tab",
+                        "Koş: Sol çubuk  •  Bak: Sağ çubuk  •  Depar: L3 ya da B  •  Atla: A  •  Arkana bak: LT  •  Yeniden: Y  •  Çıkış: View"));
 
             _gameStarted = true;
             if (!GameInput.UsingGamepad)
@@ -503,8 +507,9 @@ namespace MiniGames.BoarChase
                 return;
             }
             if (!_endReady) _storyGateStart = -1f;
-            // Ortak girdi düzeni (Game.Core.GameInput): R / Y yeniden, Tab / View çıkış
-            if (GameInput.RetryPressed)
+            // Ortak girdi düzeni (Game.Core.GameInput): R / Y yeniden, Tab / View çıkış.
+            // Hikâyede tekrar dene yok (R / Y yalnızca hub'dan açılınca kovalamacayı baştan başlatır).
+            if (!_storyMode && GameInput.RetryPressed)
             {
                 StartNewChase();
                 return;
@@ -1219,7 +1224,7 @@ namespace MiniGames.BoarChase
             else state = 0;
 
             string endHint = _storyMode
-                ? GameInput.Hint("[E] Atına bin, saraya dön  •  [R] Bir daha koş", "[X] Atına bin, saraya dön  •  [Y] Bir daha koş")
+                ? GameInput.Hint("[E] Atına bin, saraya dön", "[X] Atına bin, saraya dön")
                 : GameInput.Hint("[E] Avdan dön  •  [R] Bir daha koş  •  [Tab] Çık", "[X] Avdan dön  •  [Y] Bir daha koş  •  [View] Çık");
             string detail;
             switch (state)
@@ -1324,6 +1329,7 @@ namespace MiniGames.BoarChase
         // Hub portalından açılınca anahtar yoktur: oyun ReturnToHub ile biter, ek satır çıkmaz.
         // Hikâyede kovalamaca bitince ağabeyin sözü ve saraydan gelen çağrı altyazıyla gelir;
         // [E] ile saraya dönülür (av yeri uzak: kısa kararma) → DivanCall (İmparator sefere çağırıyor).
+        // Hikâyede tekrar dene (R) yoktur; hub'a yalnızca Tab ile dönülür.
         // ------------------------------------------------------------------
 
         private const string StoryChainKey = "story_chain";
@@ -1378,11 +1384,11 @@ namespace MiniGames.BoarChase
                 scene = def.sceneName;
                 id = def.miniGameId;
             }
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca hata yazılır
+            // (MabeynRoute zaten Mabeyn yoksa doğrudan divana geçer).
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                Debug.LogWarning("[BoarChase] Hikâye: " + scene + " Build Settings'te yok — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
-                yield break;
+                Debug.LogError("[BoarChase] Hikâye: " + scene + " Build Settings'te yok — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
             // Av dönüşü (uzun yol kararmada geçer): saraya dış kapıdan girilir, Mabeyn avlusundan divana yürünür.
             // Mabeyn sahnesi yoksa MabeynRoute doğrudan divana geçer.

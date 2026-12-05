@@ -14,7 +14,10 @@ namespace MiniGames.WarCouncil
         Note,
         Seal,
         Cup,
-        Flap
+        Flap,
+        Enter,  // otağın kapısı, dışarıdan (ordugâh girişi)
+        Talk,   // ordugâhta konuşulabilen kişi (Id: konuşma anahtarı)
+        Horse   // şafakta beyin atı Kır
     }
 
     /// <summary>Bakılıp E ile kullanılan her şeyin üstündeki işaret (collider'ı tetikleyici; oyuncu çarpışmasına girmez).</summary>
@@ -52,7 +55,7 @@ namespace MiniGames.WarCouncil
     /// ordugâh. Hepsi prosedürel (URP Lit, TrainingVisualUtils). Çadır sekizgen; kapı kuzeyde, vadiye bakar: harita da
     /// dünyayla aynı yöne dönüktür (düşman kuzeyde, ırmağın ötesinde). Işık: gece, kandil ışığı; sonda şafak.
     /// </summary>
-    public class WarCouncilEnvironment : MonoBehaviour
+    public partial class WarCouncilEnvironment : MonoBehaviour
     {
         public const float TentRadius = 5.4f;
         public const float WallHeight = 2.5f;
@@ -127,6 +130,7 @@ namespace MiniGames.WarCouncil
             BuildMap();
             BuildPieces();
             BuildCamp();
+            BuildCampPrologue();
         }
 
         private Transform Group(string name)
@@ -222,6 +226,21 @@ namespace MiniGames.WarCouncil
                 Vector3 dir = (b - a);
                 float len = dir.magnitude;
                 Quaternion rot = Quaternion.LookRotation(Vector3.Cross(Vector3.up, dir.normalized));
+                if (k == 7)
+                {
+                    // Kapı kesiti: iki yan parça; boşluğu açılıp kapanan DoorBlocker tutar (ordugâhtan yürüyerek girilir)
+                    float side = (len - DoorWidth) * 0.5f;
+                    for (int s = 0; s < 2; s++)
+                    {
+                        Vector3 centerSide = s == 0 ? a + dir.normalized * (side * 0.5f) : b - dir.normalized * (side * 0.5f);
+                        GameObject cs = new GameObject("WallCollider_7_" + s);
+                        cs.transform.SetParent(t, false);
+                        cs.transform.position = centerSide + Vector3.up * (WallHeight * 0.5f);
+                        cs.transform.rotation = rot;
+                        cs.AddComponent<BoxCollider>().size = new Vector3(side, WallHeight, 0.2f);
+                    }
+                    continue;
+                }
                 GameObject c = new GameObject("WallCollider_" + k);
                 c.transform.SetParent(t, false);
                 c.transform.position = (a + b) * 0.5f + Vector3.up * (WallHeight * 0.5f);
@@ -229,6 +248,11 @@ namespace MiniGames.WarCouncil
                 BoxCollider bc = c.AddComponent<BoxCollider>();
                 bc.size = new Vector3(len, WallHeight, 0.2f);
             }
+            GameObject blocker = new GameObject("DoorBlocker");
+            blocker.transform.SetParent(t, false);
+            blocker.transform.position = new Vector3(0f, WallHeight * 0.5f, DoorZ);
+            _doorBlocker = blocker.AddComponent<BoxCollider>();
+            _doorBlocker.size = new Vector3(DoorWidth + 0.1f, WallHeight, 0.2f);
 
             // Kapı perdesi (iki kanat, kapalı)
             Transform flap = new GameObject("DoorFlap").transform;
@@ -919,6 +943,7 @@ namespace MiniGames.WarCouncil
                 tt.SetParent(t, false);
                 tt.position = tents[i];
                 BuildTentShell(tt, tents[i], r, 1.4f, 3.0f + (i % 2) * 0.4f, false, i % 2 == 0 ? canvasA : canvasB, red, canvasA, i % 3 == 0 ? red : canvasB);
+                AddTentCollider(tt, r);
             }
 
             // Ateşler (şafakta közlenmiş)
@@ -945,6 +970,19 @@ namespace MiniGames.WarCouncil
             // Kazık sırasına bağlı atlar
             Material[] horse = { M(0.36f, 0.22f, 0.13f, 0.2f), M(0.16f, 0.12f, 0.10f, 0.2f), M(0.62f, 0.58f, 0.52f, 0.2f) };
             Part("PicketRope", PrimitiveType.Cylinder, t, new Vector3(-6f, 0.95f, 13f), new Vector3(0f, 0f, 90f), new Vector3(0.02f, 3.2f, 0.02f), log);
+            GameObject picketCol = new GameObject("PicketCollider");
+            picketCol.transform.SetParent(t, false);
+            picketCol.transform.position = new Vector3(-5.9f, 1f, 13.6f);
+            picketCol.AddComponent<BoxCollider>().size = new Vector3(6.8f, 2f, 2.6f);
+            foreach (Vector3 f in fires)
+            {
+                GameObject fc = new GameObject("FireCollider");
+                fc.transform.SetParent(t, false);
+                fc.transform.position = f + Vector3.up * 0.3f;
+                CapsuleCollider cc = fc.AddComponent<CapsuleCollider>();
+                cc.radius = 0.55f;
+                cc.height = 0.6f;
+            }
             for (int i = 0; i < 6; i++)
             {
                 Vector3 hp = new Vector3(-8.6f + i * 1.05f, 0f, 13.9f);
@@ -995,8 +1033,11 @@ namespace MiniGames.WarCouncil
             if (_cam != null) _cam.farClipPlane = 220f;
             _lampScale = 0.35f;
             for (int i = 0; i < _fires.Count; i++) _fires[i].enabled = true;
+            SetCampLights(true);
             _flapOpenTarget = 1f;
             _flapOpen = 1f;
+            SetDoorBlocked(false);
+            SetKirVisible(true);
         }
 
         // ------------------------------------------------------------------

@@ -1235,8 +1235,9 @@ namespace MiniGames.MabeynWalk
                     case MabeynRoute.Divan: scene = "DivanCall_Scene"; break;
                     case MabeynRoute.Lala: scene = "TamburGazel_Scene"; break;
                     default:
-                        MiniGameSession.ReturnToHub();
-                        return;
+                        // Dış kapı saray dışına (ahıra) açılır; hub'a dönülmez.
+                        scene = "Stable_Scene";
+                        break;
                 }
                 id = null;
             }

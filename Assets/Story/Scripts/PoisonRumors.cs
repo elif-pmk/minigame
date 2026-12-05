@@ -12,7 +12,11 @@ namespace Game.Story
     ///                   "ch3_war" (Karaca haberi, otağ, savaş),
     ///                   "ch3_after_war" (savaş dönüşü).
     /// Konuşanlar (speakerId): lala, anne, kardes, uvey_kardes, gulbahar, nigar, kahya, serbetci,
-    ///   harem_agasi, hasan, alp_aga, turgut, asker, cariye, hekim, baba, ic_ses, kamp.
+    ///   harem_agasi, hasan, alp_aga, turgut, asker, cariye, hekim, baba, ic_ses, kamp,
+    ///   asci, saka, seyis (son üçü yalnızca ch3_war; WarCouncil'in ordugâh girişi).
+    /// Not (2026-12-05): Ziyafet / haber / kuşanma / baba yatağı sahneleri oynanmaz; Chapter III seferde başlar ve oyuncu
+    ///   ağabeyin ölümünü ordugâhtaki askerlerden öğrenir. ch3_early satırları yine de bu sahnelerde kullanılabilir.
+    ///   Yeni satırlar dizilerin SONUNA eklenir (sahneler sıra numarasıyla okur).
     /// Şüphe değerleri: "gulbahar" | "nigar" | "sen" | "kimse" | "karaca".
     /// </summary>
     public static class PoisonRumors
@@ -296,6 +300,14 @@ namespace Game.Story
                 {
                     "Beyin kadehini Lala tadıyormuş. Bizimkini kim tadıyor?",
                     "Karşı yakadan bağırıyorlar: kardeş katili bey, diye.",
+                    // Ordugâh (WarCouncil kamp girişi) — ateş başı fısıltısı (2-5), yaşlı sipahi (6-8)
+                    "Yaşlı bey nüzulden beri yataktan kalkamıyormuş. Sol yanı tutmuyor.",
+                    "Beyliği sağlığında küçüğe bıraktı. Büyüğü toprağa gireli daha bir ay olmadı.",
+                    "Veliahtlık ziyafetinde şerbet içmiş. Gece yarısı karnını tutup kalkmış, sabahı görmemiş.",
+                    "Hekim 'yemekten dokundu' demiş. Yüksek sesle. Alçak sesle ne dediyse—",
+                    "Babanız nasıl, beyim? Ata binemez olmuş diyorlar.",
+                    "Nüzulden önceki bahar gördüm. Dizgini sol eliyle tutardı. Şimdi kaşığı tutamıyormuş.",
+                    "O gece kapıda nöbetteydim beyim. Tepsiyi taşıyanı gördüm, yüzünü görmedim. Görmedim de diyeyim.",
                 },
                 [StageAfterWar] = new[]
                 {
@@ -334,6 +346,8 @@ namespace Game.Story
                 [StageWar] = new[]
                 {
                     "Sefere hekim gerek beyim. Ama ilaçlarımı da önce biri tatsın.",
+                    // Ordugâh (WarCouncil kamp girişi): "yüksek sesle" söylediği
+                    "Herkesin duyacağı yerde 'yemekten dokundu' dedim beyim. Herkesin duyması gereken oydu.",
                 },
                 [StageAfterWar] = new[]
                 {
@@ -378,6 +392,8 @@ namespace Game.Story
                 {
                     "Herkes ne içtiğime bakıyor. Ben de bakıyorum.",
                     "Karaca olsa iyi olurdu. Bunu düşündüğüm için utandım.",
+                    // Ordugâh (WarCouncil kamp girişi): kahramanın tek hatırladığı söz
+                    "“Seninki daha soğuk. Ver bakalım.” Kadehimi aldı. Her zaman alırdı.",
                 },
                 [StageAfterWar] = new[]
                 {
@@ -395,6 +411,9 @@ namespace Game.Story
                     "Otağa su getiren çocuğa bak. Önce kendisi içiyor.",
                     "Karaca yas gecesi geçti ırmağı. Haberi biri vermiş.",
                     "Bey haritaya bakıyor, kadehine bakmıyor. Bakması lazım.",
+                    // Ordugâh (WarCouncil kamp girişi): otağ kapısı (3), akıncı ateşi, arkadan (4)
+                    "Haremde kimi Gülbahar Hatun der, kimi Nigâr Hatun. Ordugâhta da kimi—",
+                    "Kimin işine yaradı, ona bakmalı. Bak bakalım kim bey oldu.",
                 },
                 [StageAfterWar] = new[]
                 {
@@ -403,6 +422,36 @@ namespace Game.Story
                     "Gülbahar Hatun'un oğulları da iyi dövüştü. Anneleri duysun.",
                     "Kimin yaptığını meydan söylemez. Meydan yalnız kimin kaldığını söyler.",
                     "Bu gece ateş başında kimse şerbet istemedi. Su yeter.",
+                },
+            },
+
+            // Ordugâh aşçısı (WarCouncil kamp girişi; kazanın başında)
+            ["asci"] = new Dictionary<string, string[]>
+            {
+                [StageWar] = new[]
+                {
+                    "Kazanı ben kaynatırım, kepçeyi ben tutarım. Beyin tasına başka el değmez.",
+                    "Ziyafetin tepsisi haremin mutfağından gelmiş beyim. Benim kazanımdan değil.",
+                    "Tepsiyi Nigâr Hatun'un cariyesi tuttu derler. Derler işte. Ben kazanın başındaydım.",
+                },
+            },
+
+            // Saka çocuğu (otağa su taşıyan; suyu önce kendisi içer)
+            ["saka"] = new Dictionary<string, string[]>
+            {
+                [StageWar] = new[]
+                {
+                    "Lala Ağa öyle buyurdu beyim. Ben içerim, bir şey olmazsa siz içersiniz.",
+                    "Korkarım beyim. Ama bu su, şerbet değil.",
+                },
+            },
+
+            // Seyis (şafakta beyin atı Kır'ı tutar)
+            ["seyis"] = new Dictionary<string, string[]>
+            {
+                [StageWar] = new[]
+                {
+                    "Kır hazır, beyim. Bu sabah kimseyi yanına yaklaştırmadı; sizi bekledi.",
                 },
             },
         };
@@ -428,6 +477,9 @@ namespace Game.Story
             ["baba"] = "kimse",
             ["ic_ses"] = "sen",
             ["kamp"] = "karaca",
+            ["asci"] = "nigar",
+            ["saka"] = "kimse",
+            ["seyis"] = "kimse",
         };
 
         // Aşamaya göre kayan şüpheler (yalnızca değişenler).
@@ -462,6 +514,9 @@ namespace Game.Story
             ["baba"] = "Sen içtiğine bak.",
             ["ic_ses"] = "Sorsam ne olacak?",
             ["kamp"] = "Sus. Bey geliyor.",
+            ["asci"] = "Kazan taşıyor beyim, kusura bakmayın.",
+            ["saka"] = "Ben su taşırım beyim. Başka bir şey bilmem.",
+            ["seyis"] = "Ben atı bilirim beyim.",
         };
 
         /// <summary>Konuşanın o aşamadaki bütün satırları. Yoksa boş dizi (null dönmez).</summary>

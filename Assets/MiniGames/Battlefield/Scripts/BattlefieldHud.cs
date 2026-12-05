@@ -32,8 +32,10 @@ namespace MiniGames.Battlefield
         private RectTransform _barTop, _barBottom;
         private GameObject _subPanel;
         private TextMeshProUGUI _subText;
+        private TextMeshProUGUI _endTitle; // kararmanın üstünde, sade bölüm başlığı (hikâye sonu)
 
         private float _subTimer;
+        private float _endTitleAlpha, _endTitleTarget;
         private float _fadeAlpha, _fadeTarget, _fadeSpeed = 1f;
         private float _bars, _barsTarget;
         private float _captionAlpha, _captionTarget, _captionTimer;
@@ -99,6 +101,19 @@ namespace MiniGames.Battlefield
                 Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
             _fade = fade.GetComponent<Image>();
             _fade.raycastTarget = false;
+
+            // Kararmanın üstünde duran tek, sade başlık (Chapter I → II geçişindeki zaman atlaması başlığı gibi; kutu yok).
+            _endTitle = TrainingHUDBuilder.CreateText("EndTitle", root, "", 52f, FontStyles.Normal, new Color(1f, 0.95f, 0.86f, 0f),
+                TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(1400f, 120f));
+        }
+
+        /// <summary>Karanlık ekranda sade bir başlık gösterir (kalıcı; kutu / buton / menü yok).</summary>
+        public void ShowEndTitle(string text)
+        {
+            if (_endTitle == null) return;
+            _endTitle.text = text ?? string.Empty;
+            _endTitleTarget = 1f;
         }
 
         public void SetPrompt(string text)
@@ -199,6 +214,13 @@ namespace MiniGames.Battlefield
                 Color c = _caption.color;
                 c.a = _captionAlpha;
                 _caption.color = c;
+            }
+            if (_endTitle != null && !Mathf.Approximately(_endTitleAlpha, _endTitleTarget))
+            {
+                _endTitleAlpha = Mathf.MoveTowards(_endTitleAlpha, _endTitleTarget, dt * 0.7f);
+                Color e = _endTitle.color;
+                e.a = _endTitleAlpha;
+                _endTitle.color = e;
             }
         }
     }

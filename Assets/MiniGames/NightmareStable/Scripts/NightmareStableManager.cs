@@ -1619,11 +1619,12 @@ namespace MiniGames.NightmareStable
                 id = def.miniGameId;
             }
 
+            // Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa yalnızca uyarılır
+            // (MiniGames > Build Settings'i Otomatik Senkronize Et).
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
-                Debug.LogWarning("[NightmareStable] Chapter II sahnesi Build Settings'te yok: " + scene + " — hub'a dönülüyor.");
-                MiniGameSession.ReturnToHub();
-                return;
+                Debug.LogError("[NightmareStable] Chapter II sahnesi Build Settings'te yok: " + scene
+                    + " — MiniGames > Build Settings'i Otomatik Senkronize Et.");
             }
 
             PlayerPrefs.SetString(PrinceRoomModeKey, "ch2_morning");
