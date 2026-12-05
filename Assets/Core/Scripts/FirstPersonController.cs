@@ -68,6 +68,18 @@ namespace Game.Core
             SyncCameraImmediate();
         }
 
+        /// <summary>Oyuncu yerde mi (zemin her zaman y=0)?</summary>
+        public bool IsGrounded => transform.position.y <= 0.001f && _verticalVelocity <= 0f;
+
+        /// <summary>
+        /// Dikey hızı sıfırlar (ör. WindowVault oyuncuyu taşıdıktan sonra aynı karede başlamış bir zıplama
+        /// inişte ikinci bir sekme yapmasın).
+        /// </summary>
+        public void ResetVerticalVelocity()
+        {
+            _verticalVelocity = 0f;
+        }
+
         /// <summary>Girdi kilitli mi?</summary>
         public bool IsInputLocked => _inputLocked;
 

@@ -127,7 +127,7 @@ namespace MiniGames.Battlefield
             _walker.eyeHeight = 1.68f;
             _walker.walkSpeed = 2.1f;
             _walker.sprintSpeed = 3.0f;
-            _walker.jumpVelocity = 0f;
+            _walker.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             _walker.worldBoundaryRadius = 80f;
             _walker.headBobAmount = 0.02f;
             _walker.headSwayAmount = 0.01f;
@@ -142,11 +142,13 @@ namespace MiniGames.Battlefield
             _hud.SetControls(GameInput.Hint("WASD: Yürü  •  Fare: Bak  •  Tab: Çıkış", "Sol çubuk: Yürü  •  Sağ çubuk: Bak  •  View: Çıkış"));
             _walkActive = true;
             _walkTime = 0f;
+            if (_alpFoot != null) ObjectiveMarker.Follow(_alpFoot.transform, new Vector3(0f, 2.9f, 0f));
 
             while (!_reachedAlp) yield return null;
 
             // --- Babanın naaşı, ilk "Beyim." ---
             _walkActive = false;
+            ObjectiveMarker.Hide();
             while (_asideRunning) yield return null;
             _walker.SetInputLocked(true);
             LockCursor();

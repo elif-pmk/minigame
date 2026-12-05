@@ -626,11 +626,20 @@ namespace MiniGames.DivanCall
             _ringTarget = visible ? 1f : 0f;
             if (boost) _ringBoost = 1f;
             if (visible) _ring.gameObject.SetActive(true);
+            if (visible) { ShowObjective(groundPos); if (boost) ObjectiveMarker.Urgency = 0.7f; }
+            else ObjectiveMarker.Hide();
         }
 
         public void HideRing()
         {
             _ringTarget = 0f;
+            ObjectiveMarker.Hide();
+        }
+
+        /// <summary>Görev işaretçisini (duvar arkasında kaybolmaz) zemindeki hedefin üstünde gösterir; halka açılmaz.</summary>
+        public void ShowObjective(Vector3 groundPos)
+        {
+            ObjectiveMarker.Show(groundPos + Vector3.up * (1.7f * _scale));
         }
 
         private void UpdateRing(float dt)

@@ -262,6 +262,7 @@ namespace MiniGames.DivanCall
             _stage = Stage.WalkIn;
             _stageTimer = 0f;
             ObjectiveHUD.Set("Halıda yürü, basamakların önüne git", "İmparator babanın yanında, baldakenli koltukta oturuyor.");
+            _env.ShowObjective(_env.Kneel);
             StartCoroutine(OverheardRoutine());
         }
 
@@ -654,6 +655,7 @@ namespace MiniGames.DivanCall
             _stageTimer = 0f;
             _bestProgress = -Progress(); // dönüşte ilerleme kapıya doğru (ölçü ters)
             ObjectiveHUD.Set("Odana dön", "Akşam oldu. Divanın kapısından çık; Lala kapıda bekliyor.");
+            _env.ShowObjective(B(0f, 1.0f));
         }
 
         private List<Vector3> ExitPath(Vector3 first, float laneX)
@@ -702,7 +704,7 @@ namespace MiniGames.DivanCall
             {
                 // Kendiliğinden sönen satır sol tıkla geçildi: sıradaki satır/tepki beklemesin.
                 _busyUntil = Time.time;
-                if (_lastSpeaker != null) _lastSpeaker.StopTalking();
+                if (_lastSpeaker != null) { _lastSpeaker.StopTalking(); FeltStopTalking(_lastSpeaker); }
             }
             if (_audio != null) _audio.Tick(dt);
             UpdateLeavers();
@@ -1142,6 +1144,17 @@ namespace MiniGames.DivanCall
                     remaining = Vector3.zero;
                     break;
                 }
+            }
+
+            // Son güvenlik ağı: duvar/kapı aralığından sızıp salon dışına çıkılamasın (salon yerel eksenlerinde sınır).
+            {
+                Vector3 o = B(0f, 0f);
+                float sc = Mathf.Max(0.001f, (B(0f, 1f) - o).magnitude);
+                Vector3 rel = pos - o;
+                float lx = Mathf.Clamp(Vector3.Dot(rel, _env.Right) / sc, -6.3f, 6.3f);
+                float lz = Mathf.Clamp(Vector3.Dot(rel, _env.Forward) / sc, -0.15f, 23.2f);
+                Vector3 flat = o + _env.Right * (lx * sc) + _env.Forward * (lz * sc);
+                pos = new Vector3(flat.x, pos.y, flat.z);
             }
 
             Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);

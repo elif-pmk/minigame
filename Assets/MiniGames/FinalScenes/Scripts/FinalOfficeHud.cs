@@ -522,6 +522,15 @@ namespace MiniGames.FinalScenes
                 TextAlignmentOptions.Center,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 50f), new Vector2(1000f, 100f));
+            TextMeshProUGUI endLine = TrainingHUDBuilder.CreateText(
+                "EndClosingLine", _endGroup.transform,
+                "Birçoğumuzun hayatı aslında kendimize bahşettiğimiz istenmeyen mirasın getirdiği kaygılar altında " +
+                "ezilerek kimliğimizden sıyrılıp sürükleniyor",
+                30f, FontStyles.Italic, new Color(1f, 1f, 1f, 0.82f),
+                TextAlignmentOptions.Center,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -60f), new Vector2(1300f, 110f));
+            endLine.characterSpacing = 0.8f;
             _endHintText = TrainingHUDBuilder.CreateText(
                 "EndHint", _endGroup.transform, "", 22f, FontStyles.Italic, new Color(1f, 1f, 1f, 0.45f),
                 TextAlignmentOptions.Center,

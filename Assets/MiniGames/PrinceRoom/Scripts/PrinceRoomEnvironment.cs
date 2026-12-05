@@ -30,6 +30,8 @@ namespace MiniGames.PrinceRoom
         public Vector3 DoorHinge { get; private set; }
         public Vector3 DoorClosedCenter { get; private set; }
         public Vector3 WindowCenter { get; private set; }
+        /// <summary>Pencerenin baktığı dış yön (yatay, birim). Oda içinden dışarı.</summary>
+        public Vector3 WindowOutward { get; private set; } = Vector3.right;
         public Vector3 CenterLampPos { get; private set; }
         public Transform Door { get; private set; }
         public Transform ToyHorse { get; private set; }
@@ -61,8 +63,23 @@ namespace MiniGames.PrinceRoom
                 BuildFallbackRoom();
             }
 
+            ComputeWindowOutward();
             SetupNightAmbience();
             CreateLights();
+        }
+
+        private void ComputeWindowOutward()
+        {
+            // Ay ışığı pencereden zemine düşer: zeminden pencereye yön = dışarı. Odalar eksen hizalı olduğundan
+            // eksene yakınsa (25 derece) en yakın dünya eksenine oturt.
+            Vector3 o = _moonEast - _moonFloor;
+            o.y = 0f;
+            if (o.sqrMagnitude < 0.01f) o = WindowCenter - (Spawn + BedApproach) * 0.5f;
+            o = Flat(o);
+            Vector3 axis = Mathf.Abs(o.x) > Mathf.Abs(o.z)
+                ? new Vector3(Mathf.Sign(o.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(o.z));
+            if (Vector3.Angle(o, axis) < 25f) o = axis;
+            WindowOutward = o;
         }
 
         // ------------------------------------------------------------------

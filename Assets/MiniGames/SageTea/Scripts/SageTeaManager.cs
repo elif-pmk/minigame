@@ -100,7 +100,9 @@ namespace MiniGames.SageTea
         private float _liquidBottom, _liquidTop, _liquidDiamBottom, _liquidDiamTop;
         private Transform _stream;
         private Transform _sage;
-        private Transform _marker;
+        private float _floorY;
+        private Bounds _roomBounds;
+        private bool _hasRoomBounds;
         private Vector3 _siblingStand;
         private GameObject _doorBlocker;
 
@@ -173,6 +175,7 @@ namespace MiniGames.SageTea
         private float _pourBlend;
 
         private const float PlayerRadius = 0.28f;
+        private const float DoorPlaneOffset = 0.2f;
         private const float ProbeLow = 0.36f;
         private const float ProbeHigh = 1.1f;
 
@@ -190,7 +193,7 @@ namespace MiniGames.SageTea
             PrepareProps();
             BuildFigures();
             SetupPlayer();
-            BuildMarker();
+            ObjectiveMarker.Hide();
 
             _hud = new SageTeaHud();
             _hud.Build();
@@ -234,13 +237,25 @@ namespace MiniGames.SageTea
             _teaStation = Flat(_loc.MarkerPosition("TeaStation", _serve + _roomSide * 2.3f - _roomFwd * 1.5f));
 
             // Görünmez kapı engeli: çay verilmeden odadan (dışarıda zemin yok) çıkılmasın. Çıkış görevinde kalkar.
+            // Kapı hiçbir an açık bırakılmaz (çıkış görevinde de): kapı düzleminin ötesine geniş, kalın, yüksek bir engel.
+            // Çıkış, kapı düzlemine varınca (ReachedExit) tetiklenir; engel yürüyüşü durdurur ama çıkışı engellemez.
             GameObject blocker = new GameObject("ST_DoorBlocker");
             blocker.transform.SetParent(transform, false);
-            blocker.transform.position = _exit + Vector3.up * 1.2f;
+            blocker.transform.position = _exit - _roomFwd * (DoorPlaneOffset + 1.0f) + Vector3.up * 2f;
             blocker.transform.rotation = Quaternion.LookRotation(_roomFwd, Vector3.up);
             BoxCollider bc = blocker.AddComponent<BoxCollider>();
-            bc.size = new Vector3(2.2f, 2.4f, 0.3f);
+            bc.size = new Vector3(8f, 6f, 2f);
             _doorBlocker = blocker;
+            if (_loc.Root != null)
+            {
+                Renderer[] rs = _loc.Root.GetComponentsInChildren<Renderer>(true);
+                if (rs.Length > 0)
+                {
+                    Bounds b = rs[0].bounds;
+                    for (int i2 = 1; i2 < rs.Length; i2++) b.Encapsulate(rs[i2].bounds);
+                    if (b.size.x < 60f && b.size.z < 60f) { _roomBounds = b; _hasRoomBounds = true; }
+                }
+            }
         }
 
         private void SetupCamera()
@@ -555,7 +570,7 @@ namespace MiniGames.SageTea
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             _player.headSwayAmount = 0.03f;
             _player.headBobAmount = 0.035f;
 
@@ -563,19 +578,10 @@ namespace MiniGames.SageTea
             float yaw = toMother.sqrMagnitude > 0.01f ? Mathf.Atan2(toMother.x, toMother.z) * Mathf.Rad2Deg : 0f;
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
+            _floorY = _lastPlayerPos.y;
             _prevFramePos = _lastPlayerPos;
             // Açılış kararması / yerleşme kilidi: sol tıkla geri alınabilir (yumuşak).
             _player.SetInputLocked(true, true);
-        }
-
-        private void BuildMarker()
-        {
-            Material m = MakeUnlit(new Color(1f, 0.82f, 0.38f, 1f));
-            GameObject go = TrainingVisualUtils.CreatePart("ST_GoalMarker", PrimitiveType.Cube, transform,
-                Vector3.zero, new Vector3(45f, 0f, 45f), Vector3.one * 0.045f, m);
-            go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            _marker = go.transform;
-            go.SetActive(false);
         }
 
         // ------------------------------------------------------------------
@@ -916,7 +922,6 @@ namespace MiniGames.SageTea
             {
                 _goal = g;
                 _goalTime = 0f;
-                if (g == Goal.Exit && _doorBlocker != null) _doorBlocker.SetActive(false);
             }
             _goalTime += dt;
 
@@ -1308,9 +1313,12 @@ namespace MiniGames.SageTea
         private bool ReachedExit()
         {
             Vector3 p = _player.transform.position;
-            if (FlatDistance(p, _exit) < 0.6f) return true;
-            // Kapı düzleminin dışına geçtiyse
-            return Vector3.Dot(Flat(p - _exit), _roomFwd) < -0.15f;
+            Vector3 d = Flat(p - _exit);
+            float along = Vector3.Dot(d, _roomFwd);
+            float lateral = Mathf.Abs(Vector3.Dot(d, _roomSide));
+            if (d.magnitude < 0.6f) return true;
+            // Kapı düzlemine (görünmez engelin önüne) vardı ya da geçti
+            return along < DoorPlaneOffset + PlayerRadius + 0.15f && lateral < 1.2f;
         }
 
         // ------------------------------------------------------------------
@@ -1402,18 +1410,12 @@ namespace MiniGames.SageTea
 
         private void UpdateMarker(float dt)
         {
-            if (_marker == null) return;
             Vector3? p = MarkerPoint();
             bool show = p.HasValue && !_busy && !_leaving;
-            if (_marker.gameObject.activeSelf != show) _marker.gameObject.SetActive(show);
-            if (!show) return;
-            float t = Time.time;
+            if (!show) { ObjectiveMarker.Hide(); return; }
+            ObjectiveMarker.Show(p.Value);
             // Takılınca işaret büyür ve daha belirgin zıplar.
-            float urgency = Mathf.Clamp01((_goalTime - hintDelay * 0.6f) / 6f);
-            float size = Mathf.Lerp(0.04f, 0.075f, urgency) * (1f + 0.12f * Mathf.Sin(t * 4f));
-            _marker.position = p.Value + Vector3.up * (Mathf.Sin(t * 2.4f) * Mathf.Lerp(0.02f, 0.05f, urgency));
-            _marker.rotation = Quaternion.Euler(45f, t * 90f, 45f);
-            _marker.localScale = Vector3.one * size;
+            ObjectiveMarker.Urgency = Mathf.Clamp01((_goalTime - hintDelay * 0.6f) / 6f);
         }
 
         private Vector3? MarkerPoint()
@@ -1467,8 +1469,8 @@ namespace MiniGames.SageTea
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
                 // Kapsül: diz hizasından (sedir, sehpa, mangal) baş hizasına kadar
-                Vector3 p1 = new Vector3(pos.x, cur.y + ProbeLow, pos.z);
-                Vector3 p2 = new Vector3(pos.x, cur.y + ProbeHigh, pos.z);
+                Vector3 p1 = new Vector3(pos.x, _floorY + ProbeLow, pos.z);
+                Vector3 p2 = new Vector3(pos.x, _floorY + ProbeHigh, pos.z);
 
                 RaycastHit hit;
                 if (Physics.CapsuleCast(p1, p2, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
@@ -1492,6 +1494,12 @@ namespace MiniGames.SageTea
                 }
             }
 
+            if (_hasRoomBounds)
+            {
+                // Son güvence: oda sınırının dışına (pencere, köşe, kapı) hiçbir koşulda çıkılmaz.
+                pos.x = Mathf.Clamp(pos.x, _roomBounds.min.x + 0.3f, _roomBounds.max.x - 0.3f);
+                pos.z = Mathf.Clamp(pos.z, _roomBounds.min.z + 0.3f, _roomBounds.max.z - 0.3f);
+            }
             Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
             Vector3 delta = resolved - cur;
             if (delta.sqrMagnitude > 0.0000001f)
