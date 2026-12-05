@@ -1,0 +1,262 @@
+{
+  "character": "genc",
+  "displayName": "Genç",
+  "pixelsPerUnit": 540,
+  "seated": false,
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.64389
+      ],
+      "tip": [
+        0,
+        0.64389
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.64389
+      ],
+      "tip": [
+        -0.02655,
+        1.16539
+      ],
+      "pivot": [
+        0.5263,
+        0.1731
+      ]
+    },
+    {
+      "name": "Head",
+      "parent": "Body",
+      "sprite": "Head.png",
+      "order": 20,
+      "position": [
+        -0.02048,
+        1.14502
+      ],
+      "tip": [
+        -0.02048,
+        1.51354
+      ],
+      "pivot": [
+        0.54338,
+        0.10699
+      ]
+    },
+    {
+      "name": "UpperArm_R",
+      "parent": "Body",
+      "sprite": "UpperArm_R.png",
+      "order": 6,
+      "position": [
+        -0.25138,
+        0.85219
+      ],
+      "tip": [
+        -0.2654,
+        0.67113
+      ],
+      "pivot": [
+        0.51764,
+        0.86062
+      ]
+    },
+    {
+      "name": "Forearm_R",
+      "parent": "UpperArm_R",
+      "sprite": "Forearm_R.png",
+      "order": 5,
+      "position": [
+        -0.26473,
+        0.69294
+      ],
+      "tip": [
+        -0.32106,
+        0.48663
+      ],
+      "pivot": [
+        0.67341,
+        0.87898
+      ]
+    },
+    {
+      "name": "Thigh_R",
+      "parent": "Hips",
+      "sprite": "Thigh_R.png",
+      "order": 3,
+      "position": [
+        -0.08652,
+        0.64103
+      ],
+      "tip": [
+        -0.0923,
+        0.37924
+      ],
+      "pivot": [
+        0.44926,
+        0.87871
+      ]
+    },
+    {
+      "name": "Shin_R",
+      "parent": "Thigh_R",
+      "sprite": "Shin_R.png",
+      "order": 2,
+      "position": [
+        -0.07597,
+        0.40653
+      ],
+      "tip": [
+        -0.08309,
+        0.15821
+      ],
+      "pivot": [
+        0.51941,
+        0.88276
+      ]
+    },
+    {
+      "name": "Foot_R",
+      "parent": "Shin_R",
+      "sprite": "Foot_R.png",
+      "order": 4,
+      "position": [
+        -0.08211,
+        0.18236
+      ],
+      "tip": [
+        -0.26637,
+        0.0287
+      ],
+      "pivot": [
+        0.77206,
+        0.84433
+      ]
+    },
+    {
+      "name": "UpperArm_L",
+      "parent": "Body",
+      "sprite": "UpperArm_L.png",
+      "order": 6,
+      "position": [
+        0.23679,
+        0.88364
+      ],
+      "tip": [
+        0.28806,
+        0.70857
+      ],
+      "pivot": [
+        0.38255,
+        0.85504
+      ]
+    },
+    {
+      "name": "Forearm_L",
+      "parent": "UpperArm_L",
+      "sprite": "Forearm_L.png",
+      "order": 5,
+      "position": [
+        0.27125,
+        0.72736
+      ],
+      "tip": [
+        0.32017,
+        0.51942
+      ],
+      "pivot": [
+        0.34155,
+        0.87899
+      ]
+    },
+    {
+      "name": "Thigh_L",
+      "parent": "Hips",
+      "sprite": "Thigh_L.png",
+      "order": 3,
+      "position": [
+        0.08652,
+        0.64676
+      ],
+      "tip": [
+        0.07301,
+        0.38514
+      ],
+      "pivot": [
+        0.45089,
+        0.88418
+      ]
+    },
+    {
+      "name": "Shin_L",
+      "parent": "Thigh_L",
+      "sprite": "Shin_L.png",
+      "order": 2,
+      "position": [
+        0.09668,
+        0.41204
+      ],
+      "tip": [
+        0.08863,
+        0.16341
+      ],
+      "pivot": [
+        0.51925,
+        0.88383
+      ]
+    },
+    {
+      "name": "Foot_L",
+      "parent": "Shin_L",
+      "sprite": "Foot_L.png",
+      "order": 4,
+      "position": [
+        0.09115,
+        0.18726
+      ],
+      "tip": [
+        0.26893,
+        0.0267
+      ],
+      "pivot": [
+        0.23507,
+        0.84463
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [
+      "UpperArm_R",
+      "Forearm_R"
+    ],
+    "armL": [
+      "UpperArm_L",
+      "Forearm_L"
+    ],
+    "legR": [
+      "Thigh_R",
+      "Shin_R",
+      "Foot_R"
+    ],
+    "legL": [
+      "Thigh_L",
+      "Shin_L",
+      "Foot_L"
+    ]
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "character": "lala",
+  "displayName": "Lala (oturan)",
+  "pixelsPerUnit": 640,
+  "seated": true,
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.13612
+      ],
+      "tip": [
+        0,
+        0.13612
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.13612
+      ],
+      "tip": [
+        0.00044,
+        0.85778
+      ],
+      "pivot": [
+        0.48177,
+        0.06541
+      ]
+    },
+    {
+      "name": "Head",
+      "parent": "Body",
+      "sprite": "Head.png",
+      "order": 20,
+      "position": [
+        0.00934,
+        0.84528
+      ],
+      "tip": [
+        0.00934,
+        1.42809
+      ],
+      "pivot": [
+        0.53438,
+        0.05611
+      ]
+    },
+    {
+      "name": "UpperArm_R",
+      "parent": "Body",
+      "sprite": "UpperArm_R.png",
+      "order": 6,
+      "position": [
+        -0.16491,
+        0.65976
+      ],
+      "tip": [
+        -0.39837,
+        0.26932
+      ],
+      "pivot": [
+        0.91479,
+        0.93558
+      ]
+    },
+    {
+      "name": "UpperArm_L",
+      "parent": "Body",
+      "sprite": "UpperArm_L.png",
+      "order": 6,
+      "position": [
+        0.15386,
+        0.64608
+      ],
+      "tip": [
+        0.40338,
+        0.26578
+      ],
+      "pivot": [
+        0.08409,
+        0.93622
+      ]
+    },
+    {
+      "name": "Forearm_R",
+      "parent": "UpperArm_R",
+      "sprite": "Forearm_R.png",
+      "order": 5,
+      "position": [
+        -0.33806,
+        0.28276
+      ],
+      "tip": [
+        -0.29997,
+        0.01271
+      ],
+      "pivot": [
+        0.46248,
+        0.85398
+      ]
+    },
+    {
+      "name": "Forearm_L",
+      "parent": "UpperArm_L",
+      "sprite": "Forearm_L.png",
+      "order": 5,
+      "position": [
+        0.34304,
+        0.27666
+      ],
+      "tip": [
+        0.30969,
+        0.00703
+      ],
+      "pivot": [
+        0.4911,
+        0.84465
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [
+      "UpperArm_R",
+      "Forearm_R"
+    ],
+    "armL": [
+      "UpperArm_L",
+      "Forearm_L"
+    ],
+    "legR": [],
+    "legL": []
+  }
+}

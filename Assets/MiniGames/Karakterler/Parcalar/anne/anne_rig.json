@@ -1,0 +1,128 @@
+{
+  "character": "anne",
+  "displayName": "Anne",
+  "pixelsPerUnit": 552,
+  "seated": false,
+  "bones": [
+    {
+      "name": "Hips",
+      "parent": "",
+      "sprite": "",
+      "order": 0,
+      "position": [
+        0,
+        0.0992
+      ],
+      "tip": [
+        0,
+        0.0992
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "Body",
+      "parent": "Hips",
+      "sprite": "Body.png",
+      "order": 10,
+      "position": [
+        0,
+        0.0992
+      ],
+      "tip": [
+        -0.01699,
+        1.61866
+      ],
+      "pivot": [
+        0.4821,
+        0.063
+      ]
+    },
+    {
+      "name": "UpperArm_R",
+      "parent": "Body",
+      "sprite": "UpperArm_R.png",
+      "order": 15,
+      "position": [
+        -0.16101,
+        0.85688
+      ],
+      "tip": [
+        -0.24887,
+        0.66395
+      ],
+      "pivot": [
+        0.7541,
+        0.76552
+      ]
+    },
+    {
+      "name": "UpperArm_L",
+      "parent": "Body",
+      "sprite": "UpperArm_L.png",
+      "order": 15,
+      "position": [
+        0.18682,
+        0.86594
+      ],
+      "tip": [
+        0.27649,
+        0.65851
+      ],
+      "pivot": [
+        0.2562,
+        0.7673
+      ]
+    },
+    {
+      "name": "Forearm_R",
+      "parent": "UpperArm_R",
+      "sprite": "Forearm_R.png",
+      "order": 14,
+      "position": [
+        -0.2524,
+        0.70108
+      ],
+      "tip": [
+        -0.33962,
+        0.45932
+      ],
+      "pivot": [
+        0.74049,
+        0.91359
+      ]
+    },
+    {
+      "name": "Forearm_L",
+      "parent": "UpperArm_L",
+      "sprite": "Forearm_L.png",
+      "order": 14,
+      "position": [
+        0.27047,
+        0.69055
+      ],
+      "tip": [
+        0.32974,
+        0.4409
+      ],
+      "pivot": [
+        0.27124,
+        0.90065
+      ]
+    }
+  ],
+  "chains": {
+    "armR": [
+      "UpperArm_R",
+      "Forearm_R"
+    ],
+    "armL": [
+      "UpperArm_L",
+      "Forearm_L"
+    ],
+    "legR": [],
+    "legL": []
+  }
+}
