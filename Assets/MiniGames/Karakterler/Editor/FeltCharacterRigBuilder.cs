@@ -69,6 +69,24 @@ namespace MiniGames.Karakterler.EditorTools
             Debug.Log("[Karakterler] " + built + " rig prefab'ı oluşturuldu → " + PrefabRoot);
         }
 
+        /// <summary>
+        /// Komut satırından (batchmode) sadece eksik prefab'ları üretir:
+        /// Unity.exe -batchmode -quit -projectPath . -executeMethod MiniGames.Karakterler.EditorTools.FeltCharacterRigBuilder.BuildMissingBatch
+        /// </summary>
+        public static void BuildMissingBatch()
+        {
+            int built = 0;
+            foreach (string json in FindRigFiles())
+            {
+                string id = Path.GetFileName(json).Replace("_rig.json", string.Empty);
+                if (File.Exists(PrefabPath(id))) continue;
+                if (Build(json)) built++;
+                else Debug.LogError("[Karakterler] Prefab üretilemedi: " + id);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Karakterler] Batch: " + built + " eksik rig prefab'ı oluşturuldu → " + PrefabRoot);
+        }
+
         private static void BuildMissingPrefabs()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;

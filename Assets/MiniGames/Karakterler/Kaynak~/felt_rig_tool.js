@@ -108,6 +108,46 @@ const CHARACTERS = {
     c.chains.armR = ['Hand_R']; c.chains.armL = ['Hand_L'];
     return c;
   })(),
+  // Büyük: baba ile aynı gövde/pantolon/el/ayak kalıbı, farklı (topuzlu, bantlı) kafa
+  buyuk: (() => {
+    const c = Object.assign({ src: 'buyuk.png', ppu: 500, display: 'Büyük' }, standardBody({
+      head: [960, 177], body: [966, 607],
+      legs: { names: ['Leg', 'Foot'], R: [[905, 800], [858, 958]], L: [[1030, 800], [1059, 958]] },
+      headOverlap: 18, footBehind: true, bootInset: 0.9,
+    }));
+    c.cutLegs = { pivotY: 690, crotchSearch: [700, 880], bodyOverlap: 22 };
+    c.parts.Leg_R.cut = true; c.parts.Leg_L.cut = true;
+    c.parts.Hand_R = { at: [773, 587], parent: 'Body', joint: { type: 'socket', into: 'Body', margin: 0.5 }, order: HUMAN_ORDER.Hand - 1 };
+    c.parts.Hand_L = { at: [1144, 582], parent: 'Body', joint: { type: 'socket', into: 'Body', margin: 0.5 }, order: HUMAN_ORDER.Hand - 1 };
+    c.chains.armR = ['Hand_R']; c.chains.armL = ['Hand_L'];
+    return c;
+  })(),
+  // Çocuk: abi1 ile aynı kalıp, saçsız kafa
+  cocuk: Object.assign({ src: 'cocuk.png', ppu: 660, display: 'Çocuk' }, standardBody({
+    head: [907, 179], body: [924, 505], armsInFront: true, shoulderMargin: 0.4,
+    upperArm: [[764, 454], [1085, 443]], forearm: [[746, 604], [1107, 597]],
+    legs: { names: ['Leg', 'Foot'], R: [[887, 781], [859, 956]], L: [[995, 780], [1026, 955]] },
+    headOverlap: 26,
+  })),
+  // Genç: abi*-zirh ile aynı kalıp (uyluk + baldır + ayak), çıplak kafa
+  genc: Object.assign({ src: 'genc.png', ppu: 540, display: 'Genç' }, standardBody({
+    head: [916, 158], body: [920, 440],
+    upperArm: [[755, 525], [1097, 498]], forearm: [[726, 652], [1136, 631]],
+    legs: { names: ['Thigh', 'Shin', 'Foot'], R: [[860, 661], [870, 818], [851, 971]], L: [[998, 661], [1018, 818], [1043, 970]] },
+    headOverlap: 30, hipMargin: 0.45,
+  })),
+  // Ofis: takım elbise; pantolon ayrı tek parça (ayak yok) → cutPants ile iki bacağa bölünür
+  ofis: (() => {
+    const c = Object.assign({ src: 'ofis.png', ppu: 520, display: 'Ofis Çalışanı' }, standardBody({
+      head: [875, 212], body: [878, 595],
+      upperArm: [[711, 540], [1053, 520]], forearm: [[657, 671], [1098, 639]],
+      legs: { names: ['Leg'], R: [[840, 900]], L: [[960, 900]] },
+      headOverlap: 26,
+    }));
+    c.cutPants = { at: [888, 881], pivotY: 832, crotchSearch: [780, 990], lift: 85 };
+    c.parts.Leg_R.cut = true; c.parts.Leg_L.cut = true;
+    return c;
+  })(),
   anne: {
     src: 'anne.png', ppu: 552, display: 'Anne',
     // Kolluklar (beyaz kabarık kol) elbiseyle tek parça: renk ile kesilir, altı doldurulur
@@ -451,8 +491,36 @@ function inpaint(layer, hole) {
   }
 }
 
-/** Baba: pantolonu kalçadan kesip iki bacak parçası çıkar; üst ucu kalça pivotu etrafında yuvarlat. */
+/** Baba/Büyük: pantolonu kalçadan kesip iki bacak parçası çıkar; üst ucu kalça pivotu etrafında yuvarlat. */
 function cutLegs(body, spec) {
+  const res = splitLegs(body, spec);
+  const W = body.w, H = body.h;
+  const py = spec.pivotY;
+  // gövde: kalça çizgisinin biraz altına kadar kalır (bacakların üst ucunu örter)
+  const yCut = py + spec.bodyOverlap;
+  for (let y = yCut; y < H; y++) for (let x = 0; x < W; x++) body.data[(y * W + x) * 4 + 3] = 0;
+  // kesik kenarı 2 px yumuşat
+  for (let x = 0; x < W; x++) for (let d = 1; d <= 2; d++) {
+    const k = (yCut - d) * W + x; if (body.data[k * 4 + 3]) body.data[k * 4 + 3] = Math.round(body.data[k * 4 + 3] * (d / 3 + 0.33));
+  }
+  return res;
+}
+
+/**
+ * Ofis: pantolon gövdeden ayrı tek parça (iki bacak üstte birleşik). Bacaklara bölünür ve
+ * gövdenin altına girecek kadar yukarı kaydırılır (lift px) ki gövdeyle pantolon arasındaki boşluk kapansın.
+ */
+function cutPants(img, lab, spec) {
+  const id = findComponentAt(img, lab, spec.at);
+  if (id < 0) throw new Error('pantolon bileşeni bulunamadı');
+  const pants = layerFromLabel(img, lab, id);
+  const res = splitLegs(pants, spec);
+  res.compId = id;
+  return res;
+}
+
+/** Birleşik pantolon katmanını apış noktasından ikiye ayırır (katmanı değiştirmez). */
+function splitLegs(body, spec) {
   const W = body.w, H = body.h;
   const runs = (y) => {
     const r = []; let s = -1;
@@ -482,13 +550,6 @@ function cutLegs(body, spec) {
     }
     legs['Leg_' + side] = { layer: L, pivot: hp.pivot };
   }
-  // gövde: kalça çizgisinin biraz altına kadar kalır (bacakların üst ucunu örter)
-  const yCut = py + spec.bodyOverlap;
-  for (let y = yCut; y < H; y++) for (let x = 0; x < W; x++) body.data[(y * W + x) * 4 + 3] = 0;
-  // kesik kenarı 2 px yumuşat
-  for (let x = 0; x < W; x++) for (let d = 1; d <= 2; d++) {
-    const k = (yCut - d) * W + x; if (body.data[k * 4 + 3]) body.data[k * 4 + 3] = Math.round(body.data[k * 4 + 3] * (d / 3 + 0.33));
-  }
   return { legs, crotch: [crotchX, crotchY] };
 }
 
@@ -516,6 +577,16 @@ function solveCharacter(name, cfg, srcDir) {
     const cl = cutLegs(parts.Body.layer, cfg.cutLegs);
     for (const [pn, v] of Object.entries(cl.legs)) { parts[pn] = { name: pn, spec: cfg.parts[pn], layer: v.layer, offset: [0, 0] }; extraPivot[pn] = v.pivot; }
   }
+  const extraOffset = {};
+  if (cfg.cutPants) {
+    const cp = cutPants(img, lab, cfg.cutPants);
+    for (const other of Object.values(parts)) if (other.compId === cp.compId) throw new Error(`${name}: pantolon bileşeni başka parçada kullanılmış`);
+    const lift = [0, -(cfg.cutPants.lift || 0)];
+    for (const [pn, v] of Object.entries(cp.legs)) {
+      parts[pn] = { name: pn, spec: cfg.parts[pn], layer: v.layer, offset: [0, 0] };
+      extraPivot[pn] = V.add(v.pivot, lift); extraOffset[pn] = lift;
+    }
+  }
   for (const p of Object.values(parts)) p.solid = p.layer.solidPoints();
 
   // 2) eklemleri çöz (ebeveyn önce). Hips sanal kemik.
@@ -532,8 +603,8 @@ function solveCharacter(name, cfg, srcDir) {
       const P = parts[pn]; const j = ps.joint;
       let pivot, offset;
       if (extraPivot[pn]) {
-        // önceden kesilmiş (baba bacağı): yerinde kalır
-        pivot = extraPivot[pn]; offset = [0, 0];
+        // önceden kesilmiş (baba bacağı yerinde kalır; ofis pantolonu gövdenin altına kaydırılır)
+        pivot = extraPivot[pn]; offset = extraOffset[pn] || [0, 0];
       } else if (j.type === 'fixed') {
         pivot = j.pivot; offset = [0, 0];
       } else if (j.type === 'head') {
@@ -900,4 +971,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { CHARACTERS, solveCharacter };
+module.exports = { CHARACTERS, solveCharacter, renderPose };

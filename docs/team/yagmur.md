@@ -16,7 +16,11 @@
 
 ## Çalışma Günlüğü / Notlar
 - **Keçe karakter rig'leri** (`Assets/MiniGames/Karakterler/`) — ortak karakter kütüphanesi, sahnesi yok.
-  - Hazır prefab'lar: `Karakterler/Prefabs/<karakter>_Rig.prefab` → `base, abi1, abi1-zirh, abi2, abi2-zirh, anne, baba, lala`.
+  - Hazır prefab'lar: `Karakterler/Prefabs/<karakter>_Rig.prefab` → `base, abi1, abi1-zirh, abi2, abi2-zirh, anne, baba, lala,
+    buyuk, cocuk, genc, ofis`.
+  - 2026-12-05: `buyuk, cocuk, genc, ofis` eklendi. `buyuk` = baba kalıbı (pantolon kalçadan kesildi, sadece eller),
+    `cocuk` = abi1 kalıbı (ppu 660 → ~1.22 m, abiden kısa), `genc` = zırhlı abi kalıbı (uyluk + baldır + ayak),
+    `ofis` = pantolon ayrı tek parça → `cutPants` ile iki bacağa bölündü ve gövdenin altına 85 px kaydırıldı (ayak yok).
     Sahneye sürükle-bırak yeterli; kök nokta ayak hizasında (lala için oturduğu yer), karakter `-Z`'ye (kameraya) bakar.
   - Kemik hiyerarşisi: `Hips > Body > Head / UpperArm_R > Forearm_R ...`, `Hips > Thigh_R > Shin_R > Foot_R`.
     Uzuvlar zincir halinde bağlı: üst kol dönünce ön kol, uyluk dönünce baldır/ayak birlikte döner (bağımsız kopmaz).
