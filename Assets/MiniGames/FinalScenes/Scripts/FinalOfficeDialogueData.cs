@@ -2,6 +2,21 @@ using UnityEngine;
 
 namespace MiniGames.FinalScenes
 {
+    public enum ToastKind
+    {
+        Corporate = 0,
+        CorporateUrgent = 1,
+        PersonalMessage = 2,
+        MissedCall = 3
+    }
+
+    public struct NotificationToast
+    {
+        public ToastKind Kind;
+        public string Sender;
+        public string Body;
+    }
+
     public struct CorporateQuestion
     {
         public string AppName;
@@ -9,6 +24,8 @@ namespace MiniGames.FinalScenes
         public string Badge;
         public string Prompt;
         public string[] Options;
+        /// <summary>Oyuncu bu soruyu işaretledikten hemen sonra ekrana düşen iş + ailevi/kişisel bildirimler.</summary>
+        public NotificationToast[] AfterAnswerToasts;
     }
 
     public struct ManagerLine
@@ -20,7 +37,8 @@ namespace MiniGames.FinalScenes
 
     /// <summary>
     /// Final sahnesi ("600 yıl sonra...") için tüm diyaloglar, plaza/angarya soruları,
-    /// üst üste yığılan bildirim metinleri ve gayipten gelen final sorusu.
+    /// sorulardan sonra ekrana yağan ailevi/kişisel sıkıntılar + kurumsal bildirimler,
+    /// oyundaki kahramanın kişiliğine göre masa eşyası düşünceleri ve gayipten gelen final sorusu.
     /// </summary>
     public static class FinalOfficeDialogueData
     {
@@ -78,6 +96,15 @@ namespace MiniGames.FinalScenes
                     "Aile gibiyiz",
                     "Çözüm odaklı",
                     "Sinerjik ve vizyoner"
+                },
+                AfterAnswerToasts = new NotificationToast[]
+                {
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.PersonalMessage,
+                        Sender = "Sevgilim • Mesaj",
+                        Body = "Bu akşam sinemaya gidelim demiştin, 19:45 seansı yaklaşıyor. Çıkabileceksin değil mi?"
+                    }
                 }
             },
             new CorporateQuestion
@@ -92,6 +119,21 @@ namespace MiniGames.FinalScenes
                     "Tabii, önceliğime aldım",
                     "Şu an üzerindeyim",
                     "Gün sonuna hazır"
+                },
+                AfterAnswerToasts = new NotificationToast[]
+                {
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.PersonalMessage,
+                        Sender = "Annem • Mesaj",
+                        Body = "Yavrum başım yine çok ağrıyor. Eve gelirken eczaneden ilacımı almayı unutma lütfen."
+                    },
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.Corporate,
+                        Sender = "Müdür • PlazaChat",
+                        Body = "2 dakikalık quick call müsait misin?"
+                    }
                 }
             },
             new CorporateQuestion
@@ -106,6 +148,21 @@ namespace MiniGames.FinalScenes
                     "Memnuniyetle",
                     "Ajandama aldım",
                     "Kesinlikle oradayım"
+                },
+                AfterAnswerToasts = new NotificationToast[]
+                {
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.PersonalMessage,
+                        Sender = "Kardeşim • Mesaj",
+                        Body = "Abi okuldan çıkış zili çaldı, kapının önündeyim. Beni almaya gelmiyor musun?"
+                    },
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.PersonalMessage,
+                        Sender = "Sevgilim • Mesaj",
+                        Body = "Mesajlarıma niye bakmıyorsun? Sinema salonunun önündeyim, film başlamak üzere…"
+                    }
                 }
             },
             new CorporateQuestion
@@ -120,6 +177,27 @@ namespace MiniGames.FinalScenes
                     "Tekrar taratıyorum",
                     "Aksiyona aldım",
                     "Kontrol edip dönüyorum"
+                },
+                AfterAnswerToasts = new NotificationToast[]
+                {
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.MissedCall,
+                        Sender = "Cevapsız Arama — Annem (2)",
+                        Body = "Eczane kapanmadan yetişebilecek misin yavrum? Ağrım hiç geçmedi…"
+                    },
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.PersonalMessage,
+                        Sender = "Kardeşim • Mesaj",
+                        Body = "Yağmur başladı abi, okulun önünde ıslanıyorum. Neredesin?"
+                    },
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.CorporateUrgent,
+                        Sender = "KPI & Yönetim Kurulu CC",
+                        Body = "Rapor_SON_FINAL_v4.xlsx hâlâ yüklenmedi. Direktörü CC’ye eklemeyi unutma."
+                    }
                 }
             },
             new CorporateQuestion
@@ -134,36 +212,46 @@ namespace MiniGames.FinalScenes
                     "Ekip için hazırım",
                     "Planıma ekledim",
                     "Sorun değil, bende"
+                },
+                AfterAnswerToasts = new NotificationToast[]
+                {
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.PersonalMessage,
+                        Sender = "Babam • Mesaj",
+                        Body = "Yine mi iş yerindesin? Akşam yemeğinde konuşacağız, seni bekliyoruz."
+                    },
+                    new NotificationToast
+                    {
+                        Kind = ToastKind.PersonalMessage,
+                        Sender = "Sevgilim • Mesaj",
+                        Body = "Biletleri iptal ettim. Bu akşam da yalnız dönüyorum."
+                    }
                 }
             }
         };
 
-        public static readonly string[] SpamToastTitles = new string[]
+        /// <summary>Son sorudan hemen sonra kırılma anında üst üste yağan final bildirimleri.</summary>
+        public static readonly NotificationToast[] FinalOverloadToasts = new NotificationToast[]
         {
-            "Müdür • PlazaChat",
-            "İK Bildirimi",
-            "Takvim Hatırlatıcı",
-            "KPI Paneli",
-            "Yönetim Kurulu CC",
-            "Onay Sistemi",
-            "Revize Takip",
-            "Otomatik E-posta",
-            "Paydaş Portalı",
-            "Mesai Sistemi"
-        };
-
-        public static readonly string[] SpamToastBodies = new string[]
-        {
-            "2 dakikalık quick call müsait misin?",
-            "KPI hedefin %14 yukarı güncellendi.",
-            "CC’deki direktörü eklemeyi unutmuşsun.",
-            "Rapor_SON_FINAL_v4_rev2.xlsx onay bekliyor.",
-            "Hafta sonu ufak bir sync atabilir miyiz?",
-            "Buna bir göz atabilir misin? Çok acil.",
-            "Mesai dışı izin talebin reddedildi.",
-            "Ekipte bu işi senden başka sahiplenen yok.",
-            "18 yeni okunmamış e-posta.",
-            "Sunum fontunu 11.5’ten 11’e çeker misin?"
+            new NotificationToast
+            {
+                Kind = ToastKind.PersonalMessage,
+                Sender = "Kardeşim • Mesaj",
+                Body = "Tamam abi, arkadaşın annesi bıraktı beni. Gelmene gerek kalmadı."
+            },
+            new NotificationToast
+            {
+                Kind = ToastKind.MissedCall,
+                Sender = "Annem • Mesaj",
+                Body = "Merak etme oğlum, komşudan rica ettim eczaneye gitti. Sen işini aksatma…"
+            },
+            new NotificationToast
+            {
+                Kind = ToastKind.CorporateUrgent,
+                Sender = "Müdür • PlazaChat",
+                Body = "Harikasın! Ekipte bu işi senden başka sahiplenen yok. Yarın 08:30 sync!"
+            }
         };
 
         public const string VoidQuestion = "Şu an ne yapıyorsun?";
@@ -177,6 +265,11 @@ namespace MiniGames.FinalScenes
         };
 
         public const string VoidPunchline = "Peki bunu neden yapıyorsun?";
+
+        // ------------------------------------------------------------------
+        // Oyundaki kahramanın kişiliğine göre masa eşyası iç sesleri
+        // (Hayvan sevgisi, şair/Sükuti ruhu, gizli müzik, anne şefkati, kardeş bağı)
+        // ------------------------------------------------------------------
 
         public static string GetSealThought()
         {
@@ -194,14 +287,39 @@ namespace MiniGames.FinalScenes
             return "Bütün bu gri masada bana gülümseyen tek şey bu küçük fok biblosu. Neden bilmem, ona bakınca biraz nefes alabiliyorum.";
         }
 
+        public static string GetWoodenHorseThought()
+        {
+            return "Küçük tahta bir at. Çocukluğumdan beri her taşındığımda koliden ilk bunu çıkarırım… Kır bir tayı hatırlatıyor nedense.";
+        }
+
+        public static string GetNotebookThought()
+        {
+            return "Şirket not defteri diye aldım ama arka sayfaları hep yarım kalmış şiir dizeleriyle dolu. Altına hep aynı takma adı yazıyorum: Sükuti.";
+        }
+
+        public static string GetPhotoThought()
+        {
+            return "Geçen yaz şehir dışındaki çiftlikte çektiğim fotoğraf… Atlar, köpekler, yeşil çayır. O gün telefonumu hiç açmamıştım.";
+        }
+
+        public static string GetHeadphonesThought()
+        {
+            return "Açık ofisin uğultusunu kesmek için takıyorum. Bazen sakin bir enstrümantal açıyorum, bazen hiçbir şey çalmıyor… sadece sessizlik.";
+        }
+
+        public static string GetPinboardThought()
+        {
+            return "Panoda kardeşimin çizdiği resim, bu akşamın sinema bileti notu ve annemin ilaç listesi… Hepsi tam gözümün önünde ama hâlâ yerimden kalkamadım.";
+        }
+
         public static string GetCoffeeThought()
         {
             int sageDone = PlayerPrefs.GetInt("sage_tea_done", 0);
             if (sageDone > 0)
             {
-                return "Karton bardaktaki kahve buz gibi olmuş. Aklıma nedense sıcak bir fincan adaçayı geldi…";
+                return "Karton bardaktaki kahve buz gibi olmuş. Yanındaki küçük adaçayı saksısına bakınca aklıma anneme demlediğim sıcak çay geldi…";
             }
-            return "Karton bardaktaki kahve buz gibi olmuş. Ne zaman aldığımı bile hatırlamıyorum.";
+            return "Karton bardaktaki kahve buz gibi olmuş. Yanındaki küçük adaçayı saksısına bile iki gündür su vermedim.";
         }
 
         public static string GetWindowThought()
@@ -211,7 +329,7 @@ namespace MiniGames.FinalScenes
 
         public static string GetClockThought()
         {
-            return "Saat 18:47. Mesai çoktan bitmiş ama kimsenin kalkmaya niyeti yok.";
+            return "Saat 18:47. Mesai çoktan bitmiş, kardeşim okuldan çıkalı olmuş ama kimsenin kalkmaya niyeti yok.";
         }
     }
 }
