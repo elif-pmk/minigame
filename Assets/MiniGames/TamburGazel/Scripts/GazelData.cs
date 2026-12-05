@@ -250,7 +250,7 @@ namespace MiniGames.TamburGazel
                     r.Reputation = "Merak";
                     r.Whisper = "Beyitler kapı kapı dolaştı; kimin için yazıldığını kimse çözemedi.\n"
                               + "Şehzade uzak bir yeri özlüyormuş derler.";
-                    r.LalaFinalLine = "Bırak merak etsinler şehzadem. Ne düşündüğü bilinmeyen lorda kimse kolay el kaldırmaz. "
+                    r.LalaFinalLine = "Bırak merak etsinler şehzadem. Ne düşündüğü bilinmeyen beye kimse kolay el kaldırmaz. "
                                     + "Özlemin, kalkanın olsun.";
                     break;
 
@@ -260,7 +260,7 @@ namespace MiniGames.TamburGazel
                     r.Whisper = "Satırlar dilden dile geçtikçe keskinleşti.\n"
                               + "Şehzade'nin satır aralarında bıçak varmış derler. Ağabeyi de duymuş.";
                     r.LalaFinalLine = "Bıçağı kınında taşımayı da öğreneceksin şehzadem... "
-                                    + "Ama iyi bilenmiş. Bir lordun elinde fena silah değil.";
+                                    + "Ama iyi bilenmiş. Bir beyin elinde fena silah değil.";
                     break;
 
                 default:
@@ -269,7 +269,7 @@ namespace MiniGames.TamburGazel
                     r.Whisper = "Gazel o gece dershaneden harem dairesine kadar elden ele geçti.\n"
                               + "Şehzade'nin gazeli haremde ağlatmış derler.";
                     r.LalaFinalLine = "Gözyaşı da bir kılıçtır şehzadem. Bugün haremi ağlatan kalem, yarın divanı yumuşatır. "
-                                    + "İyi bir lord bunu bilir.";
+                                    + "İyi bir bey bunu bilir.";
                     break;
             }
             return r;

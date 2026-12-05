@@ -15,7 +15,7 @@ MonoBehaviour:
   miniGameId: stable_animals
   displayName: "Ahır — Hayvanları Sev"
   ownerName: "Yalın"
-  description: "Chapter I'in açılışı: güneşli bir sabah ahırda atları, tayları, keçileri ve köpekleri sev, yem ver; çiftçiyi dinle. Sonra lord baban gelir: ders saati. (Zincir: Ahır → Tambur ve Gazel → Saklambaç)"
+  description: "Chapter I'in açılışı: güneşli bir sabah ahırda atları, tayları, keçileri ve köpekleri sev, yem ver; çiftçiyi dinle. Sonra bey baban gelir: ders saati. (Zincir: Ahır → Tambur ve Gazel → Saklambaç)"
   sceneName: Stable_Scene
   realm: 0
   worldPosition: {x: 0, y: 0, z: -28}

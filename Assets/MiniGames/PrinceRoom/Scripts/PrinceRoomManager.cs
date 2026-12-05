@@ -14,7 +14,7 @@ namespace MiniGames.PrinceRoom
     /// Her şey çalışma zamanında kurulur; sahnede sadece kamera ve bu bileşen vardır.
     /// Chapter II modları ("prince_room_mode" PlayerPrefs, açılışta okunup silinir):
     ///  - ch2_morning: "Altı yıl sonra" → ağabey kapıdan uyandırır → [E] Odadan çık → HaremWalk sabah rotası → Okçuluk.
-    ///  - ch2_night:   Lala "senden iyi lord olur" → yorgandaki ağabeyin eski yayı → [E] Yat → Kabus 2 (NightmarePalace).
+    ///  - ch2_night:   Lala "senden iyi bey olur" → yorgandaki ağabeyin eski yayı → [E] Yat → Kabus 2 (NightmarePalace).
     /// </summary>
     public class PrinceRoomManager : MonoBehaviour
     {
@@ -255,12 +255,12 @@ namespace MiniGames.PrinceRoom
             yield return new WaitForSeconds(1.8f);
             if (_mode == Mode.Ch2Night)
             {
-                // Chapter II sonu: baba ve büyük ağabey şafakta sefere çıkıyor; Lala'nın övgüsü (senaryo: "senden iyi lord olur").
+                // Chapter II sonu: baba ve büyük ağabey şafakta sefere çıkıyor; Lala'nın övgüsü (senaryo: "senden iyi bey olur").
                 _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
                     "“Baban da ağabeyin de şafakta yola çıkıyor. Saray bu gece erken sustu.”", 4.4f);
                 yield return new WaitForSeconds(4.6f);
                 _hud.ShowSubtitle(PrinceRoomHud.SpeakerLala +
-                    "“Kim ne derse desin, şehzadem… senden iyi lord olur. Ben bilirim.”", 4.4f);
+                    "“Kim ne derse desin, şehzadem… senden iyi bey olur. Ben bilirim.”", 4.4f);
                 yield return new WaitForSeconds(4.6f);
             }
             else
@@ -891,7 +891,7 @@ namespace MiniGames.PrinceRoom
             {
                 // Chapter I'deki iç sesin tekrarı (motif), ardından kardeş katli korkusu.
                 _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
-                    "<i>Lala “senden iyi lord olur” dedi. Neden sevinemedim ki?</i>", 5f);
+                    "<i>Lala “senden iyi bey olur” dedi. Neden sevinemedim ki?</i>", 5f);
                 yield return new WaitForSeconds(5.3f);
                 _hud.ShowSubtitle(PrinceRoomHud.SpeakerThought +
                     "<i>Bir gün babamın yerine ağabeyim geçecek. Geçince… bize ne yapacak?</i>", 4.6f);

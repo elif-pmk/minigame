@@ -18,7 +18,7 @@ Konumuz **istenmeyen miras**: ailemizden dolayı kendimize yüklediğimiz *köke
 |---|---|
 | Chapter I (çocukluk) | Yazıldı |
 | Chapter II (6 yıl sonra) | Yazıldı |
-| Yetişkinlik — lord olduktan sonrası | **Henüz yazılmadı, doldurulacak** |
+| Yetişkinlik — bey olduktan sonrası | **Henüz yazılmadı, doldurulacak** |
 | Final (yaşlılık rüyası, baba) + günümüz | Sadece ana fikir belli |
 
 ---
@@ -40,7 +40,7 @@ Kardeşleri ve yaşıtı saray çocuklarıyla (iç oğlanları / cariye çocukla
 
 ### Talim ve Sefere Çağrı
 
-Sonra büyük abimiz geliyor ve bizi talime götürüyor. Talimde çok büyük bir başarı sağlayamıyoruz (kasıtlı ıskalama mekaniği var), bu sebeple küçük olan abimiz bizi zorbalıyor. Mini game çıkışı ağlayıp zırlıyoruz biz de. O sırada Lala gelip bizi lord babamızın odasına çağırıyor. İmparator orada. Sefere çağırıyor bizi ve abimizi.
+Sonra büyük abimiz geliyor ve bizi talime götürüyor. Talimde çok büyük bir başarı sağlayamıyoruz (kasıtlı ıskalama mekaniği var), bu sebeple küçük olan abimiz bizi zorbalıyor. Mini game çıkışı ağlayıp zırlıyoruz biz de. O sırada Lala gelip bizi babamızın odasına çağırıyor. İmparator orada. Sefere çağırıyor bizi ve abimizi.
 
 ### Kabus 1
 
@@ -63,7 +63,7 @@ Osmanlı şehzadelerinin çoğu şair (mahlas sahibi) ve bestekârdı. Akşamlar
 
 Sonrasında ava gidiyoruz, burada av mini game'i var.
 
-Bölüm sonunda Lala bize "senden iyi lord olur" falan diyor.
+Bölüm sonunda Lala bize "senden iyi bey olur" falan diyor.
 
 ### Kabus 2
 

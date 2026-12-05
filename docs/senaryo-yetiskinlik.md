@@ -20,7 +20,7 @@
 
 > **"Seçilmeden yüklenen her sorumluluk istenmeyen bir mirastır."**
 
-Lordluk böyle bir mirastır. Kahramana kimse "ister misin?" diye sormadı. Ağabeyi öldü, babası kılıcı beline bağladı, Lala "senden iyi lord olur" dedi. Hepsi iyilikle, hepsi sevgiyle yapıldı. Mirası ağır yapan da bu: geri çevrilecek bir düşman yok, yalnızca seni seven insanlar var.
+Beylik böyle bir mirastır. Kahramana kimse "ister misin?" diye sormadı. Ağabeyi öldü, babası kılıcı beline bağladı, Lala "senden iyi bey olur" dedi. Hepsi iyilikle, hepsi sevgiyle yapıldı. Mirası ağır yapan da bu: geri çevrilecek bir düşman yok, yalnızca seni seven insanlar var.
 
 ### 1.2 Ana fikir: yük ve gölgesi
 
@@ -47,7 +47,7 @@ Yetişkinlik bölümü bu cümlenin açılımıdır. Kaygı da yem gibidir: bir 
 
 ### 1.4 Neyi söylemiyoruz
 
-- **Sorumluluk kötü değildir.** Kahraman iyi bir lord olabilir, halkını sevebilir, çocuklarına düşkün olabilir. Oyun onu lordluktan kaçmadığı için de, kaçmak istediği için de yargılamaz.
+- **Sorumluluk kötü değildir.** Kahraman iyi bir bey olabilir, halkını sevebilir, çocuklarına düşkün olabilir. Oyun onu beylikten kaçmadığı için de, kaçmak istediği için de yargılamaz.
 - **Babası kötü değildir.** O da aynı kılıcı kendi babasından aldı. Kimse ona da sormadı.
 - **Oyun bir cevap vermez.** Son soru ("Peki neden yapıyorsun?") cevapsız kalır. Bu belge de o soruyu cevaplamaya çalışmaz; yalnızca sorunun neden ağır geldiğini kurar.
 
@@ -71,84 +71,144 @@ Daha ayrıntılı bir "kaygı sistemi" fikri öneriler belgesindedir; bu üç ku
 
 ---
 
-## 2. Köprü: Chapter II'den Lordluğa
+## 2. Köprü: Chapter II'den Beyliğe
 
-Mevcut senaryo Chapter II'yi Lala'nın "senden iyi lord olur" sözüyle ve Kabus 2 ile bitiriyor. Kabus 2'nin oyundaki son satırı şu:
+Mevcut senaryo Chapter II'yi Lala'nın "senden iyi bey olur" sözüyle ve Kabus 2 ile bitiriyor. Kabus 2'nin oyundaki son satırı şu:
 
 > "Uyandım. Ağabeyim hala sağdı. Bundan utandım."
 
 Köprü bu utancın üstüne kurulur.
 
-### 2.1 CHAPTER III — Kılıç (kısa geçiş bölümü)
+> **Değişiklik notu (2026-12-05, kullanıcı kararı):** Bu bölüm baştan yazıldı. Eski taslakta ağabey yolda hummadan ölüyor, baba birkaç yıl sonra ölüyor ve beylik ölümle geçiyordu. Yeni karar: **baba sağ ama yaşlı ve yatalak**, beyliği sağlığında kahramana devreder; **ağabey bir ziyafette zehirlenir**; zehri kimin koyduğu **hiçbir zaman çözülmez** ve bütün Chapter III boyunca konuşulur. Muammanın ayrıntılı tasarımı: `docs/senaryo-zehir.md`. Konuşma verisi: `Assets/Story/Scripts/PoisonRumors.cs`.
 
-**Zaman:** Chapter II'den birkaç yıl sonra. Kahraman yirmilerinin başında.
+### 2.1 CHAPTER III — Şerbet ve Kılıç
 
-**Ağabeyin ölümü.** Sağ kalan ağabey ikinci bir seferden dönerken yolda hummadan ölür. Cenk meydanında değil, bir çadırda, sıradan bir hastalıktan. Kahraman onu öldürmedi, ölümünde hiçbir payı yok. Ama bir gece rüyasında onun yokluğunu görmüş ve uyanınca sağ olduğuna üzülmüştü. Haberi aldığında ilk hissettiği şey bir ferahlıktır; ikincisi o ferahlıktan duyduğu utanç. Bu utanç yetişkinlikteki bütün kâbusların mayasıdır.
+**Zaman:** Chapter II'den dört yıl sonra. Kahraman yirmilerinin başında.
 
-Haber sahnesi kısa tutulur. Kahraman ahırdadır (her zamanki gibi). Haberi getiren Lala'dır:
+**Aradaki yıllar (ara yazı, oynanmaz).** Baba ile ağabey Chapter II sonundaki seferden döner. Ağabey sağ, adı çıkmış; baba yorgun. Dönüşün ikinci kışı babaya **nüzul** isabet eder: sol yanı tutmaz, yataktan kalkamaz. Beyliği adı babada, işi ağabeyde yürür. Baba, ağabeyi **veliaht** ilan eder.
 
-> **Lala:** "Şehzadem… Ağabeyin yoldan dönemedi. Humma, dediler. Üç gün yatmış."
+**Veliahtlık ziyafeti.** Ağabeyin veliahtlığı için selamlıkta bir ziyafet verilir. Baba sedyeyle getirilir, sofranın başında yarım saat oturur, sonra kaldırılır. Sofrada herkes vardır: ağabey, kahraman, öz kardeş, Gülbahar Hatun'un iki oğlu, Alp Ağa, Turgut; perdenin ardında haremin hatunları. Şerbet tek güğümden dökülür. Veliahtın gümüş kadehini çeşnigir tadar; kahramanın bakır kadehini kimse tatmaz.
+
+Ağabey, çocukluktan beri yaptığı gibi, kahramanın önündekine uzanır:
+
+> **Ağabey:** "Seninki daha soğuk. Ver bakalım."
+
+Kadehleri değiştirir. Kahraman ses etmez; hiç etmemiştir. Biraz sonra sofradan kalkar ve ahıra gider. O gece Kır'ın yanında uyuyakalır.
+
+Ağabey gece yarısı karnını tutarak kalkar. Sabaha karşı ölür. Hekim yüksek sesle "yemekten dokundu" der; alçak sesle başka bir şey.
+
+**Haber.** Kahraman ahırdadır (her zamanki gibi). Haberi şafakta getiren Lala'dır:
+
+> **Lala:** "Şehzadem… Ağabeyin sabahı göremedi. Şerbet, dediler. Gece yarısı kıvranmış."
 > **Kahraman (iç ses):** *Nefesim genişledi. Sonra bunu fark ettim.*
-> **Lala:** "Baban seni divanda bekliyor. Üstünü başını silk."
+> **Lala:** "Bir şey sorulursa, bütün gece buradaydın. Burada mıydın?"
+> **Kahraman:** "…Buradaydım."
+> **Lala:** "İyi. Baban seni çağırıyor. Üstünü başını silk."
 
-"Üstünü başını silk" Chapter I'de babanın ahırda söylediği sözdür. Bu kez yas için değil, tören için söylenir.
+"Üstünü başını silk" Chapter I'de babanın ahırda söylediği sözdür. Bu kez yas için değil, tören için söylenir. Lala'nın "Burada mıydın?" sorusu, muammanın kahramana ilk dokunuşudur: Lala onu suçlamaz, korur; ama sorar.
 
-**Kılıç kuşanma.** Divan odası, babanın tahtının üstündeki sivri kemer. Baba yas tutmaya vakit ayırmaz; ya da ayıramaz. Kahramanın çocukken odasında duran tahta kılıcın gerçeğini beline bağlar. Chapter I'de şehzade o tahta kılıca bakıp şöyle demişti:
+Ferahlık ve arkasından gelen utanç yerinde kalır, hatta ağırlaşır. Kahraman onu öldürmedi. Ama bir gece rüyasında onun yokluğunu görmüş ve uyanınca sağ olduğuna üzülmüştü. Şimdi saray "onun işine yaradı" diye fısıldıyor ve kahraman bu fısıltıya içinden itiraz edemiyor: elleri temiz, ama gönlü o gece ne istemişti? Bu utanç yetişkinlikteki bütün kâbusların mayasıdır.
+
+**Kılıç kuşanma (divan, baba sedyede).** Divan odası, babanın tahtının üstündeki sivri kemer. Taht boştur. Baba iki ağanın taşıdığı sedyeyle getirilir ve tahtın **yanına** konur; tahta oturamaz. Yas tutmaya vakit ayırmaz; ya da ayıramaz. Kahramanın çocukken odasında duran tahta kılıcın gerçeğini beline bağlamak ister. Chapter I'de şehzade o tahta kılıca bakıp şöyle demişti:
 
 > "Babam bir gün bunu gerçeğiyle değiştirecek… istesem de, istemesem de."
 
 Sahne birinci şahıstan, tek bir etkileşimle oynanır:
 
-- Ekranda tek bir istem vardır: **[E] Kollarını kaldır.** Başka seçenek yoktur.
-- Oyuncu basarsa baba kılıcı bağlar.
-- Oyuncu **basmazsa** yirmi saniye sonra Lala arkadan yaklaşır ve kollarını o kaldırır: "Kaldır kollarını şehzadem. Baban bekliyor."
+- Kahraman sedyenin önünde diz çöker. Ekranda tek bir istem vardır: **[E] Kollarını kaldır.** Başka seçenek yoktur.
+- Oyuncu basarsa babanın sağ eli kılıcı uzatır, ama düğümü atamaz. Parmakları kuşağın üstünde durur. Lala eğilir, düğümü o atar.
+- Oyuncu **basmazsa** yirmi saniye sonra Lala arkadan yaklaşır ve kollarını o kaldırır: "Kaldır kollarını şehzadem. Baban bekliyor." Düğümü yine Lala atar.
 - İki durumda da sonuç aynıdır. Kılıç bağlanır.
 
 > **Baba:** "Ağır mı?"
 > **Kahraman:** "Değil, baba."
 > **Baba:** "Olur. Alışırsın. Ben de alıştım."
 
-Baba burada ilk ve son kez kendinden söz eder. Kahraman bunu o an duymaz; yıllar sonra hatırlar.
+Baba burada ilk kez kendinden söz eder. Kahraman bunu o an duymaz; yıllar sonra hatırlar.
 
-**Maliyet:** Küçük. `DivanRoom` mekânı hazır, tek etkileşimli bir sahne.
+Sonra baba başıyla tahtı gösterir. Kahraman oturur; kamera biraz alçalır (Chapter IV'teki divan sahnesinin ilk hali). Bir iç oğlanı şerbet getirir. Divandaki bütün gözler kadehe döner; kimse bir şey demez. Lala öne çıkar, kadehi alır, bir yudum içer, bekler, sonra geri verir:
 
-### 2.2 Babanın ölümü ve berat
+> **Lala:** "Soğuk olmuş. Buyurun beyim."
 
-Baba birkaç yıl daha lord kalır, kahraman veliahttır. Bu yıllar oynanmaz; bir ara yazıyla geçilir. Sonra baba yatağa düşer. Son konuşmaları küçük bir sahnedir ya da yalnızca kahramanın iç sesinden hatırlanır:
+Lala'nın ağzından ilk "beyim" budur. Oyuncu kadehi içmek zorunda değildir; [E] ile içerse divan bir nefes verir, içmezse kadeh tahtın yanında durur ve sahne yine biter.
+
+**Maliyet:** Küçük. `DivanRoom` mekânı hazır, tek etkileşimli bir sahne; sedye ve baba figürü (yatar hali) yeni.
+
+### 2.2 Babanın yatağı ve berat
+
+Baba ölmez. Arka odalardan birine taşınır; kahraman sabahları kapısına uğrar. Konuşmaları kısadır, babanın dili ağırdır, bazen kimin geldiğini karıştırır. İlk ziyarette şu geçer:
 
 > **Baba:** "Ambarın kapısını kapattırdın mı?"
 > **Kahraman:** "Kapattırdım, baba."
 > *(Kapattırmamıştım. Bakmamıştım bile. Odadan çıkınca koştum. Kapalıydı.)*
 
-Babanın son sözü budur. Bir nasihat değil, bir vasiyet değil, bir "aferin" hiç değil. Kahraman ömrünün sonuna kadar bunun bir sınav mı, bir güven mi, yoksa yalnızca hasta bir adamın aklına gelen son iş mi olduğunu bilemez. Akça kısrağı öldüren de açık kalmış bir ambar kapısıydı; kahraman bunu bilir, babasının bilip bilmediğini bilmez.
+Bir nasihat değil, bir vasiyet değil, bir "aferin" hiç değil. Kahraman bunun bir sınav mı, bir güven mi, yoksa yalnızca hasta bir adamın aklına gelen ilk iş mi olduğunu bilemez. Akça kısrağı öldüren de açık kalmış bir ambar kapısıydı; kahraman bunu bilir, babasının bilip bilmediğini bilmez. Baba yaşadıkça bu soruyu tekrar sorabilir; her seferinde aynı cevabı alır.
 
-İmparator'un beratı gelir. Kahraman lord olur. Çiftçi Hasan ona ilk kez "beyim" dediğinde kahraman arkasına döner; babasını arar.
+Kahraman bir kez zehri sorar. Babanın cevabı muammanın kuralıdır:
 
-### 2.3 Kimler nerede
+> **Baba:** "Kim yaptıysa yaptı. Sen içtiğine bak."
+> **Baba:** "Arayan bulur, oğul. Bulduğunu cezalandırmak zorunda kalır."
+
+Babanın sorturmamasının sebebi söylenmez, ama oyuncu hesaplayabilir: suçlu Gülbahar ise iki oğlunun annesini, Nigâr ise doğmamış çocuğunun annesini, kahraman ise son veliahdını cezalandırması gerekir. Baba cevabı istemez. **Cevap da bir mirastır; baba onu almayı reddeder ve oğluna cevapsız haliyle bırakır.**
+
+Haber İmparator'a gider. İmparator'un ulağı **berat** getirir: beylik sağlığında oğluna geçmiştir, İmparator onaylar. Beratın okunduğu gün çiftçi Hasan ona ilk kez "beyim" der; kahraman arkasına döner, babasını arar. Babası arka odada yatıyordur.
+
+### 2.3 Zehir muamması (sürekli konu)
+
+Zehir bir görev değildir. Görev panelinde hiç yazmaz, toplanan ipucu yoktur, sonunda bir sorgu ya da bir açıklama yoktur. Chapter III'ün her sahnesinde **arka planda** durur:
+
+- Kahraman nereye giderse gitsin biri konuşur: koridorda fısıltı, avluda yarım kalmış bir cümle, kahraman girince susan iki cariye.
+- Gözler beyin ne içtiğine gider. Her sofrada, her otağda, kadeh kimin elinden geliyor, herkes bakar.
+- Kimi **Gülbahar Hatun**'u (üvey kardeşlerin annesi), kimi **Nigâr Hatun**'u (babanın genç gözdesi, gebe), kimi **kahramanın kendisini** suçlar. Kimi Karaca Bey'in casusundan söz eder. Kesin bilgi hiçbir zaman gelmez.
+- Kahraman bir konuşmada en fazla bir iki soru sorabilir; hep bir kaçamak cevap alır.
+- Ağabey kahramanın kadehini almıştı. Zehir **kimin için** konmuştu, o da bilinmez.
+
+Şüpheliler, kim kimi suçluyor, satır satır konuşmalar ve kullanım kuralları: **`docs/senaryo-zehir.md`**.
+
+### 2.4 İlk sınav: Karaca Bey
+
+Yas bitmeden sınırdan haber gelir: komşu bey **Karaca Bey**, sarayın karışıklığından yararlanıp sınır ırmağını geçmiş, iki köyü yakmıştır. Yeni bey, kılıcı beline bağlandıktan birkaç hafta sonra, ilk kez sefere çıkar. Bu kez onu kimse çağırmaz; çağıran kendisidir.
+
+1. **Otağda harp meclisi** (`WarCouncil`, yapılıyor): beyin çadırı, ortada harita masası. Komutanlar: **Alp Ağa** (babaya hizmet etmiş yaşlı sipahi ağası), **Turgut** (genç akıncı başı), **Lala** ve bir keşif eri. Haritada çıkarım oyunu. Otağda zehirden açıkça söz edilmez; ama su getiren çocuğun önce kendisi içtiği görülür ve kenarda üç satır kamp konuşması duyulur (bkz. `senaryo-zehir.md` §7).
+2. **Meydan** (`Battlefield`, yapılıyor): Karaca Bey'e karşı savaş; önce komuta, sonra beyin kendi hücumu. Savaştan sonra kamp ateşlerinin başında beş satır konuşma (bkz. `senaryo-zehir.md` §7). Söylentinin yönü savaştan sonra kayar: bir kısmı Karaca'ya döner, bir kısmı kahramanı aklar ("Zehirci ön safa çıkmaz"), bir kısmı hiç değişmez.
+
+Savaş muammayı çözmez. Yalnızca bir süreliğine sesini kısar.
+
+**Temayla bağı.** Chapter III'te kahraman üç mirası birden alır: kılıcı (babasından), tahtı (ağabeyinden) ve **bir şüpheyi** (kimseden ve herkesten). İlk ikisini en azından eline verdiler. Üçüncüsünü kimse vermedi, kimse geri alamaz; ve kahraman onun gölgesini beslemeyi seçerse (kadehe bakmak, fısıltıyı dinlemek, kimseye güvenmemek) yük hafiflemez, yalnızca gölge büyür.
+
+### 2.5 Kimler nerede
 
 | Kişi | Yetişkinlikteki durumu |
 |---|---|
-| **Kahraman** | Lord. Otuzlarında (günün ana hali), sonra yaşlı. Evli, çocukları var. Hâlâ saman kokuyor. |
-| **Baba** | Öldü. "Aferin" demeden gitti. Kâbuslarda yüzü yok, yalnızca sesi ve gölgesi var (bkz. 5.3 Layık); finalde yüzü var. |
-| **Ağabeyler** | İkisi de öldü: biri Chapter II'den önce seferde, öteki hummadan. Kahraman ikisinin de yerinde oturuyor. |
-| **Anne** | Yaşlı, sağ. Başı hâlâ ağrıyor. Kahramanın lord olmadığı tek oda onun odası. |
-| **Küçük kardeş** | Büyüdü. Kahramanı seviyor. Ama saray onu "sıradaki" olarak görüyor; kahramanın çevresi onu uzak bir kaleye göndermesini istiyor. |
-| **Lala** | Çok yaşlı. Artık kahramanın çocuklarının lalası. Aynı cümleleri kuruyor. |
-| **Çiftçi Hasan** | Yaşlı; işi oğlu devraldı. Ahır kahramanın "Hasan Ağa" diyebildiği tek yer. |
+| **Kahraman** | Chapter III'te yirmilerinin başında yeni bey. Chapter IV'te otuzlarında (günün ana hali), sonra yaşlı. Evli, çocukları var. Hâlâ saman kokuyor. Kadehine hâlâ bakılıyor. |
+| **Baba** | **Sağ, yatalak** (nüzul). Beyliği sağlığında devretti; arka odada yatar, bazen kimin geldiğini karıştırır. "Aferin" demedi. Chapter IV'teki durumu **[Açık soru]** (bkz. 2.6). Kâbuslarda yüzü yok, yalnızca sesi ve gölgesi var (bkz. 5.3 Layık); finalde yüzü var. |
+| **Ağabeyler** | İkisi de öldü: büyüğü Chapter I'deki seferde, küçüğü (Chapter II'deki ağabey) veliahtlık ziyafetinde **zehirlenerek**. Kahraman ikisinin de yerinde oturuyor. |
+| **Gülbahar Hatun** | Babanın cariyelerinden; iki üvey kardeşin annesi. Ağabey oğullarını korkuturdu. Zehirle anılan ilk ad. Dik durur, ağlamaz; bu da aleyhine konuşulur. |
+| **Nigâr Hatun** | Babanın genç gözdesi. Chapter III'te gebe; çocuğu Chapter III sonunda ya da Chapter IV'ten önce doğar. Zehirle anılan ikinci ad. |
+| **Üvey kardeşler** | Gülbahar'ın iki oğlu (Chapter II koridorundaki fısıldaşanlar). Kahramanı açıkça suçlayan tek kişiler. Savaşta yanında dövüşürler. |
+| **Anne** | Yaşlı, sağ. Başı hâlâ ağrıyor. Otlardan anladığı için adı da fısıltıya karışır. Kahramanın bey olmadığı tek oda onun odası. |
+| **Küçük kardeş** | Büyüdü. Kahramanı seviyor; bir kez "sen yapmadın, değil mi?" diye sorar ve sorduğuna pişman olur. Saray onu "sıradaki" olarak görüyor; kahramanın çevresi onu uzak bir kaleye göndermesini istiyor. |
+| **Lala** | Chapter III'te yaşlı, beyin kadehini önce o tadar. Chapter IV'te çok yaşlı, kahramanın çocuklarının lalası. Aynı cümleleri kuruyor. |
+| **Çiftçi Hasan** | Chapter III'te ahırda; o gece kahramanı ahırda "gördüğünü" söyler. Sonra yaşlanır, işi oğlu devralır. Ahır kahramanın "Hasan Ağa" diyebildiği tek yer. |
+| **Alp Ağa, Turgut** | Ordunun iki başı: babanın yaşlı sipahi ağası ve genç akıncı başı. Chapter IV sofrasındaki "sipahi ağası" Alp Ağa olabilir. |
 | **Çocuklar** | Büyük oğul (9-10), kız (7), küçük oğul (5). Büyük oğul talimde kasıtlı ıskalıyor. |
 | **Hayvanlar** | Kır tay artık yaşlı bir at: kahramanın kendi atı Kır. Kır'ın bir tayı var. Aslan'la Karabaş'ın torunları avluda. |
 
-### 2.4 Köprüdeki açık sorular
+### 2.6 Köprüdeki açık sorular
 
-- **[Açık soru] Hangi ağabey seferde öldü?** Mevcut senaryo "artık tek abimiz var" diyor ama hangisinin öldüğünü söylemiyor. Sağ kalanın "O da senin gibi bi haltı beceremezdi" demesi, ölenin de beceriksiz sayıldığını düşündürüyor. Bu belge "sağ kalan ağabey" deyip geçiyor.
-- **[Açık soru] Sağ kalan ağabey nasıl ölüyor?** Burada humma önerildi (kahramanın suçu yok, ölüm kahramanca değil). Alternatifler öneriler belgesinde.
-- **[Açık soru] Baba "lord", üstünde "İmparator" var.** Chapter I'de imparator babanın odasında sefere çağırıyor. Bu belge kahramanın bir eyaletin lordu olduğunu, tahtın değil bir beyliğin mirasçısı olduğunu varsayıyor. Kardeş katli korkusu bu ölçekte "gelenek" olarak değil "çevrenin beklentisi" olarak işlendi.
+- **Karar: seferde ölen büyük ağabeydir** (oyun zincirinde böyle kuruldu, bkz. `docs/team/yalin.md`). Chapter II'deki tek ağabey büyümüş küçük ağabeydir; bu belgedeki "sağ kalan ağabey" odur.
+- **Karar (2026-12-05): Sağ kalan ağabey zehirlenerek ölür; kimin yaptığı hiçbir zaman çözülmez.** Eski öneri olan humma kaldırıldı. Ayrıntı `docs/senaryo-zehir.md`.
+- **Karar (2026-12-05): Baba ölmez, yatalak kalır ve beyliği sağlığında devreder.** "Babanın son sözü" sahnesi bir hasta ziyaretine dönüştü (2.2).
+- **[Açık soru] Chapter IV'te baba hâlâ sağ mı?** İki yol da belgeyle çalışır: (a) arka odada yatıyordur, kahraman sabah kâhyadan önce onun kapısına uğrar; Lala'nın "Baban görse…" cümlesi "göremez" anlamına döner. (b) Chapter III ile IV arasında, ara yazıda ölmüştür. Öneri: (a); sağ ama konuşamayan bir baba "aferin"in hiç gelmeyeceğini ölümden daha iyi anlatır.
+- **[Açık soru] Nigâr Hatun'un çocuğu oğlan mı, kız mı?** Oğlansa Chapter IV'teki "sıradaki" gerilimi bir kişi daha kalabalıklaşır.
+- **[Açık soru] Savaşın sonucu söylentiyi değiştirir mi?** Şu an söylenti yalnızca "savaştan önce / sonra" diye ikiye ayrıldı; yenilgi ya da galibiyet dalı yok.
+- **Karar: Baba "bey", üstünde "İmparator" var.** Kahraman bir eyaletin beyidir, tahtın değil bir beyliğin mirasçısıdır; berat İmparator'dan gelir. Kardeş katli korkusu bu ölçekte "gelenek" olarak değil "çevrenin beklentisi" olarak işlendi.
 - **[Açık soru] Kahramanın adı ve mahlası.** Hiçbir yerde adı geçmiyor. Bu belge de ad vermedi.
-- **[Açık soru] Chapter sırası.** Senaryoda Tambur ve Gazel Chapter II'nin rutini, ama yapılmış zincirde Chapter I'de (Ahır'dan sonra) oynanıyor. Yetişkinlikteki "Gece Tamburu" her iki sıralamayla da çalışır.
+- **Karar (2026-12-05): Tambur ve Gazel Chapter I'de kalır** (Ahır'dan sonra, Lala'nın odasında). `docs/senaryo.md` onu Chapter II'nin rutini olarak anlatıyor; geçerli olan zincirdeki sıradır. Chapter II'de ayrı bir Lala dersi yok. Yetişkinlikteki "Gece Tamburu" bu sırayla çalışır.
 
 ---
 
-## 3. CHAPTER IV — Lordun Bir Günü
+## 3. CHAPTER IV — Beyin Bir Günü
 
 Yetişkinlik tek bir gün olarak anlatılır. Bu gün oyunda bir kez oynanabilir ya da küçük değişikliklerle birkaç kez tekrarlanabilir (bkz. öneriler belgesi). Aşağıdaki akış "tam" haldir; bölüm 4'teki oyunlardan hangilerinin yapılacağına göre kısalır.
 
@@ -212,7 +272,7 @@ Herkes çekilir. Kahraman konağı dolaşır, kapıları kapatır, kandilleri s�
 
 ### Gece — Tambur (kaçamak, gizli)
 
-Yatmadan önce, oyuncu isterse, sandıktan tamburu çıkarır (bkz. 4.11 **Gece Tamburu**). Kimse duymamalıdır; bir lordun gece yarısı tambur çaldığı konuşulmamalıdır. Gazelin yarım kalmış beytine bir kelime ekler.
+Yatmadan önce, oyuncu isterse, sandıktan tamburu çıkarır (bkz. 4.11 **Gece Tamburu**). Kimse duymamalıdır; bir beyin gece yarısı tambur çaldığı konuşulmamalıdır. Gazelin yarım kalmış beytine bir kelime ekler.
 
 ### Uyku — Kâbus
 
@@ -240,7 +300,7 @@ Hepsinin yapılması beklenmiyor. Uzun liste **eğlence ölçütüyle** elendi v
   > 1. "Bu yıl sizden öşür alınmayacak." *(Gönül artar, Ambar azalır)*
   > 2. "Yarısını verin, yarısı gelecek yıla kalsın." *(ikisi de biraz)*
   > 3. "Öşür öşürdür. İmparator'un payı beklemez." *(Ambar artar, Gönül azalır)*
-- **Temayla bağı:** Yükün en çıplak hali. Hiçbir karar gölgesiz değildir. Oyuncu "iyi lord" olmaya çalıştıkça göstergelerin hiçbir zaman aynı anda dolmadığını görür.
+- **Temayla bağı:** Yükün en çıplak hali. Hiçbir karar gölgesiz değildir. Oyuncu "iyi bey" olmaya çalıştıkça göstergelerin hiçbir zaman aynı anda dolmadığını görür.
 - **Beslediği kaygı:** Kararların ağırlığı; halkı aç bırakmak.
 - **Çocuklukla yankı:** Chapter I'de babanın "Ders saati" dediği oda. Şimdi dersi veren yok.
 - **Zorluk / yapım:** Oyuncu için kolay (başarısızlık yok). Yapım **orta**: `DivanRoom` hazır, iş diyalog yazımı ve basit bir kaynak tablosunda.
@@ -260,7 +320,7 @@ Hepsinin yapılması beklenmiyor. Uzun liste **eğlence ölçütüyle** elendi v
 - **Oynanış:** Yığın dört çuvalı da çizgisine kadar doldurmaya **yetmez**. Bunu oyun söylemez; oyuncu üçüncü çuvalda fark eder. Hangisinin eksik kalacağına o karar verir. Tohumluğu eksik bırakırsan gelecek yıl daha az gelir; askeri eksik bırakırsan sofrada sipahi ağası susar.
 - **Hasan'ın sesi (hatıra, yalnızca ilk taşırmada):**
   > "Bir avuç yeter, şehzadem. Fazlası dokunur."
-- **Temayla bağı:** "Ölçüyü bilen biz olmalıyız" cümlesinin lord hali. Akça fazladan öldü; halk eksikten ölebilir. Ölçü ikisinin arasında, ve kimse yerini göstermez.
+- **Temayla bağı:** "Ölçüyü bilen biz olmalıyız" cümlesinin bey hali. Akça fazladan öldü; halk eksikten ölebilir. Ölçü ikisinin arasında, ve kimse yerini göstermez.
 - **Beslediği kaygı:** Halkı aç bırakmak.
 - **Çocuklukla yankı:** Ahırdaki yem kovası ve annenin ibriği. Aynı el hareketi.
 - **Zorluk / yapım:** Kolay. Yapım **küçük**: tek oda, dört hedef, basılı tutma mekaniği `SageTea`'de var.
@@ -282,7 +342,7 @@ Hepsinin yapılması beklenmiyor. Uzun liste **eğlence ölçütüyle** elendi v
 #### 4.5 Sofra (Ziyafet Oturma Düzeni)
 
 - **Mekanik:** Yer sofrası, çevresinde sekiz minder. Misafirler kapıda bekler; oyuncu birine bakıp **E** ile seçer, sonra bir mindere bakıp **E** ile oturtur. Her misafirin başının üstünde tek satırlık bir not belirir.
-- **Oynanış:** Kurallar çelişir. "Kadı efendi baş köşe ister." "Sipahi ağası kadının yanına oturmaz." "Ulak, lordun sağında olmalı." "Kardeşin, senin yanında otursun ister." "Kayınpederin, kardeşini sofranın ucunda görmek ister." Hepsini memnun eden bir düzen **yoktur**; en iyi düzende bir kişi küsmüş kalır. Oyuncu kimin küseceğini seçer.
+- **Oynanış:** Kurallar çelişir. "Kadı efendi baş köşe ister." "Sipahi ağası kadının yanına oturmaz." "Ulak, beyin sağında olmalı." "Kardeşin, senin yanında otursun ister." "Kayınpederin, kardeşini sofranın ucunda görmek ister." Hepsini memnun eden bir düzen **yoktur**; en iyi düzende bir kişi küsmüş kalır. Oyuncu kimin küseceğini seçer.
 - **Temayla bağı:** Saray entrikasının en küçük, en gündelik hali. Bir minder kadar küçük bir kararın bile gölgesi var.
 - **Beslediği kaygı:** Entrika; kardeşi korumak ile çevreyi yatıştırmak arasında kalmak.
 - **Çocuklukla yankı:** Saklambaç. O zaman kimin nerede saklandığını bulurdun; şimdi kimi nereye koyacağını.
@@ -467,7 +527,7 @@ Hangi kâbusun görüleceği, o gün Kapılar'da açık bırakılan kapıya bağ
 
 ### 5.3 Kâbus 4 — Layık (baba kâbusu: halkı mutlu et) — ÇEKİRDEK
 
-Lordluk döneminin ana kâbusu. Baba rüyaya girer ve şunu söyler:
+Beylik döneminin ana kâbusu. Baba rüyaya girer ve şunu söyler:
 
 > **Baba:** "Bana layık olamadın. Tahta layık olamadın."
 
@@ -617,7 +677,7 @@ Bir not daha: bu cümleyi ("Bana layık olamadın") gerçek baba hiç söylemedi
 
 ### 6.1 Yaşlılık
 
-Kısa bir uyanık sahne. Kahraman yaşlıdır. Lordluk oğluna geçmiştir ya da geçmek üzeredir. Sahne ahırda geçer: Chapter I'in açılışındaki ahır, aynı sabah ışığı. Kamera yavaş yürür, adım sallantısı ağırdır. Hayvanlar başkadır ama bölmeler aynıdır.
+Kısa bir uyanık sahne. Kahraman yaşlıdır. Beylik oğluna geçmiştir ya da geçmek üzeredir. Sahne ahırda geçer: Chapter I'in açılışındaki ahır, aynı sabah ışığı. Kamera yavaş yürür, adım sallantısı ağırdır. Hayvanlar başkadır ama bölmeler aynıdır.
 
 Oyuncu hayvanları sevebilir. Görev paneli Chapter I'deki cümleyi yazar: **"Hayvanları sev ve besle."** Sayaç yoktur.
 
@@ -751,7 +811,7 @@ Bu bölüm cevabı aramaz; yalnızca sorunun yükünü nereden aldığını not 
 |---|---|---|---|---|
 | **Ahır ve atlar** | Açılış: hayvanları sev, besle. "Arkamdan atlar kişnedi." | Şafak Sürüşü, Tay. "Kır yemini yedi mi?" | Boş Ahır: bakmadığın at kaybolur. | Yaşlılık sahnesi ve son rüyanın çıkmazı ahırdır. |
 | **Akça kısrak ve ölçü** | Fazla yemden can çekişir. "Ölçüyü bilen biz olmalıyız." | Ölçü (ambar). "Bir avuç yeter." | Kova: boşalmayan kova. | Baba ona **bir avuç** yem verir. Geçişte nefesi havalandırmaya döner. |
-| **Açık kalan kapı** | "Biri yem ambarının kapısını açık bırakmış." | Babanın son sözü. Kapılar oyunu. | Hangi kapı açıksa o kâbus. Layık'ta ambar tükenince babanın sesi aynı soruyu sorar. | Ofiste kapı yoktur. |
+| **Açık kalan kapı** | "Biri yem ambarının kapısını açık bırakmış." | Babanın hasta yatağından sorduğu soru (2.2). Kapılar oyunu. | Hangi kapı açıksa o kâbus. Layık'ta ambar tükenince babanın sesi aynı soruyu sorar. | Ofiste kapı yoktur. |
 | **Sivri kemer** | Akça'nın bölmesi, annenin odası, babanın tahtı aynı kemeri taşır. | Divan: kemerin altında oturan artık sensin. | Küçük Kılıç: kemerin altında oğlun. | Son rüyada bütün mekânlar kemerlerle birbirine bağlanır. |
 | **Örümcek** | Kabus 1: atların karabasanı. Kabus 2: kardeşleri avlayan ağabey. | Sofrada kardeşinin adı geçince susanlar. | Post (boş), Layık (boş tahtın gölgesi, mühür iplerinden ağ), Sekiz Ayak (sen). | Son rüyada örümcek yoktur. Yalnızca adım sesi. |
 | **Lala'nın "Aferin"i** | "Aferin şehzadem, böyle alt et hepsini." Ekran kenarı kararır. | Divan sonu: "Aferin beyim." Aşık Kemiği: istem senin elinde. | Layık: baba her başarıya bir cümle söyler, hiçbiri "aferin" değildir. Küçük Kılıç: Lala'nın sesi senin ağzından. | Son rüyada işleri tamamladıkça gelen, sahibi belirsiz "Aferin". Baba hiç demez. |
@@ -772,7 +832,7 @@ Bu bölüm cevabı aramaz; yalnızca sorunun yükünü nereden aldığını not 
 
 ## 9. Belgedeki Açık Sorular (özet)
 
-1. Seferde ölen hangi ağabeydi? Sağ kalan nasıl öldü?
+1. ~~Seferde ölen hangi ağabeydi? Sağ kalan nasıl öldü?~~ Karar: büyüğü seferde, küçüğü zehirle (kim yaptığı çözülmez; `docs/senaryo-zehir.md`). Yeni soru: Chapter IV'te baba sağ mı (bkz. 2.6)?
 2. Kahramanın bir adı ya da mahlası olacak mı?
 3. Yetişkinlik tek gün mü oynanacak, birkaç gün mü?
 4. Kardeşin akıbeti gösterilecek mi, yoksa bir gerilim olarak mı kalacak?

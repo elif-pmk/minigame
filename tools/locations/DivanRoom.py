@@ -1,4 +1,4 @@
-"""DivanRoom — Lord babanın kabul/divan odası (Chapter I sonu).
+"""DivanRoom — Bey babanın kabul/divan odası (Chapter I sonu).
 
 Uzun eksen Blender +Y: giriş (kapı) y=0'da, taht y~22.5'te.
 Salon iç ölçüsü 14 (x: -7..7) x 24 (y: 0..24), tavan 8 m, ortada kubbe (tepe ~16 m).

@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b100000100014b108b20000000000001, type: 3}
+  m_Name: Battlefield_Def
+  m_EditorClassIdentifier: 
+  miniGameId: battlefield
+  displayName: "Cenk Meydanı"
+  ownerName: "Yalın"
+  description: "Chapter III. Sınır ırmağında şafak: Karaca Bey ırmağı geçiyor. Yeni bey ilk savaşını komuta tepesinden yönetir; hat yarılınca kendisi de hücuma kalkabilir."
+  sceneName: Battlefield_Scene
+  realm: 0
+  worldPosition: {x: 46, y: 0, z: 46}
+  portalColor: {r: 0.62, g: 0.12, b: 0.10, a: 1}
+  interactRadius: 3.4

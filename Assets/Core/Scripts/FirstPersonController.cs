@@ -30,18 +30,22 @@ namespace Game.Core
 
         [Header("Yürüme Efekti (kafa sallanması)")]
         public bool headBobEnabled = true;
-        [Tooltip("Adımlarla yana sallanma genliği (metre).")]
-        public float headSwayAmount = 0.045f;
-        [Tooltip("Her adımdaki aşağı-yukarı iniş genliği (metre).")]
-        public float headBobAmount = 0.05f;
-        [Tooltip("Adımlarla kameranın yana yatma açısı (derece).")]
-        public float headRollDegrees = 1.1f;
+        [Tooltip("Adımlarla yana sallanma genliği (metre). Sarhoş hissi vermesin diye en fazla 0.012 uygulanır.")]
+        public float headSwayAmount = 0.008f;
+        [Tooltip("Her adımdaki aşağı-yukarı iniş genliği (metre, tepe-tepe).")]
+        public float headBobAmount = 0.025f;
+        [Tooltip("Adımlarla kameranın yana yatma açısı (derece). Sarhoş hissi vermesin diye en fazla 0.3 uygulanır.")]
+        public float headRollDegrees = 0f;
+
+        private const float MaxHeadSway = 0.012f;
+        private const float MaxHeadRoll = 0.3f;
 
         private float _yaw;
         private float _pitch;
         private float _verticalVelocity;
         private float _headBobPhase;
         private float _bobBlend;
+        private float _stepRate;
         private bool _inputLocked;
 
         public float Yaw => _yaw;
@@ -168,18 +172,21 @@ namespace Game.Core
 
             transform.position = pos;
 
-            // Yürüme efekti: adım ritminde yana sallanma + hafif yatma; durunca yumuşakça söner.
+            // Yürüme efekti: adım ritminde hafif aşağı-yukarı iniş; durunca / havadayken yumuşakça söner.
             bool walking = isGrounded && isMoving;
-            float targetBlend = walking ? (sprintHeld ? 1.45f : 1f) * moveAmount : 0f;
-            _bobBlend = Mathf.MoveTowards(_bobBlend, targetBlend, dt * (walking ? 4f : 3f));
+            float targetBlend = walking ? (sprintHeld ? 1.2f : 1f) * moveAmount : 0f;
+            _bobBlend = Mathf.Lerp(_bobBlend, targetBlend, 1f - Mathf.Exp(-(walking ? 6f : 8f) * dt));
             if (walking)
             {
-                // Bir tam faz (2π) = iki adım (sol + sağ).
-                _headBobPhase += dt * (sprintHeld ? 6.6f : 4.6f) * Mathf.PI * 0.5f * (0.6f + 0.4f * moveAmount);
+                // Bir tam faz (2π) = iki adım (sol + sağ). Tempo değişimi yumuşatılır (koşuya geçişte sıçrama olmasın).
+                float targetRate = (sprintHeld ? 6.6f : 4.6f) * Mathf.PI * 0.5f * (0.6f + 0.4f * moveAmount);
+                _stepRate = _stepRate <= 0f ? targetRate : Mathf.Lerp(_stepRate, targetRate, 1f - Mathf.Exp(-6f * dt));
+                _headBobPhase += dt * _stepRate;
             }
             else if (_bobBlend <= 0.001f)
             {
                 _headBobPhase = 0f;
+                _stepRate = 0f;
             }
 
             SyncCamera();
@@ -188,11 +195,19 @@ namespace Game.Core
         private void SyncCamera()
         {
             if (playerCamera == null) return;
-            float k = headBobEnabled ? _bobBlend : 0f;
-            float sway = Mathf.Sin(_headBobPhase) * headSwayAmount * k;                 // yana
-            float bobY = -Mathf.Abs(Mathf.Cos(_headBobPhase)) * headBobAmount * k       // her adımda aşağı-yukarı
-                         + headBobAmount * 0.5f * k;
-            float roll = -Mathf.Sin(_headBobPhase) * headRollDegrees * k;              // adımla birlikte yatma
+            float b = headBobEnabled ? _bobBlend : 0f;
+            // Başlarken/dururken yumuşak giriş-çıkış (smoothstep); 1 üstü (koşu) doğrusal devam eder.
+            float k = b < 1f ? b * b * (3f - 2f * b) : b;
+            // Dikey iniş adım frekansında: ayak basışında (faz 0, π) en alçak, ayak üstünde (π/2) en yüksek.
+            // s = sin² pürüzsüz; 1-(1-s)² ile tepe geniş, basış çukuru kısa ama yumuşak. Ortalama (5/8) çıkarılır.
+            // (Eski -|cos| tepede sivri kırılma yapıyordu.)
+            float s = Mathf.Sin(_headBobPhase);
+            s *= s;
+            float bobY = ((1f - (1f - s) * (1f - s)) - 0.625f) * headBobAmount * k;
+            // Yana sallanma ve yatma adım çiftinin frekansında, çok küçük ve üst sınırlı; koşuda büyümez.
+            float sideK = Mathf.Min(k, 1f);
+            float sway = Mathf.Sin(_headBobPhase) * Mathf.Min(headSwayAmount, MaxHeadSway) * sideK;
+            float roll = -Mathf.Sin(_headBobPhase) * Mathf.Min(headRollDegrees, MaxHeadRoll) * sideK;
 
             Quaternion yawRot = Quaternion.Euler(0f, _yaw, 0f);
             Vector3 offset = yawRot * new Vector3(sway, eyeHeight + bobY, 0f);

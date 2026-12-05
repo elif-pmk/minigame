@@ -10,7 +10,7 @@ namespace MiniGames.Stable
     /// AHIR — HAYVANLARI SEV (Chapter I açılışı).
     /// Güneşli bir sabah, çiftlik ahırı ve avlusu. Oyuncu atları, tayları, keçileri ve köpekleri sever;
     /// arka köşedeki yem kovasını alıp atlarla taylara yem verir. Bu sırada çiftçi konuşur ve fazla yemden
-    /// can çekişen Akça kısrağı gösterir. Konuşma bittikten bir süre sonra lord baba ve iki abi avluya yürüyerek gelir;
+    /// can çekişen Akça kısrağı gösterir. Konuşma bittikten bir süre sonra bey baba ve iki abi avluya yürüyerek gelir;
     /// oyuncu babanın yanına gidince baba "Ders saati." der, ekran kararır ve Tambur ve Gazel'e geçilir
     /// (hikâye zinciri: Ahır → Tambur ve Gazel → Saklambaç; en sonda hub'da oyuna girilen yere dönülür).
     /// Zorluk yok, başarısızlık yok; hedefler küçük (3 sevme + 2 besleme), kimse takılı kalmaz.
@@ -579,7 +579,7 @@ namespace MiniGames.Stable
             _middle.WalkTo(_middleSpot, 1.3f);
 
             PlaySfx(StableAudio.Nicker, 0.35f, 0.9f);
-            _hud.ShowBanner("Lord baban geldi", BannerColor, 3.2f);
+            _hud.ShowBanner("Baban geldi", BannerColor, 3.2f);
             UpdateObjective();
             yield return Say(_farmer, SpeakerFarmer + "Şehzadem! Avluya bak — beyim geliyor, abilerin de yanında!", 4.4f);
             _talking = false;
@@ -982,11 +982,11 @@ namespace MiniGames.Stable
                     break;
                 case Stage.FamilyArriving:
                 case Stage.GoToFather:
-                    title = "Lord babanın yanına git";
+                    title = "Babanın yanına git";
                     detail = "Avluda, abilerinle birlikte  •  " + DirHint(_father != null ? _father.transform.position : _fatherSpot);
                     break;
                 case Stage.FatherTalk:
-                    title = "Lord babanın yanına git";
+                    title = "Babanın yanına git";
                     detail = "Babanı dinle";
                     break;
                 default:

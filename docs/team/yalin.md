@@ -17,6 +17,8 @@
 | Tambur ve Gazel | `Assets/MiniGames/TamburGazel/` | `TamburGazel_Scene` | `MainWorld` | `(36, 0, 10)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Kabus — Ahırdaki Karabasan | `Assets/MiniGames/NightmareStable/` | `NightmareStable_Scene` | `DreamWorld` | `(-14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
 | Kabus — Kardeşleri Topla (sıcak-soğuk çubuklu) | `Assets/MiniGames/NightmarePalace/` | `NightmarePalace_Scene` | `DreamWorld` | `(14, 0, 14)` | Derleniyor, sahne hatasız açılıyor; oynanış elle test edilmedi |
+| Otağ — Savaş Masası (Chapter III; harita masasında çıkarım; Alp Ağa, Turgut, Lala, keşif eri) | `Assets/MiniGames/WarCouncil/` | `WarCouncil_Scene` | `MainWorld` | `(-46, 0, 40)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. Mühürde `ch3_war_*` anahtarlarını yazar → Battlefield |
+| Meydan — Karaca Bey'e Karşı (Chapter III; komuta + beyin kendi hücumu) | `Assets/MiniGames/Battlefield/` | `Battlefield_Scene` | `MainWorld` | `(46, 0, 46)` | Derleniyor (0 hata); Unity'de açılıp oynanmadı. `ch3_war_*` okur; sonda `ch3_battle_done`, `ch3_battle_outcome` (iyi/pahali/agir) yazar → şimdilik hub |
 
 ## Kısa Hatırlatma (Conflict Önleme)
 - Kendi mini-game'lerini mutlaka `Assets/MiniGames/<MiniGameAdi>/` klasörü altında geliştir.
@@ -76,7 +78,7 @@ göre bir `Stage` uygular (güneş yüksekliği/pusulası, renk, ortam, sis, Pos
 - **Ahır** (`Stable`): kart → "Hayvanları sev ve besle" (3 hayvan sev + yem kovasını alıp 2 at/tay besle) → oyuncu can çekişen
   Akça kısrağını görünce (~9.5 m bakış ya da 3 m yakınlık) çiftçi Hasan kendiliğinden yanına gelir: "Görüyorsun ya şehzadem… fazla
   yem yemiş zavallı." (bakmazsan ipucu, 60 sn sonra çiftçi yine gelir). Diyaloglarda yürüme yavaşlatılmaz → konuşmadan 20 sn sonra (hayvan görevi bitmediyse en fazla +45 sn)
-  lord baba ve iki abi avluya yürür → "Lord babanın yanına git" → baba: "Ders saati." → kararma → Tambur ve Gazel.
+  bey baba ve iki abi avluya yürür → "Babanın yanına git" → baba: "Ders saati." → kararma → Tambur ve Gazel.
 - **Tambur ve Gazel**: sonuç paneli / "Odadan Çık" / tekrar dene menüsü YOK. Gazel bitince Lala gazelin havasına göre konuşur,
   "Kardeşin kapının önünde seni bekliyor; saklambaç diye tutturmuş." → oyuncu kalkar, kapıya yürür → Mabeyn (lala → harem): kardeş
   Lala'nın kapısının önünde bekler, "Haremde saklambaç oynayalım!" deyip önden harem kapısına koşar → [E] Harem kapısı → Saklambaç.
@@ -158,7 +160,7 @@ abinin kapısının ardında Talimhane (giriş güney duvarında). Chapter I'de 
   PlayerPrefs: `divan_call_done` (0/1). Tab → hub (anahtar yazılmaz).
 - **Divan çıkışı**: `prince_room_mode`="ch2_night" bırakır ve akşam harem yürüyüşünü açar (`Route.ToPrinceRoom`). Yürüyüş
   bu anahtarı yalnızca okur: Lala "Baban da ağabeyin de şafakta yola çıkacak…", kardeş "Büyük ağabey sefere mi gidiyor? Döner, değil mi?".
-- **Şehzadenin Odası, gece** (`ch2_night`): Lala "Saray bu gece erken sustu." / "Kim ne derse desin… senden iyi lord olur." → kapı kapanır →
+- **Şehzadenin Odası, gece** (`ch2_night`): Lala "Saray bu gece erken sustu." / "Kim ne derse desin… senden iyi bey olur." → kapı kapanır →
   yorganın üstünde ağabeyin eski yayı ([E] Yayı al: "Ne bir not var, ne bir söz.") → [E] Yat → iç ses: "Neden sevinemedim ki?"
   (Chapter I'deki cümlenin tekrarı), kardeş katli korkusu ("Geçince… bize ne yapacak?", "Abin seni öldürecek. Saçma. …Değil mi?") →
   Kabus 2 (`NightmarePalace`).
@@ -168,6 +170,22 @@ abinin kapısının ardında Talimhane (giriş güney duvarında). Chapter I'de 
 - **Elif'in üç oyunu (Okçuluk, Kılıç, Domuz Kovalamacası) yalnızca hikâye modunda farklı davranır:** açılışta PlayerPrefs `story_chain`
   okunup silinir; "ch2" ise bitişte hub yerine zincirde sıradakine geçilir ve ağabey satırları çıkar. Hub portalından açılınca anahtar
   yoktur, oyunlar eskisi gibi `ReturnToHub` ile biter (görünüm/oynanış değişmedi). Elif'in bilgisine.
+
+## Chapter III (taslak)
+
+Hikâye: `docs/senaryo-yetiskinlik.md` §2 (2026-12-05'te yeniden yazıldı). Baba sağ ama yatalak (nüzul), beyliği sağlığında
+devreder; Chapter II'deki ağabey veliahtlık ziyafetinde şerbetten **zehirlenir** (kahramanın kadehini almıştı); kahraman bey olur;
+ilk sınavı sınır ırmağını geçen **Karaca Bey**: Otağ (`WarCouncil`) → Meydan (`Battlefield`), ikisi de yapılıyor.
+
+- **Zehir muamması:** `docs/senaryo-zehir.md`. Hiç çözülmez; görev değil, sürekli konu (fısıltı, ani sessizlik, kadehe bakış;
+  konuşma başına en fazla 1-2 soru, kaçamak cevap). Şüpheliler: Gülbahar Hatun, Nigâr Hatun, kahramanın kendisi, (yem) şerbetçi
+  Hüsnü ve Karaca'nın adamı.
+- **Kod:** `Assets/Story/Scripts/PoisonRumors.cs` (`Game.Story.PoisonRumors`, yalnızca statik veri, hiçbir sahneye bağlı değil):
+  `Lines(id, stage)`, `Random(id, stage)`, `Suspicion(id)` / `Suspicion(id, stage)`, `Deflect(id)`. Aşamalar `ch3_early`,
+  `ch3_war`, `ch3_after_war`. Kimlikler: `lala, anne, kardes, uvey_kardes, gulbahar, nigar, kahya, serbetci, harem_agasi, hasan,
+  alp_aga, turgut, asker, cariye, hekim, baba, ic_ses, kamp` (`kamp`: otağ için 3, savaş sonrası için 5 isimsiz satır).
+  Proje kopyasıyla `dotnet build` 0 hata.
+- `Assets/Story/` ortak bir klasör (MiniGames dışında); yalnızca hikâye verisi için.
 
 ## Mekân Modelleri (`Assets/Locations/`)
 Senaryodaki mekânlar Blender (`bpy`) scriptleriyle üretilir; kurallar ve çalıştırma: `tools/locations/README.md`.
@@ -216,7 +234,7 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
 - **Elif'le koordine edilecek:** Okçuluk, Kılıç ve Domuz Kovalamacası'na da görev paneli, kart ve kolaylaşan zorluk eklendi.
 
 ## Çalışma Günlüğü / Notlar
-- Senaryo metni: `docs/senaryo.md` (yetişkinlik/lordluk kısmı henüz yazılmadı).
+- Senaryo metni: `docs/senaryo.md` (yetişkinlik/beylik kısmı henüz yazılmadı).
 - `FirstPersonController` duvarlarla çarpışmıyor; iç mekânlı oyunlarım çarpışmayı kendi manager'larında çözüyor (`ResolvePlayerCollision`). İstenirse Core'a taşınabilir.
 - **Mekân görünümü ("karton" görünüm düzeltmesi, 2026-12-05):** kutulara otomatik kenar pahı, dünya ölçekli UV,
   `Assets/Locations/_Textures/` altında 11 döşenebilir doku ailesi (ahşap, taş, sıva, kumaş, çini, kiremit, saman, çim,

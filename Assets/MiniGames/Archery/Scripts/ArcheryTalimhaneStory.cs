@@ -8,7 +8,10 @@ using UnityEngine;
 namespace MiniGames.Archery
 {
     /// <summary>
-    /// Okçuluk İdmanı — YALNIZCA hikâye modunda (Chapter II, PlayerPrefs "story_chain" = "ch2"):
+    /// Okçuluk İdmanı — Talimhane sunumu. Hem hub'dan (portal) hem hikâyeden açılışta kullanılır:
+    /// hub modunda (<see cref="IsStory"/> false) yalnızca mekân + hedef yerleşimi + kuşluk ışığı kurulur (ağabey, yürüyüş ve
+    /// altyazı yorumları yok; mekân yüklenemezse bileşen kaldırılır ve Elif'in arenası kullanılır).
+    /// Hikâye modunda (Chapter II, PlayerPrefs "story_chain" = "ch2"):
     /// Elif'in ilkel küp arenası yerine Blender'da üretilmiş "Talimhane" mekânını yükler, Elif'in hedef tahtasını
     /// Talimhane'nin ilk hedef sehpasının yerine koyar (mekândaki sehpa gizlenir), oyuncu saray bahçesinden gelip güney
     /// kapısının içinden (MK_PlayerSpawn) atış çizgisine (MK_ArcheryStand) yürür (<see cref="WalkInRoutine"/>), sabah ışığı + LocationAtmosphere ortamını kurar ve ağabeyi yanda izlettirir (kısa altyazılarla yorum yapar).
@@ -30,6 +33,9 @@ namespace MiniGames.Archery
         private const string Speaker = "<color=#F2CF7A><b>Ağabeyin:</b></color> ";
 
         public bool UsesLocation { get; private set; }
+
+        /// <summary>Hikâye zincirinden mi gelindi (ağabey, yürüyüş, yorumlar). Hub'da false.</summary>
+        public bool IsStory { get; private set; } = true;
 
         private ArcheryMiniGameManager _manager;
         private Vector3 _origin;
@@ -69,8 +75,15 @@ namespace MiniGames.Archery
         // ------------------------------------------------------------------
         public static ArcheryTalimhaneStory Create(ArcheryMiniGameManager manager)
         {
+            return Create(manager, true);
+        }
+
+        /// <summary>storyMode false: hub sunumu (yalnızca mekân, hedef ve ışık).</summary>
+        public static ArcheryTalimhaneStory Create(ArcheryMiniGameManager manager, bool storyMode)
+        {
             ArcheryTalimhaneStory story = manager.gameObject.AddComponent<ArcheryTalimhaneStory>();
             story._manager = manager;
+            story.IsStory = storyMode;
             story.Build();
             return story;
         }
@@ -89,6 +102,7 @@ namespace MiniGames.Archery
         private void Build()
         {
             UsesLocation = TryLoadLocation();
+            if (!UsesLocation && !IsStory) return;   // hub + mekân yok: yönetici bileşeni kaldırır, Elif'in arenası kurulur
             SetupLighting();
 
             if (UsesLocation)
@@ -96,8 +110,11 @@ namespace MiniGames.Archery
                 _standPos = B(BlenderStand);
                 _targetPos = B(BlenderTarget1);
                 PlaceElifTarget();
-                Vector3 watch = B(BlenderBrotherWatch);
-                _brother = ArcheryStoryBrother.Create(transform, watch, _standPos);
+                if (IsStory)
+                {
+                    Vector3 watch = B(BlenderBrotherWatch);
+                    _brother = ArcheryStoryBrother.Create(transform, watch, _standPos);
+                }
             }
             else
             {
@@ -223,12 +240,12 @@ namespace MiniGames.Archery
             if (_brother != null) _brother.SetWatchTarget(_targetPos + Vector3.up * 1.6f, cam.transform);
         }
 
-        /// <summary>HUD kurulunca: alt ortada (yay gerilim çubuğunun üstünde) altyazı şeridi.</summary>
+        /// <summary>HUD kurulunca: alt ortada (tuş ipucu şeridinin üstünde) altyazı şeridi.</summary>
         public void AttachHud(RectTransform root)
         {
-            if (root == null) return;
+            if (root == null || !IsStory) return;
             RectTransform bar = TrainingHUDBuilder.CreatePanel("StorySubtitle", root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 122f), new Vector2(1180f, 56f), new Color(0.04f, 0.04f, 0.05f, 0.62f));
+                new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(1180f, 60f), new Color(0.06f, 0.04f, 0.02f, 0.62f));
             bar.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
             _subGroup = bar.gameObject.AddComponent<CanvasGroup>();
             _subGroup.alpha = 0f;
@@ -250,7 +267,7 @@ namespace MiniGames.Archery
         // ------------------------------------------------------------------
         public IEnumerator WalkInRoutine(GameObject[] hideWhileWalking)
         {
-            if (!UsesLocation || _cam == null) yield break;
+            if (!IsStory || !UsesLocation || _cam == null) yield break;
 
             if (hideWhileWalking != null)
             {
@@ -418,6 +435,7 @@ namespace MiniGames.Archery
         // ------------------------------------------------------------------
         public void SayIntro()
         {
+            if (!IsStory) return;
             Say("Altı yıldır aynı tahta. Bugün ortayı bul.");
             Say("Nefesini tut. Bırakırken kımıldama.");
         }
@@ -427,7 +445,7 @@ namespace MiniGames.Archery
             _roundsStarted++;
             _missStreak = 0;
             if (_brother != null) _brother.SetFacingPlayer(false);
-            if (_roundsStarted <= 1) return;
+            if (_roundsStarted <= 1 || !IsStory) return;
             ClearSubtitles();
             Say(Pick("retry", "Bir tur daha. Bu sefer düşünerek at.", "Baştan. Acele etme.", "Topla oklarını. Yeniden."));
         }
@@ -475,7 +493,7 @@ namespace MiniGames.Archery
                 line = Pick("good", "Hah. Elin titremeyince oluyor işte.", "İyi. Bir daha yap da tesadüf olmadığını görelim.");
             }
 
-            if (arrowsRemaining <= 0) return; // son okta tur sonu paneli konuşur
+            if (arrowsRemaining <= 0) return; // son okta tur sonu sözleri (OnRoundFinished) konuşur
             ClearSubtitles();
             Say(line);
         }
@@ -484,6 +502,10 @@ namespace MiniGames.Archery
         {
             ClearSubtitles();
             if (_brother != null) _brother.SetFacingPlayer(true);
+            if (!IsStory) return;
+            // Eskiden tur sonu panelinde yazan iki söz artık ağabeyin ağzından altyazıyla gelir (panel yok).
+            Say("Yine ortayı bulamadın. Derdin yay değil, elin titriyor.");
+            Say("Bırak şu yayı. Kılıcını al, kum avluya gel.");
         }
 
         /// <summary>[E] ile kum avluya geçilirken: ağabey halkaya doğru yürür, kamera o yana döner (kararma sürerken).</summary>
@@ -498,6 +520,11 @@ namespace MiniGames.Archery
         public Vector3 MissLanding(Vector3 boardPoint)
         {
             // Iskalanan ok tahtanın birkaç metre gerisinde avlu toprağına saplanır.
+            if (!UsesLocation)
+            {
+                boardPoint.z = 2.95f;   // Elif'in arenası: arkadaki ahşap siper
+                return boardPoint;
+            }
             Transform board = _manager.target != null ? _manager.target.BoardTransform : null;
             Vector3 fwd = board != null ? board.forward : _fwd;
             fwd.y = 0f;

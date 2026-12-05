@@ -12,7 +12,7 @@
 
 ### A1. Örümceğin sahibi değişsin: "ağabey" değil, "sıradaki"
 
-**Gerekçe:** Senaryoda örümcek ağabeyin tasviri. Ağabey öldükten sonra motif ya biter ya da anlamını genişletir. Öneri: örümcek aslında belli bir kişi değil, mirasın sıradaki sahibinin kardeşlerinin gözündeki halidir. Çocukken ağabeydi; lord olunca sen olursun. Bu, yetişkinlik belgesindeki "Post" ve "Sekiz Ayak" kâbuslarının dayanağıdır ve Chapter II'deki "abin seni öldürecek" cümlesini geri ödetir.
+**Gerekçe:** Senaryoda örümcek ağabeyin tasviri. Ağabey öldükten sonra motif ya biter ya da anlamını genişletir. Öneri: örümcek aslında belli bir kişi değil, mirasın sıradaki sahibinin kardeşlerinin gözündeki halidir. Çocukken ağabeydi; bey olunca sen olursun. Bu, yetişkinlik belgesindeki "Post" ve "Sekiz Ayak" kâbuslarının dayanağıdır ve Chapter II'deki "abin seni öldürecek" cümlesini geri ödetir.
 **Maliyet:** Küçük-orta. "Sekiz Ayak" mevcut `NightmarePalace` sahnesinin ters çevrilmiş halidir. Kabul edilmezse o iki kâbus düşer, zincir "Layık, Final" ile de çalışır (Layık'ta gölgenin bacaklarının çoğalması yalnızca bir görsel olarak kalır).
 
 ### A2. Babanın son rüyadaki tek sözü bir soru olsun: "Neye?"
@@ -30,12 +30,12 @@
 
 ### A4. Babanın ölüm döşeğindeki son sözü gündelik olsun: "Ambarın kapısını kapattırdın mı?"
 
-**Gerekçe:** Büyük bir vasiyet ya da geç gelen bir övgü temayı çözer; çözmemeli. Gündelik bir iş sorusu hem lordluğun ne olduğunu (hiç bitmeyen kapılar) hem de Akça'nın ölümünü (açık kalan kapı) tek cümlede bağlar. Kahraman bunun sınav mı güven mi olduğunu bilemez.
+**Gerekçe:** Büyük bir vasiyet ya da geç gelen bir övgü temayı çözer; çözmemeli. Gündelik bir iş sorusu hem bey olmanın ne olduğunu (hiç bitmeyen kapılar) hem de Akça'nın ölümünü (açık kalan kapı) tek cümlede bağlar. Kahraman bunun sınav mı güven mi olduğunu bilemez.
 **Maliyet:** Yazı; istenirse küçük bir sahne (Küçük).
 
 ### A5. Kahramanın adı olmasın; yalnızca mahlası olsun: "Seyis"
 
-**Gerekçe:** Senaryoda kahramanın adı hiç geçmiyor; herkes ona unvanıyla sesleniyor (şehzadem, beyim). Bu zaten temanın kendisi: adı değil, yükü var. Gazellerine attığı mahlas ise kendi seçtiği tek addır. "Seyis" (at bakıcısı) bir lordun kimseye söyleyemeyeceği bir mahlastır ve Gece Tamburu'nda sandığa giren beyitlerin altında durur.
+**Gerekçe:** Senaryoda kahramanın adı hiç geçmiyor; herkes ona unvanıyla sesleniyor (şehzadem, beyim). Bu zaten temanın kendisi: adı değil, yükü var. Gazellerine attığı mahlas ise kendi seçtiği tek addır. "Seyis" (at bakıcısı) bir beyin kimseye söyleyemeyeceği bir mahlastır ve Gece Tamburu'nda sandığa giren beyitlerin altında durur.
 **Alternatif mahlaslar:** "Çoban" (ağabeyin alayından), "Kır" (atının adı).
 **Maliyet:** Yazı. Tambur ve Gazel'in sonuç kartına bir satır eklenir (Küçük).
 
@@ -54,12 +54,12 @@
 
 ### A8. Sorumluluğun iyi yüzü en az bir kez görünsün
 
-**Gerekçe:** Oyun sorumluluğu kötü ilan etmemeli. Bunun için bir arzuhalin sonucu gerçekten iyi bitmeli: öşrünü affettiğin köyden bir kadın ertesi gün bir oğlak getirir ("Adını siz koyun beyim"). Kahraman o an sevinir ve bu sevinç gerçektir. Tema o zaman "lordluk kötü" değil, "bunu ben mi seçtim" olur.
+**Gerekçe:** Oyun sorumluluğu kötü ilan etmemeli. Bunun için bir arzuhalin sonucu gerçekten iyi bitmeli: öşrünü affettiğin köyden bir kadın ertesi gün bir oğlak getirir ("Adını siz koyun beyim"). Kahraman o an sevinir ve bu sevinç gerçektir. Tema o zaman "bey olmak kötü" değil, "bunu ben mi seçtim" olur.
 **Maliyet:** Yazı (Arzuhal Terazisi yapılıyorsa bir diyalog ve bir keçi figürü).
 
 ### A9. Yetişkinlik tek gün olsun; istenirse sonuna "on yıl sonra aynı gün" eklensin
 
-**Gerekçe:** Üç ayrı gün (genç lord, baba olmuş lord, yaşlı lord) içerik olarak üç katı iş. Tek gün yeter. Bütçe kalırsa aynı gün ikinci kez oynanır: aynı kâhya cümlesi, aynı yedi arzuhal sayısı, ama oyuncunun artık kaçamağa vakti **hiç** kalmaz (ikindi atlanır). Tekrarın kendisi anlatır.
+**Gerekçe:** Üç ayrı gün (genç bey, baba olmuş bey, yaşlı bey) içerik olarak üç katı iş. Tek gün yeter. Bütçe kalırsa aynı gün ikinci kez oynanır: aynı kâhya cümlesi, aynı yedi arzuhal sayısı, ama oyuncunun artık kaçamağa vakti **hiç** kalmaz (ikindi atlanır). Tekrarın kendisi anlatır.
 **Maliyet:** Tek gün: yetişkinlik belgesindeki sekiz çekirdek oyun (yaklaşık dört hafta; en dar haliyle altı oyun, yaklaşık üç hafta). İkinci gün: Küçük (yeni içerik yok, akış ayarı).
 
 ### A10. Kesilebilecek sahneler
@@ -208,7 +208,7 @@ Bunların hiçbiri uygulanmadı. Hepsi isteğe bağlı; yetişkinlik bölümü b
 
 ### C4. Chapter II'de Lala'nın övgüsünden sonra aynı iç ses
 
-**Gerekçe:** Lala "senden iyi lord olur" dediğinde kahramanın iç sesi Chapter I'i tekrarlasın: "Neden sevinemedim ki?" Üçüncü tekrar yetişkinlikte, yedi arzuhalden sonra gelir. Üç kez söylenen bir cümle motif olur.
+**Gerekçe:** Lala "senden iyi bey olur" dediğinde kahramanın iç sesi Chapter I'i tekrarlasın: "Neden sevinemedim ki?" Üçüncü tekrar yetişkinlikte, yedi arzuhalden sonra gelir. Üç kez söylenen bir cümle motif olur.
 **Maliyet:** Yazı (Chapter II sahnesi yapıldığında).
 
 ### C5. Kabus 2'nin son satırı korunsun
@@ -257,7 +257,7 @@ Kısa tutuldu. Her birinin yanında bu belgelerin varsaydığı cevap var.
 | 17 | Layık'ın sonunda babanın cümlesi "Yarın yine acıkacaklar." mı olsun, hiç konuşmasın mı? | Konuşsun | Layık |
 | 18 | Layık'ta babanın "Bana layık olamadın" cümlesini gerçek baba hiç söylemiş mi? Belge "söylemedi, kahramanın kafasındaki ses" diye varsayıyor. | Söylemedi | Layık, Final |
 | 11 | Kâbusu gün mü seçsin (B1, B3), sabit sıra mı olsun? | Sabit sıra; vakit kalırsa tek seçim | Kapılar |
-| 12 | Kahramanın eşi sahnede olacak mı? | Yok (yalnızca çocuklar ve anne) | Lordun günü |
+| 12 | Kahramanın eşi sahnede olacak mı? | Yok (yalnızca çocuklar ve anne) | Beyin günü |
 | 13 | Outro'dan sonra oyun kendini kapatsın mı (A12)? | Kapatsın | Outro |
 | 14 | Siyah ekranda atın nefesi bir kez duyulsun mu, tam sessizlik mi? | Tam sessizlik | Outro |
 | 15 | Tambur ve Gazel zincirde Chapter I'de mi kalacak? Senaryoda Chapter II rutini olarak geçiyor. | Olduğu yerde kalsın | Zincir sırası |

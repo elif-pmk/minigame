@@ -1,16 +1,19 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
-using TMPro;
 using Game.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 namespace MiniGames.SwordTraining
 {
+    /// <summary>
+    /// Kılıç İdmanı (Elif). Her iki modda da Talimhane'nin kum halkasında oynanır (<see cref="SwordTalimhaneStage"/>):
+    /// hub portalından açılınca karşıda talim kuklası, Chapter II hikâyesinde ağabey (<see cref="SwordTalimhaneStory"/>).
+    /// Zamanlama / yön / puan / kasıtlı ıskalama akışı Elif'in sürümüyle aynıdır; değişen yalnızca sunum:
+    /// tahta talim kılıcı, ağırlıklı savuruş, açık yerdeki parıltı (zamanlama işareti), sade arayüz (<see cref="SwordHud"/>),
+    /// sonuç paneli yerine kısa ara yazı. Mekân yüklenemezse eski arena kurulur.
+    /// </summary>
     public class SwordMiniGameManager : MonoBehaviour
     {
         public const string ArcherySceneName = "ArcheryTraining_Scene";
@@ -21,10 +24,10 @@ namespace MiniGames.SwordTraining
         public float baseCursorSpeed = 1.65f;
         public float speedIncreasePerStrike = 0.14f;
 
-        [Header("Zamanlama Çubuğu Bantları (0..1 Merkezden Uzaklık)")]
-        [Range(0.05f, 0.20f)] public float perfectHalfWidth = 0.11f;  // 10 Puan (Altın — kasıtlı ıskalama ile erişilemez)
-        [Range(0.20f, 0.45f)] public float goodHalfWidth = 0.30f;     // 7 Puan (Yeşil)
-        [Range(0.40f, 0.70f)] public float weakHalfWidth = 0.54f;     // 4 Puan (Sarı)
+        [Header("Zamanlama Bantları (0..1 Merkezden Uzaklık)")]
+        [Range(0.05f, 0.20f)] public float perfectHalfWidth = 0.11f;  // 10 Puan (kasıtlı ıskalama ile erişilemez)
+        [Range(0.20f, 0.45f)] public float goodHalfWidth = 0.30f;     // 7 Puan
+        [Range(0.40f, 0.70f)] public float weakHalfWidth = 0.54f;     // 4 Puan
 
         [Header("Kasıtlı Iskalama Ayarları (En Yüksek Puan Asla Alınamaz)")]
         public DeliberateMissConfig deliberateMissConfig = new DeliberateMissConfig
@@ -41,17 +44,14 @@ namespace MiniGames.SwordTraining
         public TrainingDummyVisual dummy;
         public Camera mainCamera;
 
+        /// <summary>Talimhane'de kuklanın oyuncuya uzaklığı (m); eski arenada Elif'in 2.6 m'si.</summary>
+        private const float DummyDistance = 2.0f;
+        private const float ArenaDummyDistance = 2.6f;
+
+        private SwordTalimhaneStage _stage;
         private SwordVisual _swordVisual;
         private AudioSource _audioSource;
-        private TrainingHUDRefs _hud;
-
-        // Kılıç özel HUD elemanları
-        private GameObject _timingWidgetRoot;
-        private TextMeshProUGUI _directionPromptText;
-        private RectTransform _timingTrackRect;
-        private RectTransform _timingCursorRect;
-        private Image _timingCursorImage;
-        private RectTransform _ghostPressedMarkerRect;
+        private SwordHud _hud;
 
         // Oyun durumu
         private readonly DeliberateMissEvaluator _missEvaluator = new DeliberateMissEvaluator();
@@ -69,7 +69,6 @@ namespace MiniGames.SwordTraining
         private float _cursorPos;       // -1 .. +1
         private float _cursorDir = 1f;
         private float _cursorSpeed;
-        private float _feedbackTimer;
         private float _cursorSlipLerpTimer;
         private float _cursorSlipFrom;
         private float _cursorSlipTo;
@@ -79,110 +78,75 @@ namespace MiniGames.SwordTraining
         private static readonly float[] CursorSpeedByLevel = { 1f, 0.78f, 0.6f, 0.45f };
         private int _assistLevel;
         private bool _gameStarted;
-        private RectTransform _bandGoodRect;
-        private RectTransform _bandWeakRect;
-        private const float TrackWidth = 680f;
+        private string _lastControls;
 
-        /// <summary>Kolaylaştırma seviyesiyle genişleyen yeşil (İyi) bölge.</summary>
+        /// <summary>Kolaylaştırma seviyesiyle genişleyen "iyi" bölge.</summary>
         private float EffectiveGoodHalfWidth => Mathf.Min(0.62f, goodHalfWidth * (1f + 0.2f * _assistLevel));
 
-        /// <summary>Kolaylaştırma seviyesiyle genişleyen sarı (Sıyırdı) bölge.</summary>
+        /// <summary>Kolaylaştırma seviyesiyle genişleyen "sıyırdı" bölgesi.</summary>
         private float EffectiveWeakHalfWidth => Mathf.Min(0.86f,
             Mathf.Max(EffectiveGoodHalfWidth + 0.08f, weakHalfWidth * (1f + 0.17f * _assistLevel)));
 
         private IEnumerator Start()
         {
             _storyMode = ConsumeStoryFlag();
-            if (_storyMode) _storyDuel = SwordTalimhaneStory.Create(this); // Yalın: hikâyede Talimhane + rakip ağabey
+            _stage = SwordTalimhaneStage.Create();          // her iki modda Talimhane (yoksa eski arena)
+            _stage.SetupLighting(transform);
+            if (_storyMode) _storyDuel = SwordTalimhaneStory.Create(this, _stage); // Yalın: hikâyede rakip ağabey
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndSword();
             if (_storyDuel != null) _storyDuel.AfterCameraSetup(mainCamera);
             SetupAudio();
             BuildSwordHUD();
-            if (_storyDuel != null) _storyDuel.AttachHud(_hud.RootRect);
-            ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
+            if (_storyDuel != null) _storyDuel.AttachHud(_hud.Root);
+            _hud.BuildFade();
             StartNewRound();
             if (_storyDuel != null) _storyDuel.SayIntro();
+            else StartCoroutine(HubFadeIn());
 
             yield return MissionBriefing.ShowAndWait(
                 "KILIÇ İDMANI",
-                _storyDuel != null ? SwordTalimhaneStory.BriefingIntro : "Talim avlusunda kuklaya kılıç darbeleri vuruyorsun.",
+                _storyDuel != null
+                    ? SwordTalimhaneStory.BriefingIntro
+                    : "Talimhanenin kum halkasındasın; karşında saman doldurulmuş bir talim kuklası, elinde tahta kılıç.",
                 _storyDuel != null ? SwordTalimhaneStory.BriefingSteps(strikesPerRound) : new[]
                 {
-                    "Kuklada parlayan bölgeye bak: SOL, ÜST ya da SAĞ (sol üstteki GÖREV panelinde de yazar).",
-                    "Alttaki çubukta beyaz imleç gidip gelir; yeşil ya da altın bölgeye geldiğinde o yöne vur.",
-                    "Doğru yöne ve doğru anda vurursan daha çok puan alırsın. " + strikesPerRound + " darbeden sonra tur biter.",
-                    "Zorlanırsan dert etme: her yeni denemede imleç yavaşlar, bölgeler genişler."
+                    "Kuklanın bir yeri hafifçe parlar: SOL omuz, BAŞ (üst) ya da SAĞ omuz. Sol üstteki görev panelinde de yazar.",
+                    "Parıltı gelip gider. En parlak anında vur; alttaki ince çizgide pirinç baklava ortaya gelince.",
+                    strikesPerRound + " darbeden sonra talim biter; [E] ile bitirirsin ya da bir tur daha atarsın.",
+                    "Zorlanırsan dert etme: her yeni turda parıltı daha uzun sürer; bir süre sonra yanlış yön de affedilir."
                 },
                 GameInput.Hint(
-                    "Sol: A  •  Üst: W  •  Sağ: D  (Space / Sol tık: istenen yöne vurur)  •  Yeniden: R  •  Çıkış: Tab",
-                    "Sol: X  •  Üst: Y  •  Sağ: B  (A: istenen yöne vurur)  •  Yeniden (tur bitince): Y  •  Çıkış: View"));
+                    "Vur: Sol tık / Space (açık yere)  •  Yön: A sol · W üst · D sağ  •  Bir tur daha: R  •  Çıkış: Tab",
+                    "Vur: RT / A (açık yere)  •  Yön: X sol · Y üst · B sağ  •  Bir tur daha (tur bitince): Y  •  Çıkış: View"));
 
             _gameStarted = true;
         }
 
+        private IEnumerator HubFadeIn()
+        {
+            float t = 0f;
+            _hud.SetFade01(1f);
+            while (t < 0.9f)
+            {
+                t += Time.deltaTime;
+                _hud.SetFade01(1f - Mathf.Clamp01(t / 0.9f));
+                yield return null;
+            }
+            _hud.SetFade01(0f);
+        }
+
         /// <summary>
-        /// 3D Kılıç talim avlusunu ve kuklayı oluşturur. Editor aracı tarafından da çağrılabilir.
+        /// Talimhane yüklendiyse kuklayı (hikâyede ağabeyi) halkaya koyar; yüklenemediyse Elif'in arenasını kurar.
+        /// Editor aracı tarafından da çağrılabilir (o zaman sahne bilgisi yoktur: eski arena + kukla).
         /// </summary>
         public void BuildArenaHierarchyIfNeeded()
         {
             Transform arenaRoot = transform.Find("SwordArena_Root");
-            bool storyLocation = _storyDuel != null && _storyDuel.UsesLocation; // hikâyede arena yerine Talimhane
-            if (arenaRoot == null && !storyLocation)
+            bool useLocation = _stage != null && _stage.UsesLocation;
+            if (arenaRoot == null && !useLocation)
             {
-                GameObject rootGo = new GameObject("SwordArena_Root");
-                rootGo.transform.SetParent(transform, false);
-                arenaRoot = rootGo.transform;
-
-                Material sandMat = TrainingVisualUtils.CreateMaterial(new Color(0.64f, 0.56f, 0.40f), 0.10f);
-                Material stoneRingMat = TrainingVisualUtils.CreateMaterial(new Color(0.45f, 0.46f, 0.48f), 0.22f);
-                Material grassOuterMat = TrainingVisualUtils.CreateMaterial(new Color(0.22f, 0.38f, 0.19f), 0.12f);
-                Material woodMat = TrainingVisualUtils.CreateMaterial(new Color(0.35f, 0.22f, 0.11f), 0.20f);
-                Material ironMat = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.32f, 0.36f), 0.65f, 0.80f);
-                Material emberMat = TrainingVisualUtils.CreateMaterial(
-                    new Color(1f, 0.48f, 0.12f),
-                    0.3f,
-                    0f,
-                    new Color(1.8f, 0.62f, 0.12f));
-                Material bannerMat = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.30f, 0.56f), 0.24f);
-
-                // Dış Çim Alan
-                TrainingVisualUtils.CreatePart("OuterGrass", PrimitiveType.Cube, arenaRoot,
-                    new Vector3(0f, -0.26f, 0f), Vector3.zero, new Vector3(36f, 0.5f, 36f), grassOuterMat);
-
-                // Kum Talim Çemberi
-                TrainingVisualUtils.CreatePart("SandPit", PrimitiveType.Cylinder, arenaRoot,
-                    new Vector3(0f, 0.01f, 0f), Vector3.zero, new Vector3(9.6f, 0.04f, 9.6f), sandMat);
-
-                // Taş Çember Kenarlığı
-                for (int i = 0; i < 16; i++)
-                {
-                    float angle = (i / 16f) * Mathf.PI * 2f;
-                    Vector3 pos = new Vector3(Mathf.Cos(angle) * 5.0f, 0.16f, Mathf.Sin(angle) * 5.0f);
-                    TrainingVisualUtils.CreatePart("RingStone_" + i, PrimitiveType.Cube, arenaRoot,
-                        pos, new Vector3(0f, -angle * Mathf.Rad2Deg, 0f), new Vector3(0.42f, 0.32f, 1.85f), stoneRingMat);
-                }
-
-                // Arka Çit & Kılıç Standı
-                TrainingVisualUtils.CreatePart("BackFence_PostL", PrimitiveType.Cylinder, arenaRoot,
-                    new Vector3(-3.4f, 0.9f, 4.4f), Vector3.zero, new Vector3(0.20f, 0.9f, 0.20f), woodMat);
-                TrainingVisualUtils.CreatePart("BackFence_PostR", PrimitiveType.Cylinder, arenaRoot,
-                    new Vector3(3.4f, 0.9f, 4.4f), Vector3.zero, new Vector3(0.20f, 0.9f, 0.20f), woodMat);
-                TrainingVisualUtils.CreatePart("BackFence_Beam", PrimitiveType.Cube, arenaRoot,
-                    new Vector3(0f, 1.35f, 4.4f), Vector3.zero, new Vector3(7.0f, 0.16f, 0.16f), woodMat);
-
-                // Silah Rafı (Sağ Arka)
-                BuildWeaponRack(arenaRoot, new Vector3(2.85f, 0f, 2.35f), new Vector3(0f, -35f, 0f), woodMat, ironMat);
-
-                // Meşale Mangalları (Sol & Sağ)
-                BuildBrazier(arenaRoot, new Vector3(-2.65f, 0f, 2.1f), ironMat, emberMat);
-                BuildBrazier(arenaRoot, new Vector3(2.65f, 0f, -0.35f), ironMat, emberMat);
-
-                // Arka Sancak
-                TrainingVisualUtils.CreatePart("BannerPole", PrimitiveType.Cylinder, arenaRoot,
-                    new Vector3(-2.9f, 2.1f, 3.8f), Vector3.zero, new Vector3(0.11f, 2.1f, 0.11f), woodMat);
-                TrainingVisualUtils.CreatePart("BannerCloth", PrimitiveType.Cube, arenaRoot,
-                    new Vector3(-2.9f, 3.1f, 3.7f), Vector3.zero, new Vector3(0.75f, 1.6f, 0.05f), bannerMat);
+                BuildFallbackArena();
             }
 
             if (_storyDuel != null)
@@ -192,53 +156,80 @@ namespace MiniGames.SwordTraining
             }
             if (dummy == null)
             {
-                dummy = FindFirstObjectByType<TrainingDummyVisual>();
+                dummy = FindAnyObjectByType<TrainingDummyVisual>();
             }
+            Vector3 playerPos = _stage != null ? _stage.PlayerPos : new Vector3(0f, 0f, -2.05f);
             if (dummy == null)
             {
-                GameObject dummyGo = new GameObject("TrainingDummy");
+                GameObject dummyGo = new GameObject("TalimKuklasi");
                 dummyGo.transform.SetParent(transform, false);
-                dummyGo.transform.position = new Vector3(0f, 0f, 0.55f);
+                dummyGo.transform.position = _stage != null
+                    ? _stage.InFrontOfPlayer(useLocation ? DummyDistance : ArenaDummyDistance)
+                    : new Vector3(0f, 0f, 0.55f);
+                if (useLocation) dummyGo.transform.localScale = Vector3.one * _stage.Scale;
                 dummy = dummyGo.AddComponent<TrainingDummyVisual>();
             }
             dummy.BuildVisualsIfNeeded();
+            dummy.FacePoint(playerPos);
         }
 
-        private void BuildWeaponRack(Transform parent, Vector3 pos, Vector3 euler, Material woodMat, Material steelMat)
+        /// <summary>Elif'in kum talim çemberi (yalnızca Talimhane yüklenemezse). Renkler dönemine göre sadeleştirildi.</summary>
+        private void BuildFallbackArena()
         {
+            GameObject rootGo = new GameObject("SwordArena_Root");
+            rootGo.transform.SetParent(transform, false);
+            Transform arenaRoot = rootGo.transform;
+
+            Material sandMat = TrainingVisualUtils.CreateMaterial(new Color(0.60f, 0.49f, 0.36f), 0.08f);
+            Material stoneRingMat = TrainingVisualUtils.CreateMaterial(new Color(0.42f, 0.40f, 0.37f), 0.18f);
+            Material grassOuterMat = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.36f, 0.22f), 0.1f);
+            Material woodMat = TrainingVisualUtils.CreateMaterial(new Color(0.33f, 0.22f, 0.13f), 0.2f);
+            Material woodLight = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.45f, 0.28f), 0.2f);
+            Material bannerMat = TrainingVisualUtils.CreateMaterial(new Color(0.58f, 0.13f, 0.13f), 0.12f);
+            Material goldMat = TrainingVisualUtils.CreateMaterial(new Color(0.80f, 0.62f, 0.20f), 0.4f, 0.4f);
+
+            TrainingVisualUtils.CreatePart("OuterGrass", PrimitiveType.Cube, arenaRoot,
+                new Vector3(0f, -0.26f, 0f), Vector3.zero, new Vector3(36f, 0.5f, 36f), grassOuterMat);
+            TrainingVisualUtils.CreatePart("SandPit", PrimitiveType.Cylinder, arenaRoot,
+                new Vector3(0f, 0.01f, 0f), Vector3.zero, new Vector3(9.6f, 0.04f, 9.6f), sandMat);
+            for (int i = 0; i < 16; i++)
+            {
+                float angle = (i / 16f) * Mathf.PI * 2f;
+                Vector3 pos = new Vector3(Mathf.Cos(angle) * 5.0f, 0.1f, Mathf.Sin(angle) * 5.0f);
+                TrainingVisualUtils.CreatePart("RingStone_" + i, PrimitiveType.Cube, arenaRoot,
+                    pos, new Vector3(0f, -angle * Mathf.Rad2Deg, 0f), new Vector3(0.42f, 0.2f, 1.85f), stoneRingMat);
+            }
+            TrainingVisualUtils.CreatePart("BackFence_PostL", PrimitiveType.Cylinder, arenaRoot,
+                new Vector3(-3.4f, 0.9f, 4.4f), Vector3.zero, new Vector3(0.20f, 0.9f, 0.20f), woodMat);
+            TrainingVisualUtils.CreatePart("BackFence_PostR", PrimitiveType.Cylinder, arenaRoot,
+                new Vector3(3.4f, 0.9f, 4.4f), Vector3.zero, new Vector3(0.20f, 0.9f, 0.20f), woodMat);
+            TrainingVisualUtils.CreatePart("BackFence_Beam", PrimitiveType.Cube, arenaRoot,
+                new Vector3(0f, 1.35f, 4.4f), Vector3.zero, new Vector3(7.0f, 0.16f, 0.16f), woodMat);
+
+            // Tahta kılıç rafı
             GameObject rack = new GameObject("WeaponRack");
-            rack.transform.SetParent(parent, false);
-            rack.transform.position = pos;
-            rack.transform.eulerAngles = euler;
-
+            rack.transform.SetParent(arenaRoot, false);
+            rack.transform.position = new Vector3(2.85f, 0f, 2.35f);
+            rack.transform.eulerAngles = new Vector3(0f, -35f, 0f);
             TrainingVisualUtils.CreatePart("LegL", PrimitiveType.Cube, rack.transform,
-                new Vector3(-0.75f, 0.65f, 0f), Vector3.zero, new Vector3(0.12f, 1.3f, 0.45f), woodMat);
+                new Vector3(-0.75f, 0.65f, 0f), Vector3.zero, new Vector3(0.12f, 1.3f, 0.3f), woodMat);
             TrainingVisualUtils.CreatePart("LegR", PrimitiveType.Cube, rack.transform,
-                new Vector3(0.75f, 0.65f, 0f), Vector3.zero, new Vector3(0.12f, 1.3f, 0.45f), woodMat);
-            TrainingVisualUtils.CreatePart("BarLow", PrimitiveType.Cube, rack.transform,
-                new Vector3(0f, 0.32f, 0f), Vector3.zero, new Vector3(1.6f, 0.10f, 0.14f), woodMat);
+                new Vector3(0.75f, 0.65f, 0f), Vector3.zero, new Vector3(0.12f, 1.3f, 0.3f), woodMat);
             TrainingVisualUtils.CreatePart("BarHigh", PrimitiveType.Cube, rack.transform,
-                new Vector3(0f, 0.96f, 0f), Vector3.zero, new Vector3(1.6f, 0.10f, 0.14f), woodMat);
-
+                new Vector3(0f, 1.2f, 0f), Vector3.zero, new Vector3(1.6f, 0.1f, 0.12f), woodMat);
             for (int i = -1; i <= 1; i++)
             {
-                TrainingVisualUtils.CreatePart("SpareSword_" + (i + 1), PrimitiveType.Cube, rack.transform,
-                    new Vector3(i * 0.42f, 0.85f, -0.06f), new Vector3(8f, 0f, 0f), new Vector3(0.06f, 1.15f, 0.02f), steelMat);
+                TrainingVisualUtils.CreatePart("PracticeSword_" + (i + 1), PrimitiveType.Cube, rack.transform,
+                    new Vector3(i * 0.42f, 0.7f, -0.08f), new Vector3(8f, 0f, 0f), new Vector3(0.07f, 1.0f, 0.03f), woodLight);
             }
-        }
 
-        private void BuildBrazier(Transform parent, Vector3 pos, Material ironMat, Material emberMat)
-        {
-            GameObject b = new GameObject("Brazier");
-            b.transform.SetParent(parent, false);
-            b.transform.position = pos;
-
-            TrainingVisualUtils.CreatePart("Stand", PrimitiveType.Cylinder, b.transform,
-                new Vector3(0f, 0.55f, 0f), Vector3.zero, new Vector3(0.18f, 0.55f, 0.18f), ironMat);
-            TrainingVisualUtils.CreatePart("Bowl", PrimitiveType.Cylinder, b.transform,
-                new Vector3(0f, 1.14f, 0f), Vector3.zero, new Vector3(0.62f, 0.14f, 0.62f), ironMat);
-            TrainingVisualUtils.CreatePart("Embers", PrimitiveType.Sphere, b.transform,
-                new Vector3(0f, 1.24f, 0f), Vector3.zero, new Vector3(0.46f, 0.22f, 0.46f), emberMat);
+            // Sancak
+            TrainingVisualUtils.CreatePart("BannerPole", PrimitiveType.Cylinder, arenaRoot,
+                new Vector3(-2.9f, 2.1f, 3.8f), Vector3.zero, new Vector3(0.09f, 2.1f, 0.09f), woodMat);
+            TrainingVisualUtils.CreatePart("BannerRod", PrimitiveType.Cube, arenaRoot,
+                new Vector3(-2.9f, 3.95f, 3.72f), Vector3.zero, new Vector3(0.95f, 0.06f, 0.06f), goldMat);
+            TrainingVisualUtils.CreatePart("BannerCloth", PrimitiveType.Cube, arenaRoot,
+                new Vector3(-2.9f, 3.1f, 3.7f), Vector3.zero, new Vector3(0.75f, 1.6f, 0.04f), bannerMat);
         }
 
         private void SetupCameraAndSword()
@@ -255,9 +246,19 @@ namespace MiniGames.SwordTraining
                 camGo.AddComponent<AudioListener>();
             }
 
-            mainCamera.transform.position = new Vector3(0f, 1.78f, -2.05f);
-            if (dummy != null) mainCamera.transform.LookAt(dummy.DummyCenterWorld + new Vector3(0f, 0.12f, 0f));
-            mainCamera.fieldOfView = 56f;
+            Vector3 look = dummy != null
+                ? dummy.DummyCenterWorld + new Vector3(0f, 0.1f, 0f)
+                : (_stage != null ? _stage.InFrontOfPlayer(2.3f) + Vector3.up * 1.4f : new Vector3(0f, 1.5f, 0.55f));
+            if (_stage != null)
+            {
+                _stage.SetupCamera(mainCamera, look);
+            }
+            else
+            {
+                mainCamera.transform.position = new Vector3(0f, 1.78f, -2.05f);
+                mainCamera.transform.LookAt(look);
+                mainCamera.fieldOfView = 56f;
+            }
 
             GameObject swordGo = new GameObject("FirstPersonSword");
             _swordVisual = swordGo.AddComponent<SwordVisual>();
@@ -277,123 +278,9 @@ namespace MiniGames.SwordTraining
 
         private void BuildSwordHUD()
         {
-            _hud = TrainingHUDBuilder.BuildHUD(
-                "KILIÇ İDMANI",
-                "A (Sol) / W (Üst) / D (Sağ) / Yön Tuşları / X-Y-B  veya  Space / Sol Tık / A: Zamanlama Çubuğu Altın Bölgedeyken Vur  •  R / Y (tur bitince): Yeniden  •  Tab / View: Ana Dünyaya Dön",
-                "Ana Dünyaya Dön [Tab]",
-                StartNewRound,
-                ReturnToMainWorld);
-
-            // Zamanlama Çubuğu ve Yön İsteği Widget'ı
-            RectTransform container = TrainingHUDBuilder.CreatePanel(
-                "SwordTimingWidget",
-                _hud.RootRect,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 84f),
-                new Vector2(760f, 128f),
-                new Color(0.07f, 0.08f, 0.12f, 0.86f));
-            _timingWidgetRoot = container.gameObject;
-
-            _directionPromptText = TrainingHUDBuilder.CreateText(
-                "DirectionPrompt",
-                container,
-                "HEDEF BÖLGE: ÜST [W]  (veya Space / Sol Tık / A)",
-                25f,
-                FontStyles.Bold,
-                new Color(1f, 0.86f, 0.36f, 1f),
-                TextAlignmentOptions.Center,
-                new Vector2(0.5f, 1f),
-                new Vector2(0.5f, 1f),
-                new Vector2(0.5f, 1f),
-                new Vector2(0f, -14f),
-                new Vector2(720f, 38f));
-
-            // Zamanlama Rayı (Kırmızı taban = Iska)
-            _timingTrackRect = TrainingHUDBuilder.CreatePanel(
-                "TimingTrack_Miss",
-                container,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 22f),
-                new Vector2(680f, 40f),
-                new Color(0.68f, 0.17f, 0.18f, 0.95f));
-
-            float trackWidth = TrackWidth;
-
-            // Zayıf Bölge (Sarı - 4 Puan)
-            _bandWeakRect = TrainingHUDBuilder.CreatePanel(
-                "Band_Weak",
-                _timingTrackRect,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(trackWidth * weakHalfWidth, 40f),
-                new Color(0.86f, 0.64f, 0.14f, 0.96f));
-
-            // İyi Bölge (Yeşil - 7 Puan)
-            _bandGoodRect = TrainingHUDBuilder.CreatePanel(
-                "Band_Good",
-                _timingTrackRect,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(trackWidth * goodHalfWidth, 40f),
-                new Color(0.20f, 0.68f, 0.36f, 0.98f));
-
-            // Mükemmel Bölge (Altın - 10 Puan — kasıtlı ıskalama engeller!)
-            TrainingHUDBuilder.CreatePanel(
-                "Band_Perfect",
-                _timingTrackRect,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(trackWidth * perfectHalfWidth, 40f),
-                new Color(1f, 0.86f, 0.18f, 1f));
-
-            // Oyuncunun bastığı ilk noktayı gösteren soluk iz (sabotaj kaymasını görsel olarak belli eder)
-            _ghostPressedMarkerRect = TrainingHUDBuilder.CreatePanel(
-                "PressedGhostMarker",
-                _timingTrackRect,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(6f, 46f),
-                new Color(1f, 1f, 1f, 0.35f));
-            _ghostPressedMarkerRect.gameObject.SetActive(false);
-
-            // Hareketli Zamanlama İmleci
-            _timingCursorRect = TrainingHUDBuilder.CreatePanel(
-                "TimingCursor",
-                _timingTrackRect,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(10f, 54f),
-                Color.white);
-            _timingCursorImage = _timingCursorRect.GetComponent<Image>();
-
-            // Bant Puan Etiketleri
-            TrainingHUDBuilder.CreateText(
-                "BandLegend",
-                container,
-                "Kırmızı: Iska (0)   •   Sarı: Sıyırdı (4)   •   Yeşil: İyi (7)   •   Altın: Mükemmel (10)",
-                15f,
-                FontStyles.Normal,
-                new Color(0.76f, 0.80f, 0.86f, 1f),
-                TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 2f),
-                new Vector2(720f, 18f));
+            _hud = new SwordHud();
+            _hud.Build(strikesPerRound);
+            ApplyBandWidths();
         }
 
         public void StartNewRound()
@@ -419,12 +306,10 @@ namespace MiniGames.SwordTraining
 
             if (_hud != null)
             {
-                _hud.SummaryPanel.SetActive(false);
-                _hud.FeedbackGroup.alpha = 0f;
-            }
-            if (_timingWidgetRoot != null)
-            {
-                _timingWidgetRoot.SetActive(true);
+                _hud.HideCaption();
+                _hud.HideToast();
+                _hud.ResetPips();
+                _hud.SetTimingVisible(true);
             }
 
             PrepareNextStrike();
@@ -445,8 +330,7 @@ namespace MiniGames.SwordTraining
 
         private void ApplyBandWidths()
         {
-            if (_bandGoodRect != null) _bandGoodRect.sizeDelta = new Vector2(TrackWidth * EffectiveGoodHalfWidth, 40f);
-            if (_bandWeakRect != null) _bandWeakRect.sizeDelta = new Vector2(TrackWidth * EffectiveWeakHalfWidth, 40f);
+            if (_hud != null) _hud.SetGoodWindow(EffectiveGoodHalfWidth);
         }
 
         private static string GetDirectionWord(SwordStrikeDirection dir)
@@ -463,25 +347,25 @@ namespace MiniGames.SwordTraining
         {
             switch (dir)
             {
-                case SwordStrikeDirection.Left: return GameInput.Hint("[A] (ya da Space / Sol tık)", "[X] (ya da A)");
-                case SwordStrikeDirection.Right: return GameInput.Hint("[D] (ya da Space / Sol tık)", "[B] (ya da A)");
-                default: return GameInput.Hint("[W] (ya da Space / Sol tık)", "[Y] (ya da A)");
+                case SwordStrikeDirection.Left: return GameInput.Hint("[A] (ya da Space / Sol tık)", "[X] (ya da RT / A)");
+                case SwordStrikeDirection.Right: return GameInput.Hint("[D] (ya da Space / Sol tık)", "[B] (ya da RT / A)");
+                default: return GameInput.Hint("[W] (ya da Space / Sol tık)", "[Y] (ya da RT / A)");
             }
         }
 
         private void UpdateObjective()
         {
             if (_roundFinished) return;
-            string detail = "İmleç yeşil ya da altın bölgedeyken bas: " + GetDirectionKeyHint(_targetDirection)
-                + "\nKalan darbe: " + _strikesRemaining + " / " + strikesPerRound + "  •  Puan: " + _totalScore;
+            string detail = "En parlak anında vur: " + GetDirectionKeyHint(_targetDirection)
+                + "\nDarbe " + Mathf.Min(strikesPerRound, _strikeIndex + 1) + " / " + strikesPerRound;
             if (_assistLevel > 0)
             {
-                detail += "\nKolaylık " + _assistLevel + ". seviye: imleç daha yavaş, bölgeler daha geniş";
-                if (_assistLevel >= 2) detail += ", yanlış yön affedilir";
+                detail += "\nKolaylık: parıltı daha uzun sürüyor";
+                if (_assistLevel >= 2) detail += ", yanlış yön affediliyor";
             }
             ObjectiveHUD.Set(_storyDuel != null
                 ? "Ağabeyinin " + GetDirectionWord(_targetDirection) + " açığına vur"
-                : "Kuklanın " + GetDirectionWord(_targetDirection) + " bölgesine vur", detail);
+                : "Kuklanın " + GetDirectionWord(_targetDirection) + " yanına vur", detail);
         }
 
         private void PrepareNextStrike()
@@ -492,7 +376,7 @@ namespace MiniGames.SwordTraining
                 return;
             }
 
-            // Her darbede farklı bir bölge vurgula
+            // Her darbede farklı bir bölge
             SwordStrikeDirection nextDir = (SwordStrikeDirection)Random.Range(0, 3);
             if (_strikeIndex > 0 && nextDir == _targetDirection)
             {
@@ -507,38 +391,55 @@ namespace MiniGames.SwordTraining
             _waitingForStrike = true;
             _cursorSlipLerpTimer = 0f;
 
-            if (_ghostPressedMarkerRect != null) _ghostPressedMarkerRect.gameObject.SetActive(false);
-            if (_timingCursorImage != null) _timingCursorImage.color = Color.white;
-
             if (dummy != null)
             {
                 dummy.SetActiveZone(_targetDirection, true);
             }
             if (_storyDuel != null) _storyDuel.OnStrikeReady(_targetDirection);
 
-            if (_directionPromptText != null)
+            if (_hud != null)
             {
-                _directionPromptText.text = "HEDEF BÖLGE: " + TrainingDummyVisual.GetDirectionLabel(_targetDirection)
-                    + "   (veya Space / Sol Tık / A)";
+                _hud.HideGhost();
+                _hud.MarkCurrentPip(_strikeIndex);
+                _hud.SetDirection((_storyDuel != null ? "Ağabeyinin açığı: " : "Açık yer: ")
+                    + TrainingDummyVisual.GetDirectionLabel(_targetDirection));
             }
 
             UpdateCursorVisual(_cursorPos);
             UpdateObjective();
         }
 
+        /// <summary>
+        /// Zamanlama işareti: açık yerin parlaklığı (0..1). "İyi" bölgede tam, "sıyırdı" bölgesinde söner,
+        /// tam ortada küçük bir tepe. Kolaylaştıkça bölgeler genişlediği için parıltı da uzar.
+        /// </summary>
+        private float TimingGlow(float pos)
+        {
+            float a = Mathf.Abs(pos);
+            float good = EffectiveGoodHalfWidth;
+            float weak = EffectiveWeakHalfWidth;
+            float k = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(good * 0.8f, weak, a));
+            float center = 1f - Mathf.Clamp01(a / Mathf.Max(0.05f, good));
+            return Mathf.Clamp01(k * 0.82f + center * 0.18f);
+        }
+
         private void Update()
         {
+            if (_hud != null)
+            {
+                _hud.Tick(Time.deltaTime);
+                UpdateControlsHint();
+            }
+
             // Görev kartı açıkken (ya da kapandığı karede) oyun girdisi işlenmez.
             if (!_gameStarted || MissionBriefing.BlocksInput) return;
 
             HandleGlobalShortcuts();
-            UpdateFeedbackFade();
 
             if (_roundFinished) return;
 
             if (_waitingForStrike)
             {
-                // Zamanlama imlecini ileri geri hareket ettir
                 _cursorPos += _cursorDir * _cursorSpeed * Time.deltaTime;
                 if (_cursorPos >= 1f)
                 {
@@ -556,21 +457,49 @@ namespace MiniGames.SwordTraining
             }
             else if (_cursorSlipLerpTimer > 0f)
             {
-                // Kasıtlı ıskalama / sapma sırasında imlecin altın bölgeden kayışını görünür kıl
+                // Kasıtlı ıskalama / sapma sırasında baklavanın iyi andan kayışını görünür kıl
                 _cursorSlipLerpTimer = Mathf.Max(0f, _cursorSlipLerpTimer - Time.deltaTime);
                 float t = 1f - (_cursorSlipLerpTimer / 0.16f);
                 float pos = Mathf.Lerp(_cursorSlipFrom, _cursorSlipTo, Mathf.SmoothStep(0f, 1f, t));
-                UpdateCursorVisual(pos);
+                if (_hud != null) _hud.SetMarkerPosition(pos);
             }
+        }
+
+        private void UpdateControlsHint()
+        {
+            string line;
+            if (_roundFinished)
+            {
+                line = _storyMode
+                    ? GameInput.Hint("E: Ava çık  •  R: Bir tur daha  •  H: Nasıl oynanır", "X: Ava çık  •  Y: Bir tur daha  •  Menu: Nasıl oynanır")
+                    : GameInput.Hint("E: Talimi bitir  •  R: Bir tur daha  •  Tab: Çıkış", "X: Talimi bitir  •  Y: Bir tur daha  •  View: Çıkış");
+            }
+            else
+            {
+                line = GameInput.Hint(
+                    "Sol tık / Space: Açık yere vur  •  A · W · D: Sol · Üst · Sağ  •  H: Nasıl oynanır  •  Tab: Çıkış",
+                    "RT / A: Açık yere vur  •  X · Y · B: Sol · Üst · Sağ  •  Menu: Nasıl oynanır  •  View: Çıkış");
+            }
+            if (line == _lastControls) return;
+            _lastControls = line;
+            _hud.SetControlsHint(line);
         }
 
         private void HandleGlobalShortcuts()
         {
             if (_storyLeaving) return;
-            if (_storyAwaitContinue && _roundFinished && StoryContinuePressed())
+            if (_roundFinished && ContinueGatePressed())
             {
-                StartCoroutine(StoryContinueRoutine());
-                return;
+                if (_storyAwaitContinue)
+                {
+                    StartCoroutine(StoryContinueRoutine());
+                    return;
+                }
+                if (!_storyMode)
+                {
+                    StartCoroutine(HubLeaveRoutine());
+                    return;
+                }
             }
             // Y (buttonNorth) oyun sürerken üst vuruş; yalnızca tur bitince "yeniden".
             // Oyun sürerken klavye R her zaman yeniden başlatır.
@@ -642,7 +571,7 @@ namespace MiniGames.SwordTraining
                     triggered = true;
                     chosenDir = SwordStrikeDirection.Right;
                 }
-                else if (pad.buttonSouth.wasPressedThisFrame)
+                else if (pad.buttonSouth.wasPressedThisFrame || pad.rightTrigger.wasPressedThisFrame)
                 {
                     triggered = true;
                     chosenDir = _targetDirection;
@@ -687,7 +616,7 @@ namespace MiniGames.SwordTraining
                 else if (absErr <= effWeak) rawScore = 4;
                 else rawScore = 0;
 
-                // Kolaylık 3: zamanlama tamamen kaçsa bile darbe en azından kuklayı sıyırır
+                // Kolaylık 3: zamanlama tamamen kaçsa bile darbe en azından sıyırır
                 // (kasıtlı ıskalama kararı bundan sonra yine uygulanır).
                 if (_assistLevel >= MaxAssistLevel && rawScore == 0) rawScore = 4;
             }
@@ -699,7 +628,7 @@ namespace MiniGames.SwordTraining
                 isArchery: false,
                 deliberateMissConfig);
 
-            // Sabotaj olduysa imleci görsel olarak kaydır ve ilk basılan yeri hayalet iz olarak göster
+            // Sabotaj olduysa baklavayı kaydır, ilk basılan yeri soluk iz olarak bırak
             if (decision.DidIntervene)
             {
                 float sabotagedPos = _missEvaluator.ComputeSabotagedTimingPosition(
@@ -709,23 +638,10 @@ namespace MiniGames.SwordTraining
                     effGood,
                     effWeak);
 
-                if (_ghostPressedMarkerRect != null && _timingTrackRect != null)
-                {
-                    float halfW = _timingTrackRect.rect.width * 0.5f;
-                    _ghostPressedMarkerRect.anchoredPosition = new Vector2(rawPos * halfW, 0f);
-                    _ghostPressedMarkerRect.gameObject.SetActive(true);
-                }
-
+                if (_hud != null) _hud.ShowGhost(rawPos, decision.SabotageType == SabotageType.ForcedDeliberateMiss);
                 _cursorSlipFrom = rawPos;
                 _cursorSlipTo = sabotagedPos;
                 _cursorSlipLerpTimer = 0.16f;
-
-                if (_timingCursorImage != null)
-                {
-                    _timingCursorImage.color = decision.SabotageType == SabotageType.ForcedDeliberateMiss
-                        ? new Color(1f, 0.34f, 0.30f, 1f)
-                        : new Color(1f, 0.78f, 0.32f, 1f);
-                }
             }
 
             SwordSwingOutcome swingOutcome;
@@ -746,10 +662,10 @@ namespace MiniGames.SwordTraining
                 swingOutcome = SwordSwingOutcome.CleanHit;
             }
 
-            PlaySfx("sword_swing", 0.65f);
+            PlaySfx("swing_heavy", 0.7f);
             if (decision.DidIntervene)
             {
-                PlaySfx("sabotage_slip", 0.50f);
+                PlaySfx("grip_slip", 0.45f);
             }
 
             if (dummy != null)
@@ -792,39 +708,45 @@ namespace MiniGames.SwordTraining
                 {
                     dummy.TriggerHitRecoil(chosenDir, recoilStrength);
                 }
-                PlaySfx(swingOutcome == SwordSwingOutcome.GrazeSlip ? "sword_graze" : "sword_hit", 0.85f);
+                if (_storyDuel != null)
+                {
+                    PlaySfx("body_thud", swingOutcome == SwordSwingOutcome.GrazeSlip ? 0.55f : 0.85f);
+                }
+                else
+                {
+                    bool graze = swingOutcome == SwordSwingOutcome.GrazeSlip || decision.FinalScore < 7;
+                    PlaySfx("wood_knock", graze ? 0.5f : 0.85f);
+                    PlaySfx("straw_puff", graze ? 0.4f : 0.65f);
+                }
             }
             else
             {
-                PlaySfx("sword_whiff", 0.80f);
+                PlaySfx("whiff_soft", 0.7f);
             }
 
             _totalScore += decision.FinalScore;
             _strikeScores.Add(decision.FinalScore);
             _strikeSabotages.Add(decision.SabotageType);
 
+            if (_hud != null) _hud.SetPip(_strikeScores.Count - 1, decision.FinalScore);
             UpdateScoreUI();
 
-            string title = GetStrikeLabel(decision.FinalScore);
-            Color titleColor = decision.FinalScore >= 7
-                ? new Color(0.55f, 0.95f, 0.58f)
-                : (decision.FinalScore > 0 ? new Color(1f, 0.82f, 0.35f) : new Color(1f, 0.38f, 0.34f));
-
-            string subtitle = string.Empty;
+            string sub = string.Empty;
             if (decision.DidIntervene && deliberateMissConfig.showNarrativeFeedback)
             {
-                subtitle = decision.NarrativeReason;
+                sub = decision.NarrativeReason;
             }
             else if (wrongDirection)
             {
-                subtitle = "Yanlış yöne savurdun! Hedef bölge: " + TrainingDummyVisual.GetDirectionLabel(_targetDirection);
+                sub = "Açık yer " + GetDirectionWord(_targetDirection) + " yanındaydı.";
             }
             else if (decision.FinalScore <= 0)
             {
-                subtitle = "Zamanlamayı kaçırdın.";
+                sub = "Parıltıyı kaçırdın; bir an erken ya da geç.";
             }
 
-            ShowFeedback(title, subtitle, titleColor);
+            string title = wrongDirection && decision.FinalScore <= 0 ? "Yanlış yana savurdun." : GetStrikeLabel(decision.FinalScore);
+            if (_hud != null) _hud.ShowToast(title, sub, SwordHud.ToastColorFor(decision.FinalScore));
             if (_storyDuel != null) _storyDuel.OnStrikeImpact(chosenDir, wrongDirection, decision.FinalScore, decision.SabotageType);
 
             if (_strikesRemaining <= 0)
@@ -837,74 +759,68 @@ namespace MiniGames.SwordTraining
         {
             _roundFinished = true;
             _waitingForStrike = false;
-            if (_timingWidgetRoot != null) _timingWidgetRoot.SetActive(false);
+            if (_hud != null) _hud.SetTimingVisible(false);
             if (dummy != null) dummy.SetActiveZone(_targetDirection, false);
+            _gateStart = -1f;
 
-            PlaySfx("round_complete", 0.7f);
+            PlaySfx("round_end", 0.55f);
 
-            int maxPossible = _missEvaluator.TheoreticalMaxTotal;
-            _hud.SummaryTitleText.text = "KILIÇ İDMANI BİTTİ";
-            _hud.SummaryScoreText.text = _totalScore + " / " + maxPossible + " Puan";
-
-            StringBuilder sb = new StringBuilder();
-            sb.Append("Darbeler: ");
+            int landed = 0;
             for (int i = 0; i < _strikeScores.Count; i++)
             {
-                if (i > 0) sb.Append("  |  ");
-                sb.Append("#").Append(i + 1).Append(": ").Append(_strikeScores[i]);
-                if (_strikeSabotages[i] == SabotageType.ForcedDeliberateMiss)
-                {
-                    sb.Append(" (Kasıtlı Iska)");
-                }
-                else if (_strikeSabotages[i] == SabotageType.PerfectDenied)
-                {
-                    sb.Append(" (Kaydı)");
-                }
+                if (_strikeScores[i] > 0) landed++;
             }
-
-            sb.Append("\n\n");
-            if (deliberateMissConfig.enforceDeliberateMiss)
-            {
-                sb.Append("Zamanlaman ne kadar keskin olursa olsun, kasıtlı ıskalama mekaniği nedeniyle tam puan (")
-                  .Append(maxPossible)
-                  .Append(") alınamadı.");
-            }
-
-            _hud.SummaryDetailsText.text = sb.ToString();
-            _hud.SummaryPanel.SetActive(true);
-
-            string retryLine = GameInput.Hint("[R] Tekrar dene  •  [Tab] Ana dünyaya dön", "[Y] Tekrar dene  •  [View] Ana dünyaya dön");
-            if (LastRoundWasStruggle() && _assistLevel < MaxAssistLevel)
-            {
-                retryLine += "\nYeni denemede imleç yavaşlayacak, bölgeler genişleyecek.";
-            }
-            ObjectiveHUD.Set("İdman bitti: tekrar dene ya da dön", "Toplam puan: " + _totalScore + "\n" + retryLine);
+            string tally = TallyLine(landed, _strikeScores.Count);
+            bool easing = LastRoundWasStruggle() && _assistLevel < MaxAssistLevel;
 
             if (_storyMode)
             {
                 if (_storyDuel != null)
                 {
                     _storyDuel.OnRoundFinished();
-                    _hud.SummaryDetailsText.text += _storyDuel.SummaryLine();
+                    _storyDuel.SayEnding(
+                        "Elin yine kaydı. Rahmetli de böyleydi; o da senin gibi bir haltı beceremezdi.",
+                        "Senin iyiliğin için sertim. Atlar hazır, babam ava çağırıyor.");
                 }
-                _storyGateStart = -1f;
-                _hud.SummaryDetailsText.enableAutoSizing = true;
-                _hud.SummaryDetailsText.fontSizeMax = 22f;
-                _hud.SummaryDetailsText.fontSizeMin = 13f;
-                _hud.SummaryDetailsText.textWrappingMode = TextWrappingModes.Normal;
-                _hud.SummaryDetailsText.overflowMode = TextOverflowModes.Ellipsis;
-                _hud.SummaryDetailsText.text += "\n\n" + StorySpeakerBrother + "“Elin yine kaydı. Rahmetli de böyleydi; o da senin gibi bir haltı beceremezdi.”"
-                    + "\n" + StorySpeakerBrother + "“Senin iyiliğin için sertim. Atlar hazır, babam ava çağırıyor.”";
-                ObjectiveHUD.Set("Ava çık", "Toplam puan: " + _totalScore + "\n"
-                    + GameInput.Hint("[E] Atına bin, ağabeyinle ava çık  •  [R] Bir tur daha", "[X] Atına bin, ağabeyinle ava çık  •  [Y] Bir tur daha"));
+                string detail = tally + (_storyDuel != null ? _storyDuel.SummaryLine() : string.Empty) + "\n"
+                    + GameInput.Hint("[E] Atına bin, ağabeyinle ava çık  •  [R] Bir tur daha", "[X] Atına bin, ağabeyinle ava çık  •  [Y] Bir tur daha");
+                ObjectiveHUD.Set("Ava çık", detail);
                 _storyAwaitContinue = true;
+                return;
             }
+
+            // Hub: sonuç paneli yok — sakin bir ara yazı; tam puanın neden gelmediği tek cümle.
+            string line = tally + "  ·  " + _totalScore + " puan";
+            if (deliberateMissConfig.enforceDeliberateMiss)
+            {
+                line += "\n<i>Kusursuz darbe bu sefer de nasip olmadı; kılıç hep son anda bir parmak kaydı.</i>";
+            }
+            if (easing) line += "\n<i>Yeni turda parıltı daha uzun sürecek.</i>";
+            if (_hud != null) _hud.ShowCaption("Talim bitti.", line);
+
+            ObjectiveHUD.Set("Talim bitti",
+                tally + "\n" + GameInput.Hint("[E] Talimi bitir  •  [R] Bir tur daha  •  [Tab] Çık",
+                    "[X] Talimi bitir  •  [Y] Bir tur daha  •  [View] Çık"));
+        }
+
+        private static readonly string[] NumberWords = { "sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on" };
+        private static readonly string[] PartWords = { "hiçbiri", "biri", "ikisi", "üçü", "dördü", "beşi", "altısı", "yedisi", "sekizi", "dokuzu", "onu" };
+
+        /// <summary>"Altı darbenin dördü yerini buldu." (rakam yerine sözcük; 10'dan büyükse rakam).</summary>
+        private static string TallyLine(int landed, int total)
+        {
+            if (total <= 0) return string.Empty;
+            string head = total < NumberWords.Length ? NumberWords[total] : total.ToString();
+            head = char.ToUpper(head[0], new System.Globalization.CultureInfo("tr-TR")) + head.Substring(1);
+            string part = landed >= total && total > 1 ? "hepsi"
+                : (landed < PartWords.Length ? PartWords[landed] : landed + " tanesi");
+            return head + " darbenin " + part + " yerini buldu.";
         }
 
         // ------------------------------------------------------------------
         // Hikâye zinciri (Yalın'ın Chapter II'si) — YALNIZCA hikâyeden gelindiyse
         // Okçuluk (hikâyede) PlayerPrefs "story_chain" = "ch2" bırakır; açılışta okunur ve silinir.
-        // Hub portalından açılınca anahtar yoktur: oyun eskisi gibi ReturnToHub ile biter, ağabey satırları çıkmaz.
+        // Hub portalından açılınca anahtar yoktur: tur sonunda [E] / Tab ile ReturnToHub, ağabey satırları çıkmaz.
         // Hikâyede tur bitince [E] ile Domuz Kovalamacası'na (av) geçilir (anahtar yeniden bırakılır).
         // ------------------------------------------------------------------
 
@@ -913,26 +829,25 @@ namespace MiniGames.SwordTraining
         private const string StoryNextDefResource = "MiniGames/BoarChase_Def";
         private const string StoryNextSceneFallback = "BoarChase_Scene";
         private const string StoryNextIdFallback = "boar_chase";
-        private const string StorySpeakerBrother = "<color=#F2CF7A><b>Ağabeyin:</b></color> ";
 
         private bool _storyMode;
         private SwordTalimhaneStory _storyDuel; // yalnızca hikâye modunda (SwordTalimhaneStory.cs)
         private bool _storyAwaitContinue;
         private bool _storyLeaving;
-        private float _storyGateStart = -1f;
-        private bool _storyGateReleased;
+        private float _gateStart = -1f;
+        private bool _gateReleased;
 
-        /// <summary>Panel açıldıktan ~1 sn sonra, tuş bırakılıp yeniden basılınca true (X saldırı tuşu ile atlanmasın).</summary>
-        private bool StoryContinuePressed()
+        /// <summary>Tur bittikten ~1 sn sonra, tuş bırakılıp yeniden basılınca true (X saldırı tuşu ile atlanmasın).</summary>
+        private bool ContinueGatePressed()
         {
-            if (_storyGateStart < 0f)
+            if (_gateStart < 0f)
             {
-                _storyGateStart = Time.unscaledTime;
-                _storyGateReleased = false;
+                _gateStart = Time.unscaledTime;
+                _gateReleased = false;
             }
-            if (!GameInput.InteractHeld) _storyGateReleased = true;
-            if (Time.unscaledTime - _storyGateStart < 1.0f) return false;
-            return _storyGateReleased && GameInput.InteractPressed;
+            if (!GameInput.InteractHeld) _gateReleased = true;
+            if (Time.unscaledTime - _gateStart < 1.0f) return false;
+            return _gateReleased && GameInput.InteractPressed;
         }
 
         private static bool ConsumeStoryFlag()
@@ -946,21 +861,31 @@ namespace MiniGames.SwordTraining
             return on;
         }
 
+        private IEnumerator FadeOut(float duration)
+        {
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.deltaTime;
+                if (_hud != null) _hud.SetFade01(t / duration);
+                yield return null;
+            }
+            if (_hud != null) _hud.SetFade01(1f);
+        }
+
+        private IEnumerator HubLeaveRoutine()
+        {
+            _storyLeaving = true;
+            ObjectiveHUD.Set("Talimhaneden çıkıyorsun", "");
+            yield return FadeOut(0.7f);
+            ReturnToMainWorld();
+        }
+
         private IEnumerator StoryContinueRoutine()
         {
             _storyLeaving = true;
             ObjectiveHUD.Set("Ava çıkıyorsun", "");
-            RectTransform rt = TrainingHUDBuilder.CreatePanel("StoryFade", _hud.RootRect, Vector2.zero, Vector2.one,
-                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
-            rt.SetAsLastSibling();
-            Image fade = rt.GetComponent<Image>();
-            float t = 0f;
-            while (t < 1.2f)
-            {
-                t += Time.deltaTime;
-                fade.color = new Color(0f, 0f, 0f, Mathf.Clamp01(t / 1.2f));
-                yield return null;
-            }
+            yield return FadeOut(1.2f);
 
             string scene = StoryNextSceneFallback;
             string id = StoryNextIdFallback;
@@ -984,79 +909,32 @@ namespace MiniGames.SwordTraining
 
         private void UpdateCursorVisual(float normalizedPos)
         {
-            if (_timingCursorRect == null || _timingTrackRect == null) return;
-            float halfW = _timingTrackRect.rect.width * 0.5f;
-            if (halfW <= 1f) halfW = 340f;
-            _timingCursorRect.anchoredPosition = new Vector2(normalizedPos * halfW, 0f);
+            float glow = TimingGlow(normalizedPos);
+            if (_hud != null) _hud.SetMarker(normalizedPos, glow);
+            if (!_waitingForStrike) return;
+            if (dummy != null) dummy.SetOpeningGlow(glow);
+            if (_storyDuel != null) _storyDuel.OnTimingCue(glow);
         }
 
         private void UpdateScoreUI()
         {
-            if (_hud == null) return;
-            int maxTotal = strikesPerRound * maxScorePerStrike;
-            _hud.ScoreText.text = "Puan: " + _totalScore + " / " + maxTotal;
-            _hud.AttemptsText.text = "Kalan Darbe: " + _strikesRemaining + " / " + strikesPerRound;
-
-            if (_strikeScores.Count == 0)
-            {
-                _hud.HistoryText.text = "Darbe Geçmişi: Henüz darbe vurulmadı";
-            }
-            else
-            {
-                StringBuilder sb = new StringBuilder("Darbeler: ");
-                for (int i = 0; i < _strikeScores.Count; i++)
-                {
-                    if (i > 0) sb.Append("  •  ");
-                    sb.Append(_strikeScores[i]);
-                    if (_strikeSabotages[i] == SabotageType.ForcedDeliberateMiss) sb.Append(" (Iska!)");
-                }
-                _hud.HistoryText.text = sb.ToString();
-            }
-
             UpdateObjective();
-        }
-
-        private void ShowFeedback(string title, string subtitle, Color color)
-        {
-            if (_hud == null) return;
-            _hud.FeedbackTitleText.text = title;
-            _hud.FeedbackTitleText.color = color;
-            _hud.FeedbackSubtitleText.text = subtitle;
-            _hud.FeedbackGroup.alpha = 1f;
-            _feedbackTimer = 2.6f;
-        }
-
-        private void UpdateFeedbackFade()
-        {
-            if (_hud == null || _hud.FeedbackGroup == null) return;
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer < 0.6f)
-                {
-                    _hud.FeedbackGroup.alpha = Mathf.Clamp01(_feedbackTimer / 0.6f);
-                }
-            }
         }
 
         private void PlaySfx(string key, float volume)
         {
-            if (_audioSource == null) return;
-            AudioClip clip = TrainingVisualUtils.GetProceduralSfx(key);
-            if (clip != null)
-            {
-                _audioSource.PlayOneShot(clip, volume);
-            }
+            SwordSfx.Play(_audioSource, key, volume);
         }
 
+        /// <summary>Darbe için kısa, sade geri bildirim satırı (puan yazmadan).</summary>
         public static string GetStrikeLabel(int score)
         {
             switch (score)
             {
-                case 10: return "MÜKEMMEL DARBE (10 Puan)";
-                case 7: return "İYİ VURUŞ (7 Puan)";
-                case 4: return "SIYIRDI (4 Puan)";
-                default: return "ISKA (0 Puan)";
+                case 10: return "Kusursuz darbe.";
+                case 7: return "Temiz vuruş.";
+                case 4: return "Sıyırdı.";
+                default: return "Boşa gitti.";
             }
         }
 

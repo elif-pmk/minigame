@@ -1,16 +1,21 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using TMPro;
 using Game.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace MiniGames.Archery
 {
+    /// <summary>
+    /// Okçuluk İdmanı (Talimhane). Hem hub'dan hem hikâyeden (Chapter II) açılır; ikisinde de Talimhane mekânı kullanılır
+    /// (yüklenemezse Elif'in eski arenası). Arayüz sessizdir: puan sayısı ve sonuç paneli yok; sol üstte görev, nişan için
+    /// ince halka (gerildikçe kapanan çember), sağ altta sadaktaki oklar, atıştan sonra kısa bir söz. Tur bitince oyun
+    /// akar: hub'da oklar toplanır ve yeni sıra kendiliğinden başlar; hikâyede ağabey konuşur, [E] ile kum avluya geçilir.
+    /// Kasıtlı ıskalama (en yüksek puan asla alınamaz) ve zorlanınca artan nişan desteği aynen duruyor.
+    /// </summary>
     public class ArcheryMiniGameManager : MonoBehaviour
     {
         public const string SwordSceneName = "SwordTraining_Scene";
@@ -38,15 +43,23 @@ namespace MiniGames.Archery
 
         private ArcheryBowVisual _bowVisual;
         private AudioSource _audioSource;
-        private TrainingHUDRefs _hud;
 
-        // Okçuluk özel HUD elemanları
+        // Sessiz arayüz
+        private RectTransform _hudRoot;
         private RectTransform _crosshairRoot;
         private Image _crosshairRing;
         private Image _crosshairDot;
-        private Image _drawBarFill;
-        private TextMeshProUGUI _drawPercentText;
-        private GameObject _drawBarContainer;
+        private Image _drawRing;
+        private GameObject _quiverRoot;
+        private readonly List<CanvasGroup> _quiverIcons = new List<CanvasGroup>();
+        private RectTransform _toastRect;
+        private CanvasGroup _toastGroup;
+        private TextMeshProUGUI _toastText;
+        private float _toastTimer;
+        private float _toastDuration = 1f;
+        private TextMeshProUGUI _controlsText;
+        private Image _focusVignette;
+        private Image _fadeImage;
 
         // Oyun durumu
         private readonly DeliberateMissEvaluator _missEvaluator = new DeliberateMissEvaluator();
@@ -64,10 +77,20 @@ namespace MiniGames.Archery
         private Vector2 _currentAimScreenPos;
         private ArcheryArrow _activeFlyingArrow;
 
-        private float _feedbackTimer;
         private float _baseFov = 52f;
-        private float _zoomFov = 42f;
+        private float _zoomFov = 46f;
         private bool _useMouseAim = true;
+
+        // Hub: tur bitince oklar toplanır ve yeni sıra kendiliğinden başlar
+        private const float HubNextRoundDelay = 4.5f;
+        private float _autoNextRoundTimer = -1f;
+
+        // Kamera: gerilirken hafif öne eğilme ve nefes, bırakınca küçük sarsıntı ve yerine oturma
+        private bool _camBaseSet;
+        private Vector3 _camBasePos;
+        private Quaternion _camBaseRot = Quaternion.identity;
+        private float _camLean;
+        private float _camKick;
 
         // Zorlanan oyuncu için kademeli kolaylaştırma (0 = yok, 3 = en güçlü nişan desteği)
         private const int MaxAssistLevel = 3;
@@ -75,70 +98,79 @@ namespace MiniGames.Archery
         private int _assistLevel;
         private bool _gameStarted;
 
+        private static readonly Color HudCream = new Color(0.98f, 0.94f, 0.84f, 1f);
+        private static readonly Color HudPanel = new Color(0.06f, 0.04f, 0.02f, 0.5f);
+
         private IEnumerator Start()
         {
             _storyMode = ConsumeStoryFlag();
-            if (_storyMode) _talimhane = ArcheryTalimhaneStory.Create(this); // Yalın: hikâyede Talimhane mekânı + ağabey
+            // Talimhane sunumu her iki modda da: hub'da yalnızca mekân + ışık; hikâyede ayrıca ağabey (ArcheryTalimhaneStory.cs).
+            _talimhane = ArcheryTalimhaneStory.Create(this, _storyMode);
+            if (!_storyMode && !_talimhane.UsesLocation)
+            {
+                Destroy(_talimhane);   // hub + mekân yüklenemedi: Elif'in arenası
+                _talimhane = null;
+            }
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndBow();
             if (_talimhane != null) _talimhane.AfterCameraSetup(mainCamera);
             SetupAudio();
             BuildArcheryHUD();
-            if (_talimhane != null) _talimhane.AttachHud(_hud.RootRect);
-            ObjectiveHUD.TopOffset = 100f; // TrainingHUDBuilder üst çubuğunun altına
-            if (_talimhane != null && _talimhane.UsesLocation)
+            if (_talimhane != null) _talimhane.AttachHud(_hudRoot);
+            if (_storyMode && _talimhane != null && _talimhane.UsesLocation)
             {
                 // Yalın: bahçeden (abinin kapısı) gelindi — güney kapıdan atış yerine yürü; tur ancak varınca başlar.
-                _hud.SummaryPanel.SetActive(false);
-                _hud.FeedbackGroup.alpha = 0f;
                 yield return _talimhane.WalkInRoutine(new[]
                 {
                     _bowVisual != null ? _bowVisual.gameObject : null,
                     _crosshairRoot != null ? _crosshairRoot.gameObject : null,
-                    _drawBarContainer
+                    _quiverRoot,
+                    _controlsText != null ? _controlsText.transform.parent.gameObject : null
                 });
                 if (_talimhane.LeftDuringWalk) yield break;
             }
             StartNewRound();
+            CaptureCameraBase();
             if (_talimhane != null) _talimhane.SayIntro();
 
             yield return MissionBriefing.ShowAndWait(
-                "OKÇULUK İDMANI",
-                "Talim alanındasın: yayını ger ve oklarını hedef tahtasına at.",
+                "OKÇULUK — TALİMHANE",
+                "Atış çizgisindesin. Karşında saman denk, ortasında kara nokta. Yayını ger, nefesini tut, bırak.",
                 new[]
                 {
-                    "Nişangâhı hedef tahtasının ortasına getir; altın merkez en çok puanı verir.",
-                    "Yayı germek için atış tuşunu basılı tut, alttaki gerilim çubuğu dolunca bırak.",
-                    "Elindeki " + arrowsPerRound + " okun hepsini at; tur bitince toplam puanını görürsün.",
-                    "Zorlanırsan dert etme: her yeni denemede nişan desteği artar."
+                    "Nişanı saman dengin ortasındaki kara noktaya getir; ortaya ne kadar yakın, o kadar iyi.",
+                    "Atış tuşunu basılı tut: kirişi başparmağınla çekersin. Nişan halkası kapanınca yay tam gerilmiştir; bırak.",
+                    "Az gerersen ok düşer. Sadağındaki " + arrowsPerRound + " okun hepsini at; sağ altta kalan okları görürsün.",
+                    "Zorlanırsan dert etme: her yeni sırada nefesin oturur, oklar ortaya daha yakın gider."
                 },
                 GameInput.Hint(
-                    "Nişan: Fare / WASD  •  At: Sol tık ya da Space (basılı tut, bırak)  •  Yeniden: R  •  Çıkış: Tab",
-                    "Nişan: Sol / Sağ çubuk  •  At: RT ya da A (basılı tut, bırak)  •  Yeniden: Y  •  Çıkış: View"));
+                    "Nişan: Fare / WASD  •  At: Sol tık ya da Space (basılı tut, bırak)  •  Yeni sıra: R  •  Çıkış: Tab",
+                    "Nişan: Sol / Sağ çubuk  •  At: RT ya da A (basılı tut, bırak)  •  Yeni sıra: Y  •  Çıkış: View"));
 
             _gameStarted = true;
         }
 
         /// <summary>
         /// 3D Okçuluk talim alanını ve hedefi oluşturur. Editor aracı tarafından da çağrılabilir.
+        /// Talimhane mekânı yüklendiyse (hub ya da hikâye) arena kurulmaz; yalnızca hedef hazırlanır.
         /// </summary>
         public void BuildArenaHierarchyIfNeeded()
         {
             Transform arenaRoot = transform.Find("ArcheryArena_Root");
-            bool storyLocation = _talimhane != null && _talimhane.UsesLocation; // hikâyede arena yerine Talimhane
-            if (arenaRoot == null && !storyLocation)
+            bool usesLocation = _talimhane != null && _talimhane.UsesLocation;
+            if (arenaRoot == null && !usesLocation)
             {
                 GameObject rootGo = new GameObject("ArcheryArena_Root");
                 rootGo.transform.SetParent(transform, false);
                 arenaRoot = rootGo.transform;
 
-                Material grassMat = TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.42f, 0.20f), 0.12f);
-                Material dirtLaneMat = TrainingVisualUtils.CreateMaterial(new Color(0.47f, 0.37f, 0.25f), 0.10f);
-                Material woodPostMat = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.23f, 0.12f), 0.20f);
-                Material wallWoodMat = TrainingVisualUtils.CreateMaterial(new Color(0.28f, 0.19f, 0.12f), 0.16f);
-                Material hayMat = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.66f, 0.30f), 0.10f);
-                Material bannerMat = TrainingVisualUtils.CreateMaterial(new Color(0.68f, 0.15f, 0.16f), 0.25f);
-                Material stoneMat = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.56f, 0.58f), 0.22f);
+                Material grassMat = TrainingVisualUtils.CreateMaterial(new Color(0.33f, 0.40f, 0.22f), 0.08f);
+                Material dirtLaneMat = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.45f, 0.32f), 0.06f);
+                Material woodPostMat = TrainingVisualUtils.CreateMaterial(new Color(0.36f, 0.25f, 0.16f), 0.12f);
+                Material wallWoodMat = TrainingVisualUtils.CreateMaterial(new Color(0.40f, 0.30f, 0.20f), 0.1f);
+                Material hayMat = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.66f, 0.40f), 0.06f);
+                Material bannerMat = TrainingVisualUtils.CreateMaterial(new Color(0.52f, 0.13f, 0.10f), 0.2f);
+                Material stoneMat = TrainingVisualUtils.CreateMaterial(new Color(0.66f, 0.62f, 0.55f), 0.15f);
 
                 // Zemin
                 TrainingVisualUtils.CreatePart("GrassGround", PrimitiveType.Cube, arenaRoot,
@@ -187,7 +219,7 @@ namespace MiniGames.Archery
 
             if (target == null)
             {
-                target = FindFirstObjectByType<ArcheryTarget>();
+                target = FindAnyObjectByType<ArcheryTarget>();
             }
             if (target == null)
             {
@@ -230,6 +262,7 @@ namespace MiniGames.Archery
             mainCamera.transform.position = new Vector3(0f, 1.85f, -targetDistance);
             mainCamera.transform.LookAt(target.TargetFaceCenter);
             mainCamera.fieldOfView = _baseFov;
+            mainCamera.nearClipPlane = 0.03f;   // eller ve kiriş yüze yakın
 
             _currentAimScreenPos = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
 
@@ -249,96 +282,237 @@ namespace MiniGames.Archery
             _audioSource.spatialBlend = 0f;
         }
 
+        // ------------------------------------------------------------------
+        // Sessiz arayüz
+        // ------------------------------------------------------------------
         private void BuildArcheryHUD()
         {
-            _hud = TrainingHUDBuilder.BuildHUD(
-                "OKÇULUK İDMANI",
-                "Fare / WASD / Çubuk: Nişan Al  •  Sol Tık / Space / RT (Basılı Tut & Bırak): Yay Ger & At  •  R / Y: Yeniden  •  Tab / View: Ana Dünyaya Dön",
-                "Ana Dünyaya Dön [Tab]",
-                StartNewRound,
-                ReturnToMainWorld);
+            TrainingHUDBuilder.EnsureEventSystem();
 
-            // Dinamik Nişangâh (Crosshair)
+            GameObject canvasGo = new GameObject("Archery_HUD_Canvas");
+            Canvas canvas = canvasGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 50;
+            CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            _hudRoot = canvasGo.GetComponent<RectTransform>();
+
+            // Gerilirken kenarlar hafifçe kararır (odak)
+            Sprite vignette = MakeVignetteSprite();
+            RectTransform vig = TrainingHUDBuilder.CreatePanel("FocusVignette", _hudRoot, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, Color.white);
+            _focusVignette = vig.GetComponent<Image>();
+            _focusVignette.sprite = vignette;
+            _focusVignette.raycastTarget = false;
+            _focusVignette.color = new Color(1f, 1f, 1f, 0f);
+
+            // Nişan: ince halka + küçük nokta; dışta gerildikçe dolan çember
+            Sprite ringThin = MakeRingSprite(128, 0.86f, 0.95f);
+            Sprite ringDraw = MakeRingSprite(128, 0.90f, 1.0f);
+            Sprite disc = MakeRingSprite(32, 0f, 1f);
+
             GameObject crossGo = new GameObject("ArcheryCrosshair");
-            crossGo.transform.SetParent(_hud.RootRect, false);
+            crossGo.transform.SetParent(_hudRoot, false);
             _crosshairRoot = crossGo.AddComponent<RectTransform>();
             _crosshairRoot.anchorMin = Vector2.zero;
             _crosshairRoot.anchorMax = Vector2.zero;
             _crosshairRoot.pivot = new Vector2(0.5f, 0.5f);
-            _crosshairRoot.sizeDelta = new Vector2(44f, 44f);
+            _crosshairRoot.sizeDelta = new Vector2(60f, 60f);
 
-            // Dış nişan çizgileri
-            CreateCrosshairBar(_crosshairRoot, "Top", new Vector2(0f, 14f), new Vector2(3f, 14f));
-            CreateCrosshairBar(_crosshairRoot, "Bottom", new Vector2(0f, -14f), new Vector2(3f, 14f));
-            CreateCrosshairBar(_crosshairRoot, "Left", new Vector2(-14f, 0f), new Vector2(14f, 3f));
-            CreateCrosshairBar(_crosshairRoot, "Right", new Vector2(14f, 0f), new Vector2(14f, 3f));
+            _crosshairRing = MakeImage("Ring", _crosshairRoot, ringThin, new Vector2(38f, 38f), new Color(HudCream.r, HudCream.g, HudCream.b, 0.42f));
+            _drawRing = MakeImage("DrawRing", _crosshairRoot, ringDraw, new Vector2(56f, 56f), new Color(0.96f, 0.84f, 0.58f, 0.7f));
+            _drawRing.type = Image.Type.Filled;
+            _drawRing.fillMethod = Image.FillMethod.Radial360;
+            _drawRing.fillOrigin = (int)Image.Origin360.Top;
+            _drawRing.fillClockwise = true;
+            _drawRing.fillAmount = 0f;
+            _crosshairDot = MakeImage("Dot", _crosshairRoot, disc, new Vector2(5f, 5f), new Color(HudCream.r, HudCream.g, HudCream.b, 0.75f));
 
-            RectTransform dotRt = TrainingHUDBuilder.CreatePanel(
-                "CenterDot",
-                _crosshairRoot,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(7f, 7f),
-                new Color(1f, 0.88f, 0.35f, 0.95f));
-            _crosshairDot = dotRt.GetComponent<Image>();
-            _crosshairDot.raycastTarget = false;
+            // Sadak: sağ altta kalan oklar (sayı yok)
+            GameObject quiver = new GameObject("Quiver");
+            quiver.transform.SetParent(_hudRoot, false);
+            RectTransform qrt = quiver.AddComponent<RectTransform>();
+            qrt.anchorMin = qrt.anchorMax = new Vector2(1f, 0f);
+            qrt.pivot = new Vector2(1f, 0f);
+            qrt.anchoredPosition = new Vector2(-48f, 76f);
+            qrt.sizeDelta = new Vector2(24f * Mathf.Max(1, arrowsPerRound), 86f);
+            _quiverRoot = quiver;
+            int n = Mathf.Max(1, arrowsPerRound);
+            for (int i = 0; i < n; i++)
+            {
+                _quiverIcons.Add(MakeArrowIcon(qrt, new Vector2(-12f - (n - 1 - i) * 22f, 43f), disc));
+            }
 
-            // Yay Gerilme Çubuğu
-            RectTransform drawBg = TrainingHUDBuilder.CreatePanel(
-                "DrawMeterBg",
-                _hud.RootRect,
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f),
-                new Vector2(0f, 82f),
-                new Vector2(340f, 26f),
-                new Color(0.08f, 0.10f, 0.14f, 0.86f));
-            _drawBarContainer = drawBg.gameObject;
+            // Kısa söz (atıştan sonra bir an)
+            RectTransform toast = TrainingHUDBuilder.CreatePanel("Toast", _hudRoot, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f), new Vector2(0f, 250f), new Vector2(760f, 52f), HudPanel);
+            toast.GetComponent<Image>().raycastTarget = false;
+            _toastRect = toast;
+            _toastGroup = toast.gameObject.AddComponent<CanvasGroup>();
+            _toastGroup.alpha = 0f;
+            _toastGroup.blocksRaycasts = false;
+            _toastText = TrainingHUDBuilder.CreateText("ToastText", toast, string.Empty, 27f, FontStyles.Italic,
+                new Color(1f, 0.88f, 0.62f, 1f), TextAlignmentOptions.Center, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, 0f));
+            TrainingVisualUtils.EnsureTurkishFontSupport(_toastText);
+            _toastText.enableAutoSizing = true;
+            _toastText.fontSizeMin = 16f;
+            _toastText.fontSizeMax = 27f;
 
-            RectTransform fillRt = TrainingHUDBuilder.CreatePanel(
-                "DrawMeterFill",
-                drawBg,
-                new Vector2(0f, 0f),
-                new Vector2(0f, 1f),
-                new Vector2(0f, 0.5f),
-                new Vector2(3f, 0f),
-                new Vector2(0f, -6f),
-                new Color(0.95f, 0.72f, 0.18f, 1f));
-            _drawBarFill = fillRt.GetComponent<Image>();
+            // Tuş ipucu şeridi (alt orta)
+            RectTransform controls = TrainingHUDBuilder.CreatePanel("ControlsHintBar", _hudRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(1320f, 40f), new Color(0.06f, 0.04f, 0.02f, 0.42f));
+            controls.GetComponent<Image>().raycastTarget = false;
+            _controlsText = TrainingHUDBuilder.CreateText("ControlsHint", controls, string.Empty, 18f, FontStyles.Normal,
+                new Color(1f, 0.97f, 0.9f, 0.8f), TextAlignmentOptions.Center, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            TrainingVisualUtils.EnsureTurkishFontSupport(_controlsText);
+            RefreshControlsHint();
 
-            _drawPercentText = TrainingHUDBuilder.CreateText(
-                "DrawLabel",
-                drawBg,
-                "YAY GERİLİMİ",
-                16f,
-                FontStyles.Bold,
-                Color.white,
-                TextAlignmentOptions.Center,
-                Vector2.zero,
-                Vector2.one,
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                Vector2.zero);
+            // Kararma (en üstte)
+            RectTransform fade = TrainingHUDBuilder.CreatePanel("Fade", _hudRoot, Vector2.zero, Vector2.one,
+                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+            _fadeImage = fade.GetComponent<Image>();
+            _fadeImage.raycastTarget = false;
         }
 
-        private void CreateCrosshairBar(RectTransform parent, string name, Vector2 pos, Vector2 size)
+        private static Image MakeImage(string name, RectTransform parent, Sprite sprite, Vector2 size, Color color)
         {
-            RectTransform rt = TrainingHUDBuilder.CreatePanel(
-                name,
-                parent,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                new Vector2(0.5f, 0.5f),
-                pos,
-                size,
-                new Color(1f, 1f, 1f, 0.92f));
-            Image img = rt.GetComponent<Image>();
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = size;
+            Image img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.color = color;
             img.raycastTarget = false;
-            if (_crosshairRing == null) _crosshairRing = img;
+            return img;
         }
 
+        /// <summary>Sadaktaki tek ok simgesi: ince gövde, üstte temren, altta iki tüy.</summary>
+        private static CanvasGroup MakeArrowIcon(RectTransform parent, Vector2 pos, Sprite disc)
+        {
+            GameObject go = new GameObject("ArrowIcon");
+            go.transform.SetParent(parent, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(16f, 80f);
+            rt.localRotation = Quaternion.Euler(0f, 0f, -8f);
+            CanvasGroup cg = go.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+
+            Color shaft = new Color(0.93f, 0.86f, 0.72f, 0.95f);
+            Color feather = new Color(0.86f, 0.80f, 0.70f, 0.9f);
+            Color head = new Color(0.62f, 0.58f, 0.52f, 0.95f);
+            Image s = MakeImage("Shaft", rt, null, new Vector2(2.5f, 62f), shaft);
+            s.rectTransform.anchoredPosition = new Vector2(0f, 0f);
+            Image h = MakeImage("Head", rt, null, new Vector2(6.5f, 6.5f), head);
+            h.rectTransform.anchoredPosition = new Vector2(0f, 32f);
+            h.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            Image f1 = MakeImage("FeatherL", rt, null, new Vector2(3f, 15f), feather);
+            f1.rectTransform.anchoredPosition = new Vector2(-3.5f, -25f);
+            f1.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -22f);
+            Image f2 = MakeImage("FeatherR", rt, null, new Vector2(3f, 15f), feather);
+            f2.rectTransform.anchoredPosition = new Vector2(3.5f, -25f);
+            f2.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 22f);
+            return cg;
+        }
+
+        /// <summary>Yumuşak kenarlı halka ya da disk (inner = 0) sprite'ı.</summary>
+        private static Sprite MakeRingSprite(int size, float inner, float outer)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color32[] px = new Color32[size * size];
+            float aa = 1.5f / size * 2f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f;
+                    float v = (y + 0.5f) / size * 2f - 1f;
+                    float d = Mathf.Sqrt(u * u + v * v);
+                    float a = Mathf.Clamp01((outer - d) / aa);
+                    if (inner > 0f) a *= Mathf.Clamp01((d - inner) / aa);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        private static Sprite MakeVignetteSprite()
+        {
+            const int size = 128;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color32[] px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f;
+                    float v = (y + 0.5f) / size * 2f - 1f;
+                    float d = Mathf.Sqrt(u * u + v * v);
+                    float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 1.4f, d));
+                    px[y * size + x] = new Color32(18, 12, 8, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        private void RefreshControlsHint()
+        {
+            if (_controlsText == null) return;
+            string text;
+            if (_storyMode && _storyAwaitContinue)
+            {
+                text = GameInput.Hint("[E] Kum avluya geç  •  [R] Bir tur daha at  •  [Tab] Çıkış",
+                    "[X] Kum avluya geç  •  [Y] Bir tur daha at  •  [View] Çıkış");
+            }
+            else
+            {
+                text = GameInput.Hint(
+                    "Nişan: Fare / WASD  •  Yayı ger: Sol tık ya da Space (basılı tut, bırak)  •  Yeni sıra: R  •  Çıkış: Tab",
+                    "Nişan: Sol / Sağ çubuk  •  Yayı ger: RT ya da A (basılı tut, bırak)  •  Yeni sıra: Y  •  Çıkış: View");
+            }
+            if (_controlsText.text != text) _controlsText.text = text;
+        }
+
+        private void ShowToast(string text, float seconds)
+        {
+            if (_toastText == null || string.IsNullOrEmpty(text)) return;
+            _toastText.text = text;
+            _toastGroup.alpha = 1f;
+            _toastTimer = seconds;
+            _toastDuration = Mathf.Max(0.1f, seconds);
+        }
+
+        private void UpdateToast()
+        {
+            if (_toastGroup == null || _toastTimer <= 0f) return;
+            _toastTimer -= Time.deltaTime;
+            float k = 1f - Mathf.Clamp01(_toastTimer / _toastDuration);
+            _toastGroup.alpha = Mathf.Clamp01(_toastTimer / Mathf.Min(0.6f, _toastDuration)) * Mathf.Clamp01(k * 8f);
+            _toastRect.anchoredPosition = new Vector2(0f, 250f + k * 14f);
+        }
+
+        // ------------------------------------------------------------------
+        // Tur akışı
+        // ------------------------------------------------------------------
         public void StartNewRound()
         {
             // Önceki deneme zayıf geçtiyse bir sonraki tur kolaylaşır.
@@ -346,6 +520,7 @@ namespace MiniGames.Archery
             {
                 _assistLevel = Mathf.Min(MaxAssistLevel, _assistLevel + 1);
             }
+            bool gathered = _roundId > 0;
 
             _roundId++;
             if (_activeFlyingArrow != null)
@@ -360,6 +535,7 @@ namespace MiniGames.Archery
             _arrowInFlight = false;
             _roundFinished = false;
             _storyAwaitContinue = false;
+            _autoNextRoundTimer = -1f;
             _drawProgress = 0f;
             _keyboardAimOffset = Vector2.zero;
             _shotScores.Clear();
@@ -373,17 +549,17 @@ namespace MiniGames.Archery
                 target.ClearStuckArrows();
             }
 
-            if (_hud != null)
-            {
-                _hud.SummaryPanel.SetActive(false);
-                _hud.FeedbackGroup.alpha = 0f;
-            }
             if (_crosshairRoot != null)
             {
                 _crosshairRoot.gameObject.SetActive(true);
             }
+            if (gathered && !_storyMode)
+            {
+                ShowToast(_assistLevel > 0 ? "Oklar toplandı. Nefesin oturdu; bu sıra daha rahat." : "Oklar toplandı. Yeni sıra.", 2.4f);
+            }
 
             UpdateScoreUI();
+            RefreshControlsHint();
         }
 
         /// <summary>
@@ -421,12 +597,14 @@ namespace MiniGames.Archery
         private void UpdateObjective()
         {
             if (_roundFinished) return;
-            string detail = "Kalan ok: " + _arrowsRemaining + " / " + arrowsPerRound + "  •  Puan: " + _totalScore;
+            string detail = _arrowsRemaining > 0
+                ? "Sadağında " + NumberWord(_arrowsRemaining) + " ok var."
+                : "Sadağın boş.";
             if (_assistLevel > 0)
             {
-                detail += "\nNişan desteği " + _assistLevel + ". seviye: oklar merkeze doğru çekilir";
+                detail += "\nNefesin oturdu: oklar ortaya daha yakın gidiyor.";
             }
-            ObjectiveHUD.Set("Oklarını hedef tahtasına at", detail);
+            ObjectiveHUD.Set("Oklarını saman dengin ortasına at", detail);
         }
 
         private void Update()
@@ -439,29 +617,68 @@ namespace MiniGames.Archery
                     _isDrawing = false;
                     _drawProgress = 0f;
                 }
+                if (_gameStarted) Cursor.visible = true;
                 return;
             }
 
             HandleGlobalShortcuts();
-            UpdateFeedbackFade();
+            UpdateToast();
+            RefreshControlsHint();
+            UpdateCameraSettle();
 
             if (_roundFinished)
             {
+                Cursor.visible = true;
                 mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, _baseFov, Time.deltaTime * 6f);
+                if (_bowVisual != null) _bowVisual.SetDrawState(0f, false, Vector3.zero);
+                if (_focusVignette != null) _focusVignette.color = new Color(1f, 1f, 1f, Mathf.MoveTowards(_focusVignette.color.a, 0f, Time.deltaTime));
+
+                // Hub: oklar toplanır, yeni sıra kendiliğinden başlar (sonuç menüsü yok).
+                if (!_storyMode && _autoNextRoundTimer > 0f && !_storyLeaving)
+                {
+                    _autoNextRoundTimer -= Time.deltaTime;
+                    if (_autoNextRoundTimer <= 0f) StartNewRound();
+                }
                 return;
             }
 
+            Cursor.visible = false;   // nişan halkası imlecin yerini alır
             UpdateAimPoint();
             HandleDrawAndShootInput();
             UpdateCrosshairAndDrawUI();
 
             // Kamera odak yakınlaştırması
             float targetFov = _isDrawing ? Mathf.Lerp(_baseFov, _zoomFov, _drawProgress) : _baseFov;
-            mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, targetFov, Time.deltaTime * 9f);
+            mainCamera.fieldOfView = Mathf.Lerp(mainCamera.fieldOfView, targetFov, Time.deltaTime * 6f);
 
             // Yay görseli güncelle
             Vector3 aimWorld = ProjectScreenPointToTargetPlane(_currentAimScreenPos);
             _bowVisual.SetDrawState(_drawProgress, !_arrowInFlight && _arrowsRemaining > 0, aimWorld);
+        }
+
+        private void CaptureCameraBase()
+        {
+            if (mainCamera == null) return;
+            _camBasePos = mainCamera.transform.position;
+            _camBaseRot = mainCamera.transform.rotation;
+            _camBaseSet = true;
+        }
+
+        /// <summary>Gerilirken kamera biraz öne eğilir ve nefes alır; bırakınca küçük bir sıçrama yapıp yerine oturur.</summary>
+        private void UpdateCameraSettle()
+        {
+            if (!_camBaseSet || _storyLeaving || mainCamera == null) return;
+            float dt = Time.deltaTime;
+            float lean = _isDrawing ? _drawProgress : 0f;
+            _camLean = Mathf.Lerp(_camLean, lean, 1f - Mathf.Exp(-dt * 5f));
+            _camKick = Mathf.MoveTowards(_camKick, 0f, dt * 2.4f);
+            float kickShape = _camKick * _camKick;              // hızlı başlar, yumuşak oturur
+            float breathe = Mathf.Sin(Time.time * 1.25f) * 0.12f * (1f - _camLean * 0.6f);
+
+            Quaternion offset = Quaternion.Euler(-0.9f * kickShape + breathe, 0.25f * kickShape, -0.5f * _camLean);
+            mainCamera.transform.rotation = _camBaseRot * offset;
+            mainCamera.transform.position = _camBasePos + (_camBaseRot * Vector3.forward) * (0.04f * _camLean)
+                                            + Vector3.down * (0.012f * kickShape);
         }
 
         private void HandleGlobalShortcuts()
@@ -568,6 +785,7 @@ namespace MiniGames.Archery
             {
                 _isDrawing = true;
                 _drawProgress = 0.08f;
+                PlayArcherySfx("creak", 0.35f);
             }
             else if (_isDrawing && held)
             {
@@ -636,7 +854,7 @@ namespace MiniGames.Archery
             Vector3 initialAimWorld = target.LocalToTargetFaceWorld(rawLocalHit);
             bool isMiss = decision.FinalScore <= 0;
 
-            // Iskalanan ok hedef tahtasının yanından geçip arkadaki ahşap duvara saplanır
+            // Iskalanan ok dengin yanından geçip arkada toprağa (arenada ahşap sipere) saplanır
             Vector3 finalLandingWorld = target.LocalToTargetFaceWorld(finalLocalHit);
             if (isMiss)
             {
@@ -644,13 +862,14 @@ namespace MiniGames.Archery
                 else finalLandingWorld.z = 2.95f;
             }
 
-            // Yay sesi ve kasıtlı sapma anında bilek titremesi
-            PlaySfx("bow_release", 0.75f);
+            // Kiriş sesi, yay elde öne düşer, kamera küçük bir sıçrayışla oturur; kasıtlı sapmada bilek titremesi
+            PlayArcherySfx("release", 0.8f);
+            _bowVisual.TriggerRelease();
+            _camKick = 1f;
             if (decision.DidIntervene)
             {
                 Vector2 twitchDir = (finalLocalHit - rawLocalHit);
                 _bowVisual.TriggerSabotageTwitch(twitchDir);
-                PlaySfx("sabotage_slip", 0.55f);
             }
 
             float flightTime = Mathf.Lerp(0.46f, 0.28f, Mathf.Clamp01(power));
@@ -681,14 +900,22 @@ namespace MiniGames.Archery
             _arrowInFlight = false;
             target.RegisterStuckArrow(arrow.gameObject, attachToBoard: !isMiss);
 
+            Vector3 face = arrow.transform.position - arrow.transform.forward * 0.13f;
             if (!isMiss)
             {
-                target.TriggerImpactRecoil(Mathf.Lerp(0.6f, 1.2f, decision.FinalScore / 10f));
-                PlaySfx("arrow_hit", 0.85f);
+                // Samana tok saplanma: denk geri itilir, saman tozu kalkar
+                target.TriggerImpactRecoil(Mathf.Lerp(0.6f, 1.1f, decision.FinalScore / 10f));
+                PlayArcherySfx("straw", 0.9f);
+                ArcheryDebrisPuff.Spawn(face, -target.BoardTransform.forward, ArcheryTarget.StrawColor, 10, 2.2f);
             }
             else
             {
-                PlaySfx("arrow_miss", 0.80f);
+                PlayArcherySfx("flutter", 0.35f);
+                PlayArcherySfx("ground", 0.7f);
+                bool usesLocation = _talimhane != null && _talimhane.UsesLocation;
+                Vector3 hit = arrow.transform.position - arrow.transform.forward * 0.24f;
+                Color dust = usesLocation ? new Color(0.56f, 0.46f, 0.34f) : new Color(0.45f, 0.33f, 0.22f);
+                ArcheryDebrisPuff.Spawn(hit, Vector3.up - arrow.transform.forward * 0.5f, dust, 8, 1.6f);
             }
 
             _totalScore += decision.FinalScore;
@@ -697,23 +924,20 @@ namespace MiniGames.Archery
 
             UpdateScoreUI();
 
-            // Geri bildirim mesajı
-            string title = ArcheryTarget.GetScoreLabel(decision.FinalScore);
-            Color titleColor = decision.FinalScore >= 8
-                ? new Color(1f, 0.84f, 0.32f)
-                : (decision.FinalScore > 0 ? new Color(0.55f, 0.88f, 1f) : new Color(1f, 0.38f, 0.34f));
-
-            string subtitle = string.Empty;
-            if (decision.DidIntervene && deliberateMissConfig.showNarrativeFeedback)
+            // Kısa söz: sayı yok. Hikâyede ağabey yorum yaptığından yalnızca tek kelimelik durum.
+            string line = ArcheryTarget.GetQuietHitLine(decision.FinalScore);
+            if (!_storyMode && decision.DidIntervene && deliberateMissConfig.showNarrativeFeedback)
             {
-                subtitle = decision.NarrativeReason;
+                line = decision.SabotageType == SabotageType.PerfectDenied
+                    ? "Kıl payı… ok ortadan kaydı."
+                    : "Bırakırken bileğin kaydı; ok dengi bulmadı.";
             }
-            else if (isMiss)
+            else if (!_storyMode && isMiss)
             {
-                subtitle = "Hedefi tutturamadın.";
+                line = "Iska — ok toprağa saplandı.";
             }
+            if (_arrowsRemaining > 0) ShowToast(line, 1.9f);
 
-            ShowFeedback(title, subtitle, titleColor);
             if (_talimhane != null) _talimhane.OnArrowLanded(decision.FinalScore, decision.SabotageType, _arrowsRemaining);
 
             if (_arrowsRemaining <= 0)
@@ -725,68 +949,62 @@ namespace MiniGames.Archery
         private void FinishRound()
         {
             _roundFinished = true;
+            _isDrawing = false;
             if (_crosshairRoot != null) _crosshairRoot.gameObject.SetActive(false);
-            PlaySfx("round_complete", 0.7f);
 
-            int maxPossible = _missEvaluator.TheoreticalMaxTotal;
-            _hud.SummaryTitleText.text = "OKÇULUK İDMANI BİTTİ";
-            _hud.SummaryScoreText.text = _totalScore + " / " + maxPossible + " Puan";
-
-            StringBuilder sb = new StringBuilder();
-            sb.Append("Atışlar: ");
-            for (int i = 0; i < _shotScores.Count; i++)
+            int shots = _shotScores.Count;
+            int onTarget = 0;
+            for (int i = 0; i < shots; i++)
             {
-                if (i > 0) sb.Append("  |  ");
-                sb.Append("#").Append(i + 1).Append(": ").Append(_shotScores[i]);
-                if (_shotSabotages[i] == SabotageType.ForcedDeliberateMiss)
-                {
-                    sb.Append(" (Kasıtlı Iska)");
-                }
-                else if (_shotSabotages[i] == SabotageType.PerfectDenied)
-                {
-                    sb.Append(" (Saptı)");
-                }
+                if (_shotScores[i] > 0) onTarget++;
             }
-
-            sb.Append("\n\n");
-            if (deliberateMissConfig.enforceDeliberateMiss)
-            {
-                sb.Append("Ne kadar iyi nişan alırsan al, kasıtlı ıskalama mekaniği nedeniyle tam puan (")
-                  .Append(maxPossible)
-                  .Append(") alınamadı.");
-            }
-
-            _hud.SummaryDetailsText.text = sb.ToString();
-            _hud.SummaryPanel.SetActive(true);
-
-            string retryLine = GameInput.Hint("[R] Tekrar dene  •  [Tab] Ana dünyaya dön", "[Y] Tekrar dene  •  [View] Ana dünyaya dön");
-            if (LastRoundWasStruggle() && _assistLevel < MaxAssistLevel)
-            {
-                retryLine += "\nYeni denemede nişan desteği artacak.";
-            }
-            ObjectiveHUD.Set("İdman bitti: tekrar dene ya da dön", "Toplam puan: " + _totalScore + "\n" + retryLine);
+            ShowToast(RoundSummaryLine(shots, onTarget), 3.4f);
 
             if (_storyMode)
             {
+                // Hikâye: ağabey iki sözünü söyler; [E] kum avluya, [R] bir tur daha.
                 if (_talimhane != null) _talimhane.OnRoundFinished();
                 _storyGateStart = -1f;
-                _hud.SummaryDetailsText.enableAutoSizing = true;
-                _hud.SummaryDetailsText.fontSizeMax = 22f;
-                _hud.SummaryDetailsText.fontSizeMin = 13f;
-                _hud.SummaryDetailsText.textWrappingMode = TextWrappingModes.Normal;
-                _hud.SummaryDetailsText.overflowMode = TextOverflowModes.Ellipsis;
-                _hud.SummaryDetailsText.text += "\n\n" + StorySpeakerBrother + "“Yine ortayı bulamadın. Derdin yay değil, elin titriyor.”"
-                    + "\n" + StorySpeakerBrother + "“Bırak şu yayı. Kılıcını al, kum avluya gel.”";
-                ObjectiveHUD.Set("Ağabeyin seni kılıç talimine çağırıyor", "Toplam puan: " + _totalScore + "\n"
-                    + GameInput.Hint("[E] Kum avluya geç  •  [R] Bir tur daha at", "[X] Kum avluya geç  •  [Y] Bir tur daha at"));
+                ObjectiveHUD.Set("Ağabeyin seni kılıç talimine çağırıyor",
+                    GameInput.Hint("[E] Kum avluya geç  •  [R] Bir tur daha at", "[X] Kum avluya geç  •  [Y] Bir tur daha at"));
                 _storyAwaitContinue = true;
+                RefreshControlsHint();
+                return;
             }
+
+            // Hub: menü yok; oklar toplanır ve yeni sıra kendiliğinden başlar.
+            string detail = GameInput.Hint("[R] Hemen yeni sıra  •  [Tab] Talimhaneden çık", "[Y] Hemen yeni sıra  •  [View] Talimhaneden çık");
+            if (LastRoundWasStruggle() && _assistLevel < MaxAssistLevel)
+            {
+                detail = "Bir sonraki sırada nefesin daha rahat oturacak.\n" + detail;
+            }
+            ObjectiveHUD.Set("Oklar toplanıyor", detail);
+            _autoNextRoundTimer = HubNextRoundDelay;
+        }
+
+        private static readonly string[] Cardinal = { "sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz", "on" };
+        private static readonly string[] Possessive = { "hiçbiri", "biri", "ikisi", "üçü", "dördü", "beşi", "altısı", "yedisi", "sekizi", "dokuzu", "onu" };
+
+        private static string NumberWord(int n)
+        {
+            return n >= 0 && n < Cardinal.Length ? Cardinal[n] : n.ToString();
+        }
+
+        private static string RoundSummaryLine(int shots, int onTarget)
+        {
+            if (shots <= 0) return string.Empty;
+            if (onTarget <= 0) return "Bu sırada hiçbir ok dengi bulmadı.";
+            string total = NumberWord(shots);
+            total = total.Length > 0 ? char.ToUpper(total[0], new System.Globalization.CultureInfo("tr-TR")) + total.Substring(1) : total;
+            if (onTarget >= shots) return total + " okun hepsi hedefte.";
+            string part = onTarget < Possessive.Length ? Possessive[onTarget] : onTarget.ToString();
+            return total + " oktan " + part + " hedefte.";
         }
 
         // ------------------------------------------------------------------
         // Hikâye zinciri (Yalın'ın Chapter II'si) — YALNIZCA hikâyeden gelindiyse
         // Önceki adım (Harem yürüyüşü, sabah) PlayerPrefs "story_chain" = "ch2" bırakır; açılışta okunur ve silinir.
-        // Hub portalından açılınca anahtar yoktur: oyun eskisi gibi ReturnToHub ile biter, ağabey satırları çıkmaz.
+        // Hub portalından açılınca anahtar yoktur: oyun ReturnToHub ile biter, ağabey satırları çıkmaz.
         // Hikâyede tur bitince [E] ile Kılıç İdmanı'na geçilir (anahtar yeniden bırakılır).
         // ------------------------------------------------------------------
 
@@ -795,16 +1013,15 @@ namespace MiniGames.Archery
         private const string StoryNextDefResource = "MiniGames/SwordTraining_Def";
         private const string StoryNextSceneFallback = "SwordTraining_Scene";
         private const string StoryNextIdFallback = "sword_training";
-        private const string StorySpeakerBrother = "<color=#F2CF7A><b>Ağabeyin:</b></color> ";
 
         private bool _storyMode;
-        private ArcheryTalimhaneStory _talimhane; // yalnızca hikâye modunda (ArcheryTalimhaneStory.cs)
+        private ArcheryTalimhaneStory _talimhane; // Talimhane sunumu (ArcheryTalimhaneStory.cs); hikâyede ayrıca ağabey
         private bool _storyAwaitContinue;
         private bool _storyLeaving;
         private float _storyGateStart = -1f;
         private bool _storyGateReleased;
 
-        /// <summary>Panel açıldıktan ~1 sn sonra, tuş bırakılıp yeniden basılınca true (X ile yanlışlıkla atlanmasın).</summary>
+        /// <summary>Tur bittikten ~1 sn sonra, tuş bırakılıp yeniden basılınca true (X ile yanlışlıkla atlanmasın).</summary>
         private bool StoryContinuePressed()
         {
             if (_storyGateStart < 0f)
@@ -833,10 +1050,14 @@ namespace MiniGames.Archery
             _storyLeaving = true;
             if (_talimhane != null) _talimhane.OnLeavingToRing();
             ObjectiveHUD.Set("Kum avluya geçiyorsun", "");
-            RectTransform rt = TrainingHUDBuilder.CreatePanel("StoryFade", _hud.RootRect, Vector2.zero, Vector2.one,
-                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
-            rt.SetAsLastSibling();
-            Image fade = rt.GetComponent<Image>();
+            Image fade = _fadeImage;
+            if (fade == null)
+            {
+                RectTransform rt = TrainingHUDBuilder.CreatePanel("StoryFade", _hudRoot, Vector2.zero, Vector2.one,
+                    new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0f));
+                fade = rt.GetComponent<Image>();
+            }
+            fade.transform.SetAsLastSibling();
             float t = 0f;
             while (t < 0.9f)
             {
@@ -872,38 +1093,32 @@ namespace MiniGames.Archery
                 // Canvas screen space'e oranla nişangâh pozisyonu
                 _crosshairRoot.position = _currentAimScreenPos;
 
-                // Yay gerildikçe nişangâh daralır
-                float scale = _isDrawing ? Mathf.Lerp(1.25f, 0.72f, _drawProgress) : 1.15f;
-                _crosshairRoot.localScale = Vector3.one * scale;
+                // Yay gerildikçe halka daralır ve dış çember dolar
+                float scale = _isDrawing ? Mathf.Lerp(1.2f, 0.78f, _drawProgress) : 1f;
+                _crosshairRoot.localScale = Vector3.Lerp(_crosshairRoot.localScale, Vector3.one * scale, 1f - Mathf.Exp(-Time.deltaTime * 14f));
 
-                // Altın merkeze nişan alındığında nişan noktası altın parlar
-                Vector3 aimedWorld = ProjectScreenPointToTargetPlane(_currentAimScreenPos);
-                Vector2 localXY = target.WorldToTargetFaceLocal(aimedWorld);
-                bool onBullseye = localXY.magnitude <= target.bullseyeRadius;
+                bool ready = !_arrowInFlight && _arrowsRemaining > 0;
+                if (_crosshairRing != null)
+                {
+                    float a = ready ? (_isDrawing ? Mathf.Lerp(0.42f, 0.7f, _drawProgress) : 0.42f) : 0.18f;
+                    _crosshairRing.color = new Color(HudCream.r, HudCream.g, HudCream.b, a);
+                }
                 if (_crosshairDot != null)
                 {
-                    _crosshairDot.color = onBullseye
-                        ? new Color(1f, 0.85f, 0.15f, 1f)
-                        : new Color(1f, 1f, 1f, 0.9f);
+                    _crosshairDot.color = new Color(HudCream.r, HudCream.g, HudCream.b, ready ? 0.75f : 0.3f);
+                }
+                if (_drawRing != null)
+                {
+                    _drawRing.fillAmount = _isDrawing ? _drawProgress : Mathf.MoveTowards(_drawRing.fillAmount, 0f, Time.deltaTime * 6f);
+                    float full = _drawProgress >= 0.999f ? 1f : 0f;
+                    _drawRing.color = Color.Lerp(new Color(0.96f, 0.84f, 0.58f, 0.6f), new Color(1f, 0.92f, 0.72f, 0.9f), full);
                 }
             }
 
-            if (_drawBarFill != null)
+            if (_focusVignette != null)
             {
-                RectTransform fillRt = _drawBarFill.rectTransform;
-                float maxBarWidth = 334f;
-                fillRt.sizeDelta = new Vector2(maxBarWidth * _drawProgress, -6f);
-                _drawBarFill.color = Color.Lerp(
-                    new Color(0.95f, 0.50f, 0.18f, 1f),
-                    new Color(0.98f, 0.84f, 0.22f, 1f),
-                    _drawProgress);
-
-                if (_drawPercentText != null)
-                {
-                    _drawPercentText.text = _isDrawing
-                        ? "GERİLİM: %" + Mathf.RoundToInt(_drawProgress * 100f)
-                        : "YAYI GERMEK İÇİN BASILI TUT";
-                }
+                float va = _isDrawing ? 0.42f * _drawProgress : 0f;
+                _focusVignette.color = new Color(1f, 1f, 1f, Mathf.Lerp(_focusVignette.color.a, va, 1f - Mathf.Exp(-Time.deltaTime * 6f)));
             }
         }
 
@@ -923,59 +1138,20 @@ namespace MiniGames.Archery
             return target.TargetFaceCenter;
         }
 
+        /// <summary>Sadak simgeleri + görev paneli (puan sayısı gösterilmez; puan yalnızca kolaylaştırma için tutulur).</summary>
         private void UpdateScoreUI()
         {
-            if (_hud == null) return;
-            int maxTotal = arrowsPerRound * maxScorePerArrow;
-            _hud.ScoreText.text = "Puan: " + _totalScore + " / " + maxTotal;
-            _hud.AttemptsText.text = "Kalan Ok: " + _arrowsRemaining + " / " + arrowsPerRound;
-
-            if (_shotScores.Count == 0)
+            for (int i = 0; i < _quiverIcons.Count; i++)
             {
-                _hud.HistoryText.text = "Atış Geçmişi: Henüz atış yapılmadı";
+                if (_quiverIcons[i] != null) _quiverIcons[i].alpha = i < _arrowsRemaining ? 0.9f : 0.14f;
             }
-            else
-            {
-                StringBuilder sb = new StringBuilder("Atışlar: ");
-                for (int i = 0; i < _shotScores.Count; i++)
-                {
-                    if (i > 0) sb.Append("  •  ");
-                    sb.Append(_shotScores[i]);
-                    if (_shotSabotages[i] == SabotageType.ForcedDeliberateMiss) sb.Append(" (Iska!)");
-                }
-                _hud.HistoryText.text = sb.ToString();
-            }
-
             UpdateObjective();
         }
 
-        private void ShowFeedback(string title, string subtitle, Color color)
-        {
-            if (_hud == null) return;
-            _hud.FeedbackTitleText.text = title;
-            _hud.FeedbackTitleText.color = color;
-            _hud.FeedbackSubtitleText.text = subtitle;
-            _hud.FeedbackGroup.alpha = 1f;
-            _feedbackTimer = 2.6f;
-        }
-
-        private void UpdateFeedbackFade()
-        {
-            if (_hud == null || _hud.FeedbackGroup == null) return;
-            if (_feedbackTimer > 0f)
-            {
-                _feedbackTimer -= Time.deltaTime;
-                if (_feedbackTimer < 0.6f)
-                {
-                    _hud.FeedbackGroup.alpha = Mathf.Clamp01(_feedbackTimer / 0.6f);
-                }
-            }
-        }
-
-        private void PlaySfx(string key, float volume)
+        private void PlayArcherySfx(string key, float volume)
         {
             if (_audioSource == null) return;
-            AudioClip clip = TrainingVisualUtils.GetProceduralSfx(key);
+            AudioClip clip = ArcherySounds.Get(key);
             if (clip != null)
             {
                 _audioSource.PlayOneShot(clip, volume);

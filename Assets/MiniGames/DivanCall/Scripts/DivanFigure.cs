@@ -23,7 +23,7 @@ namespace MiniGames.DivanCall
     }
 
     /// <summary>
-    /// Divan sahnesinin prosedürel insan figürü. Ahır'daki (StableFigure) kapsül gövde + küre baş üslubunun aynısı; lord baba
+    /// Divan sahnesinin prosedürel insan figürü. Ahır'daki (StableFigure) kapsül gövde + küre baş üslubunun aynısı; bey baba
     /// (koyu kırmızı kaftan, kürk yaka, sorguçlu kavuk) ve ağabey (yeşil kaftan, beyaz kavuk, belde kılıç) aynı renk ve
     /// biçimdedir ki oyuncu onları tanısın. Chapter II'deki ağabey, Chapter I'in küçük ağabeyidir (lacivert kaftan, kırmızı börk,
     /// hançer); altı yıl geçtiği için artık kısa sakalı var.
@@ -237,7 +237,7 @@ namespace MiniGames.DivanCall
             switch (style)
             {
                 case DivanFigureStyle.Lord:
-                    // Kürk yaka + uzun üst kaftan (arkada, koyu) — Ahır'daki lord babanın aynısı
+                    // Kürk yaka + uzun üst kaftan (arkada, koyu) — Ahır'daki bey babanın aynısı
                     TrainingVisualUtils.CreatePart("FurCollar", PrimitiveType.Cylinder, _visual,
                         new Vector3(0f, H * 0.82f, 0f), Vector3.zero, new Vector3(H * 0.3f, H * 0.03f, H * 0.23f), furMat);
                     TrainingVisualUtils.CreatePart("OverRobe", PrimitiveType.Cube, _visual,
@@ -361,7 +361,7 @@ namespace MiniGames.DivanCall
             switch (style)
             {
                 case DivanFigureStyle.Lord:
-                    // Büyük kavuk + altın bant + sorguç (Ahır'daki lord babanın aynısı)
+                    // Büyük kavuk + altın bant + sorguç (Ahır'daki bey babanın aynısı)
                     TrainingVisualUtils.CreatePart("Kavuk", PrimitiveType.Sphere, _headPivot,
                         new Vector3(0f, H * 0.15f, 0f), Vector3.zero, new Vector3(H * 0.19f, H * 0.13f, H * 0.19f), hatMat);
                     TrainingVisualUtils.CreatePart("KavukTop", PrimitiveType.Cylinder, _headPivot,

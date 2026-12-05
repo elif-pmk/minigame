@@ -16,7 +16,7 @@ namespace MiniGames.Stable
     /// Ahır sahnesinin ayakta duran prosedürel insan figürü (diğer oyunlardaki kapsül gövde + küre baş üslubunda,
     /// ama yürüyebilsin diye bacak ve kollar ayrı pivotlu). Yürürken bacak/kol sallar, hafifçe iner-kalkar;
     /// konuşurken başını sallar, işaret ederken sağ kolunu kaldırır.
-    /// Lord baba: koyu kırmızı kaftan, kürk yaka, sorguçlu büyük kavuk, sakal. Büyük abi: yeşil kaftan, kavuk, kılıç.
+    /// Bey baba: koyu kırmızı kaftan, kürk yaka, sorguçlu büyük kavuk, sakal. Büyük abi: yeşil kaftan, kavuk, kılıç.
     /// Küçük abi: lacivert kaftan, kırmızı börk, hançer. Çiftçi: keten gömlek, kahverengi yelek, keçe külah, önlük.
     /// </summary>
     public class StableFigure : MonoBehaviour

@@ -36,6 +36,8 @@ namespace MiniGames.SwordTraining
         private Vector3 _staggerRot, _staggerRotVel;
 
         private bool _markerOn;
+        private float _glowTarget = 0.35f;
+        private float _glow;
         private Transform _lookTarget;
         private float _talkTimer;
 
@@ -70,8 +72,10 @@ namespace MiniGames.SwordTraining
             Material steel = TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.56f, 0.6f), 0.6f, 0.7f);
             Material woodDark = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.19f, 0.10f), 0.2f);
             _bladeMat = TrainingVisualUtils.CreateMaterial(new Color(0.62f, 0.46f, 0.28f), 0.3f);
-            _bladeHotMat = TrainingVisualUtils.CreateMaterial(new Color(0.78f, 0.36f, 0.22f), 0.3f, 0f, new Color(1.6f, 0.35f, 0.12f));
-            _markerMat = TrainingVisualUtils.CreateMaterial(new Color(1f, 0.82f, 0.25f), 0.4f, 0f, new Color(1.4f, 1.0f, 0.25f));
+            // Hamle telgrafı: namlu koyu kızıla döner, hafif kor gibi (okunur ama neon değil)
+            _bladeHotMat = TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.32f, 0.20f), 0.3f, 0f, new Color(0.9f, 0.22f, 0.07f));
+            // Açık yer: yumuşak, sıcak bir parıltı; parlaklığı zamanlamayla değişir (SetOpeningGlow)
+            _markerMat = TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.74f, 0.42f), 0.3f, 0f, new Color(0.3f, 0.17f, 0.05f));
 
             GameObject bodyGo = new GameObject("Body");
             bodyGo.transform.SetParent(transform, false);
@@ -137,6 +141,9 @@ namespace MiniGames.SwordTraining
         }
 
         public void SetLookTarget(Transform t) { _lookTarget = t; }
+
+        /// <summary>Açık yerin parlaklığı (0..1): en parlak an, vurmanın en iyi anı.</summary>
+        public void SetOpeningGlow(float glow01) { _glowTarget = Mathf.Clamp01(glow01); }
         public void Talk(float seconds) { _talkTimer = seconds; }
 
         private static float Side(SwordStrikeDirection dir)
@@ -187,6 +194,7 @@ namespace MiniGames.SwordTraining
         private void ShowOpening(Vector3 local)
         {
             _markerOn = true;
+            _glow = 0f;
             _marker.localPosition = local;
             _marker.gameObject.SetActive(true);
         }
@@ -303,8 +311,13 @@ namespace MiniGames.SwordTraining
 
             if (_markerOn && _marker != null)
             {
-                float p = 0.14f + Mathf.Sin(Time.time * 8f) * 0.035f;
-                _marker.localScale = Vector3.one * p;
+                _glow = Mathf.MoveTowards(_glow, _glowTarget, Time.deltaTime * 5f);
+                float g = _glow * (0.94f + 0.06f * Mathf.Sin(Time.time * 5f));
+                _marker.localScale = new Vector3(0.1f + 0.05f * g, 0.1f + 0.05f * g, 0.05f + 0.02f * g);
+                if (_markerMat != null && _markerMat.HasProperty("_EmissionColor"))
+                {
+                    _markerMat.SetColor("_EmissionColor", new Color(1f, 0.58f, 0.2f) * (0.12f + 1.0f * g));
+                }
             }
         }
 

@@ -9,7 +9,7 @@ namespace MiniGames.DivanCall
 {
     /// <summary>
     /// Divan — Sefere Çağrı (Chapter II'nin son hikâye sahnesi).
-    /// Av dönüşü, akşamüstü. Lala şehzadeyi babasının divanına getirir: İmparator baldakenli koltukta, lord baba
+    /// Av dönüşü, akşamüstü. Lala şehzadeyi babasının divanına getirir: İmparator baldakenli koltukta, bey baba
     /// tahtında, ağabey (altı yıl önceki küçük ağabey) basamak dibinde; babayla sefere gidip dönmeyen büyük ağabeyin yeri boş. Oyuncu halıda yürür, İmparator inince E / X ile
     /// eteğini öper. İmparator babayı ve ağabeyi sefere çağırır, "küçük şehzade sarayda kalsın" der. Vezirin yarım kalan
     /// "Nizam-ı âlem için…" sözü, babanın "bu ev sana emanet"i, ağabeyin omza konan eli ve iki anlamlı "Ben dönünce de
@@ -164,7 +164,7 @@ namespace MiniGames.DivanCall
             Transform root = new GameObject("DC_Figures").transform;
             root.SetParent(transform, false);
 
-            // İmparator baldakenli koltukta, lord baba tahtında oturuyor; salona bakıyorlar.
+            // İmparator baldakenli koltukta, bey baba tahtında oturuyor; salona bakıyorlar.
             _emperor = DivanFigure.Create("Emperor", DivanFigureStyle.Emperor, _env.EmperorSeat, root);
             _emperor.SitAt(_env.EmperorSeat, B(3.45f, 8f));
             _father = DivanFigure.Create("Father", DivanFigureStyle.Lord, _env.FatherSeat, root, 0, _ch1);
