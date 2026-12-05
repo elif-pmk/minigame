@@ -183,6 +183,9 @@ namespace MiniGames.HaremWalk
         private void Start()
         {
             HaremWalkRoute.Consume(out _route, out _targetScene, out _targetId);
+            // Sunum modunda bu sahne yalnızca Ch2 sabahı için açılır (diğer rotalar HaremWalkRoute.Go'da atlanır) ve
+            // kısaltılmış oynanır: üvey kardeşlerin fısıltısı → kararma → Okçuluk.
+            _presWhisper = Morning && HaremWalkRoute.SkipTransitions;
             // Anahtarı yalnızca okuruz; PrinceRoom açılınca kendisi okuyup siler.
             _ch2Evening = Evening && !ToEntrance && PlayerPrefs.GetString(PrinceRoomModeKey, string.Empty) == "ch2_night";
 
@@ -611,6 +614,12 @@ namespace MiniGames.HaremWalk
                 spawn = _gardenDoor.FrontPoint(1.05f);
                 facing = _gardenDoor.transform.forward;
             }
+            else if (Morning && _presWhisper)
+            {
+                // Sunum modu: kol A'da, fısıldaşan üvey kardeşlerin (batı duvarı, y 18-19) hemen kuzeyinde, güneye bakarak.
+                spawn = W(0.35f, 20.6f);
+                facing = Dir(new Vector2(-0.25f, -1f));
+            }
             else if (Morning)
             {
                 // Kendi odandan yeni çıktın: oda kapısı arkanda, kol A önünde (güneye).
@@ -870,6 +879,33 @@ namespace MiniGames.HaremWalk
         private HaremWalkFigure _halfSibB;
         private HaremWalkFigure _littleSibling;
 
+        // Sunum modu (yalnızca PresentationMode açıkken): Ch2 sabahının kısaltılmış hâli.
+        private bool _presWhisper;
+        private float _whisperCalledAt = -1f;   // "Abin seni öldürecek…" söylendiği an
+
+        /// <summary>
+        /// Sunum modu: fısıltı sahnesi kendi akışıyla oynar (arkadan gelen söz dahil); söz bittikten birkaç saniye sonra
+        /// kısa kararma ve doğrudan Okçuluk (HaremWalkRoute.EnterTrainingThroughGarden sunum modunda bahçeyi atlar,
+        /// "story_chain"="ch2" yazar).
+        /// </summary>
+        private IEnumerator PresentationWhisperRoutine()
+        {
+            while (_whisperCalledAt < 0f && !_leaving) yield return null;
+            if (_leaving) yield break;
+            while (Time.time - _whisperCalledAt < 3.4f + 2.6f && !_leaving) yield return null; // söz + birkaç saniye
+            if (_leaving || _finishing) yield break;
+
+            _finishing = true;
+            _hud.SetPrompt(null);
+            _hud.SetCrosshairVisible(false);
+            if (_guide != null) _guide.gameObject.SetActive(false);
+            LockPlayer(true);
+            _hud.HideSubtitle();
+            _hud.FadeTo(1f, 0.8f);
+            yield return new WaitForSeconds(1.0f);
+            GoToTarget();
+        }
+
         private void BuildMorningScene()
         {
             Transform root = new GameObject("HW_MorningScene").transform;
@@ -885,6 +921,7 @@ namespace MiniGames.HaremWalk
             _halfSibB.FacePoint(W(-0.95f, 18.9f));
             Moment whisper = AddMoment(Vector2.zero, 0f, HalfSiblingsRoutine);
             whisper.Condition = p => Mathf.Abs(p.x) < LegAHalf && p.y < 22.5f && p.y > 14f;
+            if (_presWhisper) return; // sunum modu: şadırvandaki öz kardeş ve kumrular yok (avluya gidilmez)
 
             // 2) Avluda, şadırvanın kenarında öz kardeşin (Saklambaç'taki kardeş, altı yıl büyümüş).
             Vector2 sibB = new Vector2(FountainB.x - 1.9f, FountainB.y - 0.9f);
@@ -920,6 +957,7 @@ namespace MiniGames.HaremWalk
                 {
                     called = true;
                     Say(SpeakerHalfSiblingLoud + "“Abin seni öldürecek, biliyor musun?”", 3.4f, _halfSibA);
+                    _whisperCalledAt = Time.time;
                 }
                 yield return null;
             }
@@ -1209,6 +1247,18 @@ namespace MiniGames.HaremWalk
 
         private IEnumerator IntroRoutine()
         {
+            if (_presWhisper)
+            {
+                // Sunum modu: kapı yok, görev satırı yok; kararmadan açılınca fısıltı hemen başlar.
+                ObjectiveHUD.Hide();
+                _hud.FadeTo(0f, 0.8f);
+                yield return new WaitForSeconds(0.5f);
+                LockPlayer(false);
+                _started = true;
+                StartCoroutine(PresentationWhisperRoutine());
+                yield break;
+            }
+
             ShowLegObjective();
 
             if (Evening)
@@ -1280,6 +1330,19 @@ namespace MiniGames.HaremWalk
 
             float dt = Time.deltaTime;
             Vector2 p = ToB(_player.transform.position);
+
+            if (_presWhisper)
+            {
+                // Sunum modu: yalnızca fısıltı anı; rota ayakları, hedef işareti ve kapı istemi yok.
+                for (int i = 0; i < _moments.Count; i++)
+                {
+                    Moment m = _moments[i];
+                    if (m.Fired || m.Condition == null || !m.Condition(p)) continue;
+                    m.Fired = true;
+                    StartCoroutine(m.Run());
+                }
+                return;
+            }
 
             // Rota ayakları
             _legTime += dt;

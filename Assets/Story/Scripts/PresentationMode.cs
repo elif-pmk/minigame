@@ -14,42 +14,39 @@ namespace Game.Story
     ///  - Tab (oyun kolunda View) hikâyede bir sonraki adıma geçer (<see cref="StorySteps.Launch"/>(CurrentIndex + 1)).
     ///    Sahnelerin kendi Tab → hub kodu MiniGameSession.ReturnToHub'a gider; sunum modunda o çağrı da sonraki adıma
     ///    yönlenir (hub'a dönülmez).
+    ///  - Geçiş sahneleri (Mabeyn avlusu, Harem yürüyüşleri, Chapter II bahçe geçişi) oynanmaz: hem Tab hem zincirin
+    ///    kendi ilerleyişi doğrudan sıradaki gerçek sahneye geçer (bkz. <see cref="SkipTransitions"/>).
     ///  - F8 (geliştirici): sunum modunu açar / kapar, kısa "Sunum modu: açık/kapalı" yazısı.
-    /// Kapalıyken hiçbir şey değişmez. Durum PlayerPrefs "presentation_mode" (0/1) içinde saklanır.
+    /// Kapalıyken hiçbir şey değişmez. Durum kaydedilmez (yalnızca oturumluk); oyun her açılışta kapalı başlar.
     /// </summary>
     public static class PresentationMode
     {
-        public const string PrefsKey = "presentation_mode";
+        /// <summary>Eski sürümlerin kalıcı anahtarı; artık yazılmaz, açılışta silinir.</summary>
+        public const string LegacyPrefsKey = "presentation_mode";
 
-        private static bool _loaded;
         private static bool _enabled;
         private static float _lastAdvance = -10f;
 
         public static event Action<bool> EnabledChanged;
 
+        /// <summary>Yalnızca bu oturum için (kaydedilmez); oyun her açılışta kapalı başlar.</summary>
         public static bool Enabled
         {
-            get
-            {
-                if (!_loaded)
-                {
-                    _enabled = PlayerPrefs.GetInt(PrefsKey, 0) == 1;
-                    _loaded = true;
-                }
-                return _enabled;
-            }
+            get { return _enabled; }
             set
             {
-                bool changed = Enabled != value;
+                if (_enabled == value) return;
                 _enabled = value;
-                _loaded = true;
-                PlayerPrefs.SetInt(PrefsKey, value ? 1 : 0);
-                PlayerPrefs.Save();
-                if (!changed) return;
                 Action<bool> h = EnabledChanged;
                 if (h != null) h(value);
             }
         }
+
+        /// <summary>
+        /// Sunum modunda saf geçiş sahneleri (Mabeyn avlusu, Harem yürüyüşleri, Chapter II bahçe geçişi) oynanmaz:
+        /// rota yardımcıları (MabeynRoute / HaremWalkRoute) yürüyüşü atlayıp doğrudan sıradaki gerçek sahneyi açar.
+        /// </summary>
+        public static bool SkipTransitions => _enabled;
 
         /// <summary>Sahne açıldığından beri geçen gerçek süre (sn; zaman ölçeğinden bağımsız).</summary>
         public static float SceneElapsed => PresentationModeRunner.SceneElapsed;
@@ -71,6 +68,7 @@ namespace Game.Story
             if (cur >= StorySteps.Count - 1) return true;
 
             _lastAdvance = Time.unscaledTime;
+            // Geçiş adımları (yürüyüşler, bahçe geçişi) TryLaunch'ta sunum modunda atlanır: sıradaki gerçek adım açılır.
             StorySteps.TryLaunch(cur + 1);
             return true;
         }
@@ -78,13 +76,18 @@ namespace Game.Story
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
-            _loaded = false;
+            _enabled = false;
             _lastAdvance = -10f;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Bootstrap()
         {
+            if (PlayerPrefs.HasKey(LegacyPrefsKey))
+            {
+                PlayerPrefs.DeleteKey(LegacyPrefsKey);
+                PlayerPrefs.Save();
+            }
             MiniGameSession.ReturnToHubOverride = OnReturnToHub;
             PresentationModeRunner.Create();
         }

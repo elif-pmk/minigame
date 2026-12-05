@@ -127,3 +127,15 @@ Git çakışmasını önlemek için takım günlüğü **4 ayrı dosyaya** böl�
 - İşe başlamadan önce `git checkout main && git pull` yapın.
 - Kendi `Assets/MiniGames/<MiniGameAdi>/` klasörünüz ve kendi `docs/team/<isim>.md` dosyanız dışında ortak dosyalara dokunmadığınız sürece `main` ile merge ederken conflict oluşmaz.
 
+---
+
+## 7. `.meta` Dosyaları (Zorunlu — GUID Conflict'ini Önler)
+
+Unity `Assets/` altındaki her dosya ve klasör için bir `.meta` dosyası tutar; içindeki **GUID** o dosyanın kimliğidir (sahneler ve prefab'lar script'lere bu GUID ile bağlanır). Bir dosya `.meta`'sı olmadan push'lanırsa, pull eden **herkesin Unity'si farklı, rastgele bir GUID üretir** → `.meta` conflict'leri ve "Missing Script" hataları.
+
+- **Yeni bir dosya / klasör eklerken (`.cs`, `.unity`, `.asset`, `.fbx`, `.mat`, klasör…) `.meta` dosyasını AYNI commit'e koy.** Kod Unity dışında yazıldıysa (ör. Claude), commit'ten önce Unity'yi açıp `.meta`'ların üretilmesini bekle ya da `.meta`'yı sabit, benzersiz bir GUID ile dosyayla birlikte oluştur.
+- `.meta` dosyalarını **asla silip yeniden üretme**; GUID değişir, bağlantılar kopar. Dosyayı taşırken / yeniden adlandırırken `.meta`'sını da birlikte taşı (Unity içinden yapmak en güvenlisi).
+- `.meta` conflict'i çıkarsa: **`main`'de zaten olan `.meta`'yı tut**, yerelde üretileni at (`git checkout --theirs <dosya>.meta` — rebase sırasında `--ours`).
+- Kontrol: GitHub Action (`.github/workflows/check-unity-meta.yml`) her push ve PR'da eksik `.meta` arar; eksik varsa iş kırmızı olur. Push'tan önce yerelde: `python .github/scripts/check_unity_meta.py`.
+- Unity'nin yok saydığı `~` ile biten klasörler (ör. `Kaynak~/`) ve `.` ile başlayanlar kontrol dışıdır; kaynak dosyaları (`.blend`, script'ler) oraya koyabilirsiniz.
+

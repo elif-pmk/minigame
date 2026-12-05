@@ -64,6 +64,14 @@ namespace MiniGames.MabeynWalk
                 if (!string.IsNullOrEmpty(def.miniGameId)) id = def.miniGameId;
             }
 
+            // Sunum modu: avlu oynanmaz, avlu çıkışının (MabeynWalkManager.GoToNext → EnterNext) yaptığı gibi doğrudan
+            // sıradaki sahne. Avlu hiçbir anahtar bırakmaz; HaremWalk hedefi de EnterNext'te zincirlenip atlanır.
+            if (HaremWalkRoute.SkipTransitions)
+            {
+                EnterNext(nextScene, nextId);
+                return;
+            }
+
             if (Application.CanStreamedLevelBeLoaded(scene))
             {
                 PlayerPrefs.SetString(FromKey, Normalize(from, Dis));

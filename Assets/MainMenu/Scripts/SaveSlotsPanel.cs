@@ -146,7 +146,10 @@ namespace Game.MainMenu
 
         public void Refresh()
         {
-            bool canSave = _mode == Mode.Save && _currentStep != null && _currentStep() >= 0;
+            // Sunum modunda kayıtlar değişmez: Kaydet ve Sil pasif (Yükle çalışır).
+            bool presenting = StorySave.SavingDisabled;
+            bool canSave = !presenting && _mode == Mode.Save && _currentStep != null && _currentStep() >= 0;
+            if (presenting && string.IsNullOrEmpty(_status.text)) _status.text = StorySave.SavingDisabledNote;
             for (int i = 0; i < _rows.Count; i++)
             {
                 Row row = _rows[i];
@@ -161,7 +164,7 @@ namespace Game.MainMenu
 
                 if (_mode == Mode.Load) row.Primary.SetInteractable(StorySave.CanLoad(data));
                 else row.Primary.SetInteractable(canSave);
-                row.Delete.SetInteractable(has);
+                row.Delete.SetInteractable(has && !presenting);
             }
 
             List<Selectable[]> grid = new List<Selectable[]>();
@@ -224,7 +227,8 @@ namespace Game.MainMenu
         private void DoSave(int slot, int step)
         {
             bool ok = StorySave.Write(slot, step);
-            _status.text = ok ? StorySave.SlotName(slot) + " kaydedildi." : "Kayıt yazılamadı.";
+            _status.text = ok ? StorySave.SlotName(slot) + " kaydedildi."
+                : StorySave.SavingDisabled ? StorySave.SavingDisabledNote : "Kayıt yazılamadı.";
             Refresh();
             if (ok) _onSaved?.Invoke();
         }
@@ -235,8 +239,9 @@ namespace Game.MainMenu
             if (existing == null) return;
             Action doDelete = () =>
             {
-                StorySave.Delete(slot);
-                _status.text = StorySave.SlotName(slot) + " silindi.";
+                bool ok = StorySave.Delete(slot);
+                _status.text = ok ? StorySave.SlotName(slot) + " silindi."
+                    : StorySave.SavingDisabled ? StorySave.SavingDisabledNote : "Kayıt silinemedi.";
                 Refresh();
                 SelectDefault();
             };

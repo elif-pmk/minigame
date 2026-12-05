@@ -15,6 +15,8 @@ namespace Game.Story
     ///    Build Settings'te yoksa sonraki var olan adıma geçilir.
     ///  - <see cref="CurrentIndex"/>: oynanan adım (bilinmiyorsa -1). MiniGameSession.EnterMiniGame bildirimi anında
     ///    sahne adı + o an bekleyen mod anahtarları adımla eşleştirilir; sahne yüklenince <see cref="StepStarted"/> ateşlenir.
+    ///  - <see cref="IsTransition"/>: saf geçiş adımları (Mabeyn, Harem yürüyüşleri — Ch2 sabahı hariç —, Ch2 bahçe geçişi).
+    ///    Sunum modunda TryLaunch bunları atlar (listede kalırlar: kayıtlardaki adım numaraları değişmez).
     /// Sahnelerin kendi zincir kodu değişmedi; burası yalnızca o kodun yaptığını taklit eder.
     /// </summary>
     public static class StorySteps
@@ -53,6 +55,7 @@ namespace Game.Story
             public Kind Kind;
             public string[] Set;           // anahtar, değer, anahtar, değer…  (Launch öncesi kurulur)
             public bool DefaultForScene;   // sahne anahtarsız açılınca oynanan adım
+            public bool IsTransition;      // saf geçiş (yürüyüş / bahçe geçişi): sunum modunda atlanır
             // Mabeyn / HaremWalk ayrıntısı
             public string From, To, Ctx, NextScene;
             public HaremRoute.Route Route;
@@ -88,6 +91,15 @@ namespace Game.Story
             return Valid(index) ? Steps[index].Scene : string.Empty;
         }
 
+        /// <summary>
+        /// Adım saf bir geçiş mi (Mabeyn avlusu, Harem yürüyüşü, Chapter II bahçe geçişi)? Sunum modunda bu adımlar
+        /// oynanmaz; listede kalırlar ki kayıtlardaki adım numaraları değişmesin.
+        /// </summary>
+        public static bool IsTransition(int index)
+        {
+            return Valid(index) && Steps[index].IsTransition;
+        }
+
         /// <summary>Adımın sahnesi Build Settings'te var mı?</summary>
         public static bool IsAvailable(int index)
         {
@@ -106,8 +118,17 @@ namespace Game.Story
         public static bool TryLaunch(int index)
         {
             if (index < 0) index = 0;
-            while (index < Steps.Length && !Application.CanStreamedLevelBeLoaded(Steps[index].Scene))
+            bool skipTransitions = PresentationMode.SkipTransitions;
+            while (index < Steps.Length)
             {
+                // Sunum modu: geçiş adımı yerine sıradaki gerçek adım. Gerçek adımların Set'i, atlanan geçişin
+                // bırakacağı anahtarları zaten içerir (divan_mode=ch1, story_chain=ch2, prince_room_mode=ch2_night…).
+                if (skipTransitions && Steps[index].IsTransition)
+                {
+                    index++;
+                    continue;
+                }
+                if (Application.CanStreamedLevelBeLoaded(Steps[index].Scene)) break;
                 Debug.LogWarning("[StorySteps] " + Steps[index].Title + " atlandı: " + Steps[index].Scene
                     + " Build Settings'te yok.");
                 index++;
@@ -314,8 +335,12 @@ namespace Game.Story
 
             // ---- Chapter II ----
             l.Add(Direct(2, "II · Oda (sabah)", room, false, KPrinceRoom, "ch2_morning"));
-            l.Add(Walk(2, "II · Harem (sabah)", HaremRoute.Route.ToTraining, "ArcheryTraining_Scene", false));
-            l.Add(Direct(2, "II · Saray bahçesi", "Knucklebones_Scene", false, KKnucklebones, "ch2_pass"));
+            Step morning = Walk(2, "II · Harem (sabah)", HaremRoute.Route.ToTraining, "ArcheryTraining_Scene", false);
+            morning.IsTransition = false; // sunum modunda kısaltılmış oynanır: yalnızca üvey kardeşlerin fısıltısı → Okçuluk
+            l.Add(morning);
+            Step garden = Direct(2, "II · Saray bahçesi", "Knucklebones_Scene", false, KKnucklebones, "ch2_pass");
+            garden.IsTransition = true; // yalnızca yürüyerek geçiş (oyun yok)
+            l.Add(garden);
             l.Add(Direct(2, "II · Okçuluk", "ArcheryTraining_Scene", true, KStoryChain, "ch2"));
             l.Add(Direct(2, "II · Kılıç", "SwordTraining_Scene", true, KStoryChain, "ch2"));
             l.Add(Direct(2, "II · Av", "BoarChase_Scene", true, KStoryChain, "ch2"));
@@ -358,7 +383,7 @@ namespace Game.Story
             return new Step
             {
                 Chapter = chapter, Title = title, Scene = Mabeyn.SceneName, Kind = Kind.Mabeyn, Set = set,
-                From = from, To = to, Ctx = ctx, NextScene = next
+                From = from, To = to, Ctx = ctx, NextScene = next, IsTransition = true
             };
         }
 
@@ -368,7 +393,7 @@ namespace Game.Story
             return new Step
             {
                 Chapter = chapter, Title = title, Scene = HaremRoute.SceneName, Kind = Kind.HaremWalk, Set = set,
-                Route = route, NextScene = target, DefaultForScene = isDefault
+                Route = route, NextScene = target, DefaultForScene = isDefault, IsTransition = true
             };
         }
     }

@@ -272,7 +272,10 @@ namespace Game.MainMenu
             if (_launching) return;
             if (StorySave.Read(StorySave.AutoSlot) != null)
             {
-                _confirm.Show("Yeni bir oyun başlatılsın mı?\nOtomatik kayıt, ilk adım başladığında üzerine yazılacak.\n" +
+                string autoLine = SafePresentation()
+                    ? "Sunum modu açık: otomatik kayıt değişmeyecek.\n"
+                    : "Otomatik kayıt, ilk adım başladığında üzerine yazılacak.\n";
+                _confirm.Show("Yeni bir oyun başlatılsın mı?\n" + autoLine +
                               "<size=80%><color=#9A9DA8>Elle kaydettiğin yuvalar korunur.</color></size>",
                     "Yeni Oyun", "Vazgeç", StartNew);
             }

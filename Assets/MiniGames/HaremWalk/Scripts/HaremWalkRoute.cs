@@ -50,7 +50,7 @@ namespace MiniGames.HaremWalk
                 if (!string.IsNullOrEmpty(def.miniGameId)) id = def.miniGameId;
             }
 
-            if (Application.CanStreamedLevelBeLoaded(scene))
+            if (!SkipTransitions && Application.CanStreamedLevelBeLoaded(scene))
             {
                 PlayerPrefs.SetString(MabeynFromKey, from);
                 PlayerPrefs.SetString(MabeynToKey, to);
@@ -63,9 +63,19 @@ namespace MiniGames.HaremWalk
                 return;
             }
 
-            Debug.LogWarning("[HaremWalk] " + scene + " Build Settings'te yok — doğrudan sonraki sahneye geçiliyor: " + nextScene);
+            if (!SkipTransitions)
+            {
+                Debug.LogWarning("[HaremWalk] " + scene + " Build Settings'te yok — doğrudan sonraki sahneye geçiliyor: " + nextScene);
+            }
             EnterDirect(nextScene, nextId);
         }
+
+        /// <summary>
+        /// Sunum modunda saf geçiş sahneleri (Mabeyn avlusu, Harem yürüyüşü, Chapter II bahçe geçişi) atlanır:
+        /// bu sınıf ve <c>MabeynRoute</c> yürüyüş sahnesini açmak yerine "sahne yok" yolundan doğrudan sıradaki gerçek
+        /// sahneye geçer; yürüyüşün bırakacağı anahtarlar (ör. story_chain=ch2) yine yazılır. Kapalıyken etkisizdir.
+        /// </summary>
+        public static bool SkipTransitions => global::Game.Story.PresentationMode.SkipTransitions;
 
         /// <summary>
         /// Zincirde sıradaki sahneyi doğrudan açar. Hikâye hiçbir durumda hub'a düşmez: sahne Build Settings'te yoksa
@@ -124,15 +134,22 @@ namespace MiniGames.HaremWalk
             _targetScene = targetScene;
             _targetId = targetId;
 
-            if (Application.CanStreamedLevelBeLoaded(SceneName))
+            // Sunum modunda yalnızca Ch2 sabahı (ToTraining) oynanır: kısaltılmış hâli, üvey kardeşlerin fısıltısı
+            // (HaremWalkManager.PresentationWhisper). Diğer rotalar atlanır.
+            bool skip = SkipTransitions && route != Route.ToTraining;
+            if (!skip && Application.CanStreamedLevelBeLoaded(SceneName))
             {
                 MiniGameSession.EnterMiniGame(SceneName, MiniGameId, MiniGameSession.ReturnSceneName,
                     MiniGameSession.SavedReturnPosition, MiniGameSession.SavedReturnYaw);
                 return;
             }
 
+            // Sunum modu ya da yürüyüş sahnesi yok: yürüyüşün çıkışıyla aynı yere (HaremWalkManager.GoToTarget).
             _pending = false;
-            Debug.LogWarning("[HaremWalk] " + SceneName + " Build Settings'te yok — doğrudan hedefe geçiliyor: " + targetScene);
+            if (!SkipTransitions)
+            {
+                Debug.LogWarning("[HaremWalk] " + SceneName + " Build Settings'te yok — doğrudan hedefe geçiliyor: " + targetScene);
+            }
             if (route == Route.ToHaremEntrance)
             {
                 EnterMabeyn("harem", "divan", targetScene, targetId, "ch1_evening");
@@ -157,7 +174,7 @@ namespace MiniGames.HaremWalk
             string garden;
             string gardenId;
             ResolveFromDefinition(GardenFallbackId, GardenFallbackScene, out garden, out gardenId);
-            if (!string.IsNullOrEmpty(garden) && Application.CanStreamedLevelBeLoaded(garden))
+            if (!SkipTransitions && !string.IsNullOrEmpty(garden) && Application.CanStreamedLevelBeLoaded(garden))
             {
                 PlayerPrefs.SetString(GardenPassKey, GardenPassCh2);
                 PlayerPrefs.Save();
@@ -166,7 +183,10 @@ namespace MiniGames.HaremWalk
                 return;
             }
 
-            Debug.LogWarning("[HaremWalk] Bahçe sahnesi (" + garden + ") yok — doğrudan Okçuluk'a geçiliyor.");
+            // Sunum modu ya da bahçe sahnesi yok: bahçe çıkışının (KnucklebonesManager.EnterArcheryFromGarden) yaptığı gibi
+            // "story_chain"="ch2" bırakılır, Okçuluk açılır. Bahçe anahtarı (knucklebones_mode) yazılmaz.
+            if (!SkipTransitions) Debug.LogWarning("[HaremWalk] Bahçe sahnesi (" + garden + ") yok — doğrudan Okçuluk'a geçiliyor.");
+            if (PlayerPrefs.HasKey(GardenPassKey)) PlayerPrefs.DeleteKey(GardenPassKey);
             PlayerPrefs.SetString(StoryChainKey, StoryChainCh2);
             PlayerPrefs.Save();
             EnterDirect(trainingScene, trainingId);

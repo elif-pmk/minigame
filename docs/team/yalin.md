@@ -294,9 +294,24 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   `knucklebones_mode`, `mabeyn_*`, HaremWalk rotası) aynen kurar, eskileri siler (`ch3_war_*` Meydan dışında silinir) ve sahneyi
   açar; sahne Build Settings'te yoksa sonraki var olan adıma atlar. Adım takibi: `MiniGameSession.EnterMiniGame` anında sahne adı +
   bekleyen anahtarlar adımla eşleştirilir (sıradaki eşleşen tercih edilir), sahne yüklenince `StepStarted`. Hub sahnelerinde -1.
-- **`Game.Story.PresentationMode`** (`PresentationMode.cs`): `Enabled` (PlayerPrefs `presentation_mode`). Açıkken sol üst köşede
-  kutusuz küçük `dd:ss` sayacı (her sahnede 0'dan), Tab / View → sonraki adım. Sahnelerin Tab → `ReturnToHub` çağrıları da sunum
-  modunda sonraki adıma yönlenir (hikâye sahnelerinde; hub'a dönülmez). Son adımda (Final) Tab hiçbir şey yapmaz. **F8**: aç/kapa.
+- **`Game.Story.PresentationMode`** (`PresentationMode.cs`): `Enabled` yalnızca oturumluk (kaydedilmez; oyun her açılışta kapalı
+  başlar, eski `presentation_mode` PlayerPrefs anahtarı açılışta silinir). Açmak: **F8** ya da ana menüdeki buton. Açıkken sol üst
+  köşede kutusuz küçük `dd:ss` sayacı (her sahnede 0'dan), Tab / View → sonraki adım. Sahnelerin Tab → `ReturnToHub` çağrıları da
+  sunum modunda sonraki adıma yönlenir (hikâye sahnelerinde; hub'a dönülmez). Son adımda (Final) Tab hiçbir şey yapmaz.
+- **Sunum modunda geçiş sahneleri yok (2026-12-05):** Mabeyn avlusu, Harem yürüyüşleri ve Ch2 bahçe geçişi (`ch2_pass`) oynanmaz.
+  `StorySteps.IsTransition(i)` bu adımları işaretler (1, 3, 6, 8, 9, 11, 12, 17, 21, 23, 24; listede kalırlar, kayıt numaraları
+  değişmedi); `TryLaunch` sunum modunda onları atlayıp sıradaki gerçek adımı açar (gerçek adımın `Set`'i atlanan geçişin
+  bırakacağı anahtarları zaten içerir). Zincirin kendi ilerleyişi için kontrol merkezi: `PresentationMode.SkipTransitions` →
+  `MabeynRoute.Go` doğrudan `EnterNext` (fallback yok sayılır), `HaremWalkRoute.Go` / `EnterMabeyn` "sahne yok" yolundan doğrudan
+  hedefe, `EnterTrainingThroughGarden` bahçeyi atlayıp `story_chain`="ch2" yazar ve Okçuluk'u açar. Zincirli geçişler (Harem →
+  Mabeyn → Divan, Divan → Mabeyn → Harem → Oda) tek atlamada gerçek hedefe iner. Hiçbir sahne dosyası değişmedi (Elif'inkiler dahil).
+- **İstisna — Ch2 sabahı (adım 16, `ToTraining`) geçiş sayılmaz:** sunum modunda kısaltılmış oynanır (`HaremWalkManager`,
+  `_presWhisper`): oyuncu kol A'da üvey kardeşlerin hemen kuzeyinde başlar (kapı, görev satırı, hedef işareti, kapı istemi yok),
+  fısıltı ve arkadan "Abin seni öldürecek, biliyor musun?" normal akışıyla → söz bitince ~2.6 sn → kısa kararma → doğrudan Okçuluk
+  (`story_chain`="ch2"). Şadırvandaki öz kardeş ve bahçe atlanır. Tab: Oda (sabah) → bu sahne → Okçuluk.
+- Sunum sırası: Ahır → Tambur → Saklambaç → Adaçayı → Aşık Kemiği → Divan (`divan_mode`=ch1) → Oda → Kâbus 1 → Oda sabah
+  (`ch2_morning`) → fısıltı → Okçuluk (`story_chain`=ch2) → Kılıç → Av → Divan (Ch2) → Oda gece (`ch2_night`) → Kâbus 2 → Oda
+  şafak (`ch2_dawn`) → Otağ → Meydan → Kâbus: Baba → Final.
 - **Core'a küçük ek (Elif'in bilgisine):** `MiniGameSession.MiniGameEntering` olayı (yalnızca bildirim) ve
   `MiniGameSession.ReturnToHubOverride` (atanmamışsa / false dönerse eski davranış). Sunum modu kapalıyken hiçbir şey değişmez.
 
@@ -309,9 +324,16 @@ Tüm proje (hub sahneleri ve mini oyunlar) girdiyi `Game.Core.GameInput` üzerin
   (`PresentationMode.Enabled`), **Çıkış**. Hub butonu yok. Başlık şimdilik yer tutucu: "Şehzade" (alt satır "istenmeyen bir miras";
   `MainMenuManager.gameTitle/gameSubtitle`). Klavye/fare ve oyun kolu (yön/sol çubuk, A onay, B/Esc geri).
 - **Kayıt** (`StorySave.cs`): her hikâye adımı başlayınca (`StorySteps.StepStarted`) otomatik kayıt yazılır. Dosyalar
-  `Application.persistentDataPath/Saves/autosave.json`, `slot1..3.json` (JSON: `stepIndex`, `chapter`, `stepTitle`, `sceneName`,
-  `savedAtTicks`). Yükleme yalnızca adım numarasıyla `StorySteps.TryLaunch(stepIndex)`; adım içindeki ilerleme ve adımların
-  kendi PlayerPrefs sonuçları (ör. `hideseek_found`) kayda girmez.
+  `Application.persistentDataPath/Saves/autosave.json`, `slot1..3.json` (JSON `version: 2`: `stepIndex`, `chapter`, `stepTitle`,
+  `sceneName`, `savedAtTicks`, `choices: [{key, type, value}]`). **Seçimler kayıtta:** `StorySave.ChoiceKeys` listesindeki hikâye
+  sonucu PlayerPrefs anahtarları (Ahır, Tambur, Saklambaç, Adaçayı, Divan, Oda, kâbuslar, Av, Otağ `ch3_war_*`, Meydan, Final)
+  adım başında (StepStarted — sahnenin Awake'inden sonra, Start'ından önce) anlık alınır; elle kayıt aynı adımın bu adım-başı
+  görüntüsünü yazar. Yükleme: önce seçimler geri yazılır (listede olup kayıtta olmayan silinir), sonra
+  `StorySteps.TryLaunch(stepIndex)`. **Yeni Oyun** listedeki tüm anahtarları siler. Eski (v1) kayıtlar yüklenir, mevcut değerler
+  korunur. Zincir mod anahtarları (story_chain, prince_room_mode, divan_mode, knucklebones_mode, mabeyn_*) ve ayarlar
+  (presentation_mode) listede yok. **Yeni bir sahne kalıcı sonuç yazıyorsa `ChoiceKeys`'e eklenmeli.**
+- **Sunum modunda kayıt yok:** `PresentationMode.Enabled` iken otomatik kayıt atlanır, `Write`/`Delete` hiçbir şey yapmaz;
+  duraklatmada "Kaydet" pasif + "Sunum modunda kayıt yapılmaz" notu, Kayıtlı Oyunlar'da Sil pasif (Yükle çalışır). Kapanınca normal.
 - **Duraklatma** (`PauseMenu.cs`): Esc → Devam / Kaydet (yuva 1-3, doluysa üzerine yazma onayı) / Ana Menü (onaylı). Tek küresel
   DontDestroyOnLoad nesnesi (`[RuntimeInitializeOnLoadMethod]`), sahnelere eklenmez; ana menüde açılmaz, "Nasıl oynanır" kartı
   açıkken açılmaz. Açıkken `Time.timeScale = 0`, ses durur, imleç serbest; kapanınca imleç Esc'den önceki haline döner.

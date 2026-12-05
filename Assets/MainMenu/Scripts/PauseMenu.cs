@@ -40,6 +40,7 @@ namespace Game.MainMenu
         private TextMeshProUGUI _controls;
         private MenuButton _resume;
         private MenuButton _save;
+        private TextMeshProUGUI _saveNote;
         private MenuButton _mainMenu;
         private ConfirmDialog _confirm;
         private SaveSlotsPanel _slots;
@@ -97,6 +98,15 @@ namespace Game.MainMenu
             }
 
             if (_controls != null) _controls.text = MenuUi.ControlsHint();
+            // Sunum modu menü açıkken F8 ile değişebilir.
+            bool presenting = StorySave.SavingDisabled;
+            if (_saveNote.gameObject.activeSelf != presenting)
+            {
+                _saveNote.gameObject.SetActive(presenting);
+                _save.SetInteractable(!presenting && StorySave.SafeCurrentIndex() >= 0);
+                if (presenting && _slots.IsOpen) CloseSlots();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_rootCard);
+            }
             bool back = MenuUi.BackPressed() && Time.unscaledTime - _openedAt > 0.1f;
 
             if (_confirm.IsOpen)
@@ -174,8 +184,10 @@ namespace Game.MainMenu
             string where = StorySave.CurrentStepDescription();
             _where.text = string.IsNullOrEmpty(where) ? string.Empty : where;
             _where.gameObject.SetActive(!string.IsNullOrEmpty(where));
-            bool canSave = StorySave.SafeCurrentIndex() >= 0;
+            bool presenting = StorySave.SavingDisabled;
+            bool canSave = !presenting && StorySave.SafeCurrentIndex() >= 0;
             _save.SetInteractable(canSave);
+            _saveNote.gameObject.SetActive(presenting);
 
             _canvas.gameObject.SetActive(true);
             _rootCard.gameObject.SetActive(true);
@@ -215,7 +227,7 @@ namespace Game.MainMenu
 
         private void OpenSlots()
         {
-            if (StorySave.SafeCurrentIndex() < 0) return;
+            if (StorySave.SafeCurrentIndex() < 0 || StorySave.SavingDisabled) return;
             _rootGroup.interactable = false;
             _rootCard.gameObject.SetActive(false);
             _slots.Open();
@@ -232,8 +244,10 @@ namespace Game.MainMenu
 
         private void AskMainMenu()
         {
-            _confirm.Show("Ana menüye dönülsün mü?\n<size=80%><color=#9A9DA8>Bu adımın başından itibaren " +
-                          "otomatik kayıttan devam edebilirsin.</color></size>",
+            string note = Game.Story.PresentationMode.Enabled
+                ? "Sunum modunda kayıt yapılmaz; otomatik kayıt değişmedi."
+                : "Bu adımın başından itibaren otomatik kayıttan devam edebilirsin.";
+            _confirm.Show("Ana menüye dönülsün mü?\n<size=80%><color=#9A9DA8>" + note + "</color></size>",
                 "Ana Menü", "Vazgeç", GoToMainMenu);
         }
 
@@ -288,6 +302,9 @@ namespace Game.MainMenu
 
             _resume = MenuUi.Button(_rootCard, "Resume", "Devam", 460f, 64f, 30f, Resume);
             _save = MenuUi.Button(_rootCard, "Save", "Kaydet", 460f, 64f, 30f, OpenSlots);
+            _saveNote = MenuUi.Text(_rootCard, "SaveNote", StorySave.SavingDisabledNote, 20f, FontStyles.Italic,
+                MenuUi.Muted, TextAlignmentOptions.Center);
+            _saveNote.gameObject.SetActive(false);
             _mainMenu = MenuUi.Button(_rootCard, "MainMenu", "Ana Menü", 460f, 64f, 30f, AskMainMenu);
 
             _controls = MenuUi.Text(_canvas, "Controls", "", 19f, FontStyles.Normal,
