@@ -17,6 +17,7 @@
 | Okçuluk İdmanı (Kasıtlı ıskalama — max puan alınamaz) | `Assets/MiniGames/Archery/` | `ArcheryTraining_Scene` | `MainWorld` | `(-22, 0, 26)` | Hazır |
 | Kılıç İdmanı (Kasıtlı ıskalama — max puan alınamaz) | `Assets/MiniGames/SwordTraining/` | `SwordTraining_Scene` | `MainWorld` | `(22, 0, 26)` | Hazır |
 | Ormanda Yaban Domuzu Kovalamacası (FPS, yolsuz sisli sabah ormanı, yakalayamaz) | `Assets/MiniGames/BoarChase/` | `BoarChase_Scene` | `MainWorld` | `(0, 0, 42)` | Hazır |
+| Divan Kararları & Tebdil-i Kıyafet Çarşı (5 belge kararı, çarşıda esnaf dinleme, yankesici müdahalesi) | `Assets/MiniGames/DivanCouncil/` | `DivanCouncil_Scene` | `MainWorld` | `(42, 0, 30)` | Hazır |
 
 ## Notlar & Sonraki Adımlar
 - Ana oyun şimdilik boş arazi (`MainWorld_Scene`) olarak kuruldu; ileride çevre ve hikâye öğeleriyle birleştirilecek.
