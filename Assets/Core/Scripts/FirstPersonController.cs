@@ -10,6 +10,12 @@ namespace Game.Core
     /// </summary>
     public class FirstPersonController : MonoBehaviour
     {
+        /// <summary>
+        /// Hikâye sahnelerinde Space ile boş alanda zıplama hızı (yaklaşık 0.55 m tepe; iç mekânlarda kafa tavana değmez).
+        /// Sahneler zıplamayı kapatmak yerine <c>jumpVelocity = StoryJumpVelocity</c> kullanır.
+        /// </summary>
+        public const float StoryJumpVelocity = 5.0f;
+
         [Header("Hareket Ayarları")]
         public float eyeHeight = 1.66f;
         public float walkSpeed = 6.5f;
@@ -60,6 +66,18 @@ namespace Game.Core
             _pitch = 0f;
             _verticalVelocity = 0f;
             SyncCameraImmediate();
+        }
+
+        /// <summary>Oyuncu yerde mi (zemin her zaman y=0)?</summary>
+        public bool IsGrounded => transform.position.y <= 0.001f && _verticalVelocity <= 0f;
+
+        /// <summary>
+        /// Dikey hızı sıfırlar (ör. WindowVault oyuncuyu taşıdıktan sonra aynı karede başlamış bir zıplama
+        /// inişte ikinci bir sekme yapmasın).
+        /// </summary>
+        public void ResetVerticalVelocity()
+        {
+            _verticalVelocity = 0f;
         }
 
         /// <summary>Girdi kilitli mi?</summary>

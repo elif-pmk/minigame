@@ -123,6 +123,7 @@ namespace MiniGames.Knucklebones
                 return;
             }
 
+            ObjectiveMarker.Hide();
             LoadWorld();
             ConfigureLighting();
             SetupCamera();
@@ -450,7 +451,7 @@ namespace MiniGames.Knucklebones
             if (_talkingView != null) _talkingView.SetTalking(false);
             FeltCharacterView v;
             _talkingView = who != null && _feltViews.TryGetValue(who, out v) ? v : null;
-            _talkUntil = Time.time + 3.5f;
+            _talkUntil = Time.time + Mathf.Clamp(0.8f + (line != null ? line.Length : 0) * 0.07f, 1.6f, 6f);
             if (_talkingView != null) _talkingView.SetTalking(true);
         }
 
@@ -1426,7 +1427,7 @@ namespace MiniGames.Knucklebones
             _walker.eyeHeight = eyeHeight + 0.15f;
             _walker.walkSpeed = 3.0f;
             _walker.sprintSpeed = 4.6f;
-            _walker.jumpVelocity = 0f;
+            _walker.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             mainCamera.fieldOfView = 66f;
             _walker.Initialize(mainCamera, FlatAtGround(_throwPoint), _baseYaw + _yaw);
             _lastWalkPos = _walker.transform.position;
@@ -1434,6 +1435,7 @@ namespace MiniGames.Knucklebones
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
 
+            ObjectiveMarker.Show(gate + Vector3.up * 2.6f);
             bool hinted = false;
             float t = 0f;
             while (!_leaving)
@@ -1450,6 +1452,7 @@ namespace MiniGames.Knucklebones
                 }
                 yield return null;
             }
+            ObjectiveMarker.Hide();
             _walker.SetInputLocked(true);
             HideLine();
         }
@@ -1487,7 +1490,7 @@ namespace MiniGames.Knucklebones
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + WalkerProbeHeight, pos.z);
+                Vector3 origin = new Vector3(pos.x, _groundY + WalkerProbeHeight, pos.z); // zıplarken alçak engeller aşılmasın
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, WalkerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore)
                     && hit.rigidbody == null)
@@ -1511,7 +1514,7 @@ namespace MiniGames.Knucklebones
                 }
             }
 
-            Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+            Vector3 resolved = ClampToGarden(new Vector3(pos.x, cur.y, pos.z));
             Vector3 delta = resolved - cur;
             if (delta.sqrMagnitude > 0.0000001f)
             {
@@ -1519,6 +1522,21 @@ namespace MiniGames.Knucklebones
                 if (mainCamera != null) mainCamera.transform.position += delta;
             }
             _lastWalkPos = resolved;
+        }
+
+        /// <summary>
+        /// Bahçe sınırı (Blender x ±14.4, y -11.0..11.3): güney kapı boşluğundan (açık kemer) ve olası collider
+        /// aralıklarından dışarı çıkılamaz; kuzey kapının önü ve kapı yaklaşma mesafesi içeride kalır.
+        /// </summary>
+        private Vector3 ClampToGarden(Vector3 p)
+        {
+            Vector3 rel = p - _passOrigin;
+            float s = Mathf.Max(0.01f, _passScale);
+            float x = Mathf.Clamp(Vector3.Dot(rel, _passEast) / s, -14.4f, 14.4f);
+            float y = Mathf.Clamp(Vector3.Dot(rel, _passNorth) / s, -11.0f, 11.3f);
+            Vector3 q = _passOrigin + _passEast * (x * s) + _passNorth * (y * s);
+            q.y = p.y;
+            return q;
         }
 
         /// <summary>
@@ -1699,7 +1717,7 @@ namespace MiniGames.Knucklebones
             _walker.eyeHeight = 1.6f; // altı yıl sonra: artık çocuk değil
             _walker.walkSpeed = 3.2f;
             _walker.sprintSpeed = 5.0f;
-            _walker.jumpVelocity = 0f;
+            _walker.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             mainCamera.fieldOfView = 66f;
             _walker.Initialize(mainCamera, spawn, yaw);
             _lastWalkPos = _walker.transform.position;
@@ -1784,6 +1802,7 @@ namespace MiniGames.Knucklebones
             yield return null;
             ObjectiveHUD.Set("Talimhaneye git", "Abinin kapısından geç — bahçenin kuzey ucunda.");
             yield return FadeRoutine(1f, 0f, 0.9f);
+            ObjectiveMarker.Show(_passDoorLook + Vector3.up * 1.4f);
 
             bool memoryShown = false;
             bool hinted = false;
@@ -1831,6 +1850,7 @@ namespace MiniGames.Knucklebones
             if (_leaving) yield break;
 
             _hud.SetPrompt(null);
+            ObjectiveMarker.Hide();
             HideLine();
             _walker.SetInputLocked(true);
             ObjectiveHUD.Set("Talimhaneye geçiyorsun", "");

@@ -44,6 +44,8 @@ namespace MiniGames.HaremWalk
 
             HaremWalkDoor door = root.AddComponent<HaremWalkDoor>();
             door._spillMax = spillIntensity;
+            insideColor = Naturalize(insideColor);
+            spillColor = Naturalize(spillColor);
             door.Build(wood, frame, metal, insideColor, spillColor);
             return door;
         }
@@ -119,9 +121,74 @@ namespace MiniGames.HaremWalk
             _spill = lightGo.AddComponent<Light>();
             _spill.type = LightType.Point;
             _spill.color = spillColor;
-            _spill.range = 5.5f;
+            _spill.range = 4.5f;
             _spill.intensity = 0f;
             _spill.shadows = LightShadows.None;
+        }
+
+        /// <summary>
+        /// Çağıranların verdiği soğuk/mavimsi değerleri sıcak, sıva-ahşap tonuna çeker: mavi kanal kırmızının
+        /// altına indirilir, renk sıcak bir sıva tonuna doğru karıştırılır (gökyüzü mavisi duvar olmaz).
+        /// </summary>
+        private static Color Naturalize(Color c)
+        {
+            c.b = Mathf.Min(c.b, c.r * 0.82f);
+            c.g = Mathf.Min(c.g, c.r * 0.97f);
+            Color warm = new Color(0.86f, 0.66f, 0.44f, 1f);
+            Color o = Color.Lerp(c, warm, 0.3f);
+            o.a = 1f;
+            return o;
+        }
+
+        /// <summary>
+        /// Kapının ardındaki loş geçit: perspektifli kısa koridor görüntüsü (sıva duvarlar, ahşap tavan, taş zemin;
+        /// ortada uzaktaki sıcak ışıklı ucu, kenarlara ve uzağa doğru karanlığa söner).
+        /// </summary>
+        private static Texture2D MakePassageTexture(Color light)
+        {
+            const int W = 48, H = 96;
+            Texture2D tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            Color plaster = new Color(0.62f, 0.50f, 0.37f);
+            Color wood = new Color(0.34f, 0.22f, 0.13f);
+            Color stone = new Color(0.42f, 0.36f, 0.29f);
+            Color back = Color.Lerp(light, new Color(0.7f, 0.5f, 0.32f), 0.35f) * 0.62f;
+            const float bx0 = 0.31f, bx1 = 0.69f, by0 = 0.26f, by1 = 0.74f;
+            Color[] px = new Color[W * H];
+            for (int y = 0; y < H; y++)
+            {
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W, v = (y + 0.5f) / H;
+                    Color c;
+                    float depth;   // 0 = kapıya yakın, 1 = en uzak
+                    if (u >= bx0 && u <= bx1 && v >= by0 && v <= by1)
+                    {
+                        float ru = (u - 0.5f) / (bx1 - bx0) * 2f, rv = (v - 0.5f) / (by1 - by0) * 2f;
+                        float glow = Mathf.Clamp01(1f - (ru * ru + rv * rv) * 0.45f);
+                        c = back * (0.45f + 0.55f * glow);
+                    }
+                    else
+                    {
+                        // Dış çerçeveden iç dikdörtgene: hangi yüzeyde olduğunu köşegenler belirler
+                        float dx = u < bx0 ? (bx0 - u) / bx0 : (u > bx1 ? (u - bx1) / (1f - bx1) : 0f);
+                        float dy = v < by0 ? (by0 - v) / by0 : (v > by1 ? (v - by1) / (1f - by1) : 0f);
+                        bool side = dx > dy;
+                        float edge = Mathf.Max(dx, dy);   // 1 = kapı ağzı, 0 = uzak uç
+                        depth = 1f - edge;
+                        Color baseC = side ? plaster : (v > 0.5f ? wood : stone);
+                        if (!side && v < 0.5f) baseC = stone;
+                        float fall = Mathf.Lerp(0.95f, 0.18f, depth * depth);
+                        c = baseC * fall + light * (0.10f * (1f - depth));
+                    }
+                    c.a = 1f;
+                    px[y * W + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private static Material MakeGlow(Color c)
@@ -129,8 +196,11 @@ namespace MiniGames.HaremWalk
             Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
             if (unlit == null) return TrainingVisualUtils.CreateMaterial(c, 0.1f, 0f, c);
             Material m = new Material(unlit);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
-            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+            Texture2D tex = MakePassageTexture(c);
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
             return m;
         }
 

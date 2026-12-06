@@ -91,6 +91,7 @@ namespace MiniGames.NightmarePalace
         private float _pause = 0.8f;
         private Vector3 _lastKnown;
         private float _lostTimer;
+        private float _stuckTimer;
         private float _seeCooldown;
         private NightmarePalaceSafeArea _doorArea;
         private float _doorTimer;
@@ -421,7 +422,23 @@ namespace MiniGames.NightmarePalace
                         StartPatrolNearest();
                         break;
                     }
-                    SetMove(_corr.ProjectSpider(_lastKnown), chaseSpeed);
+                    Vector3 chaseTarget = _corr.ProjectSpider(_lastKnown);
+                    // Işıklı daire/kapı önündeki sınıra dayanıp oyuncuya ulaşamıyorsa sonsuza dek bekleme: geri çekil.
+                    if (NightmarePalaceCorridor.FlatDistance(_pos, chaseTarget) < 0.3f)
+                    {
+                        _stuckTimer += dt;
+                        if (_stuckTimer > 2.5f)
+                        {
+                            StartPatrolAway(pp);
+                            _seeCooldown = Mathf.Max(_seeCooldown, 3.5f);
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        _stuckTimer = Mathf.Max(0f, _stuckTimer - dt);
+                    }
+                    SetMove(chaseTarget, chaseSpeed);
                     break;
 
                 case AIState.GoToDoor:
@@ -471,7 +488,7 @@ namespace MiniGames.NightmarePalace
                     }
                     if (_doorTimer > doorWaitSeconds)
                     {
-                        StartPatrolNearest();
+                        StartPatrolAway(pp);
                         _seeCooldown = Mathf.Max(_seeCooldown, 0.8f);
                     }
                     break;
@@ -530,12 +547,36 @@ namespace MiniGames.NightmarePalace
             _pause = 0.6f;
         }
 
+        /// <summary>Devriyeyi oyuncudan en uzak yol noktasından sürdürür (kapı/daire önünde takılmayı önler).</summary>
+        private void StartPatrolAway(Vector3 playerPos)
+        {
+            _state = AIState.Patrol;
+            _lookAtTarget = false;
+            _stuckTimer = 0f;
+            if (_waypoints == null || _waypoints.Length == 0) return;
+            int best = 0;
+            float bestD = -1f;
+            for (int i = 0; i < _waypoints.Length; i++)
+            {
+                float d = NightmarePalaceCorridor.FlatDistance(playerPos, _waypoints[i]);
+                if (d > bestD)
+                {
+                    bestD = d;
+                    best = i;
+                }
+            }
+            _wp = best;
+            _wpDir = _wp == 0 ? 1 : (_wp == _waypoints.Length - 1 ? -1 : (Random.value < 0.5f ? 1 : -1));
+            _pause = 0.3f;
+        }
+
         private void BeginChase(Vector3 playerPos)
         {
             bool wasHunting = _state == AIState.Chase || _state == AIState.GoToDoor || _state == AIState.DoorWait;
             _state = AIState.Chase;
             _lastKnown = playerPos;
             _lostTimer = 0f;
+            if (!wasHunting) _stuckTimer = 0f;
             if (!wasHunting) _owner.OnSpiderSpotted();
         }
 

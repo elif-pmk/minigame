@@ -102,8 +102,8 @@ namespace MiniGames.Battlefield
 
             // tahmin doğruysa bölükler hemen yerine yürür; değilse yön belli olunca
             if (_plan.GuessRight) _revealAt = 2f;
-            else if (_plan.Crossing == BattlefieldPlan.Koru && _plan.Actual == BattlefieldPlan.Koru) _revealAt = _plan.Scouts >= 2 ? 30f : 999f;
-            else _revealAt = Mathf.Max(6f, 15f - _plan.Scouts * 3f) + (_plan.Actual == BattlefieldPlan.Kamp ? 30f : 0f);
+            else if (_plan.Crossing == BattlefieldPlan.Koru && _plan.Actual == BattlefieldPlan.Koru) _revealAt = _plan.Scouts >= 2 ? 12f : 999f;
+            else _revealAt = Mathf.Max(3f, 9f - _plan.Scouts * 2f) + (_plan.Actual == BattlefieldPlan.Kamp ? 6f : 0f);
 
             while (!_breakNow) yield return null;
         }
@@ -146,6 +146,8 @@ namespace MiniGames.Battlefield
 
         private void Add(float x, float z, float speed)
         {
+            // 2026-12-06: uzaktan izleme kısaltıldı (~1/3): yürüyüş hızları ölçeklenir
+            speed *= speed >= 2.3f ? 2.6f : (speed < 1.5f ? 2.6f : 2.0f);
             _ePath.Add(BattlefieldWorld.Ground(x, z));
             _eSpeed.Add(speed);
         }
@@ -171,7 +173,7 @@ namespace MiniGames.Battlefield
             if (u.Routing || u.Alive == 0) return;
             Vector3 st = BattlefieldWorld.Ground(Station(u));
             if (Flat(u.Center, st) < 10f) return;
-            u.SetTarget(st, (u.Cavalry ? 5f : 2.2f) * speedMul);
+            u.SetTarget(st, (u.Cavalry ? 5f : 4.4f) * speedMul);
             u.FaceYawOverride = StoryYaw(-_toUs);
         }
 
@@ -225,7 +227,7 @@ namespace MiniGames.Battlefield
             if (_ordersEnabled) _hud.SetOrders(OrdersText());
 
             // kimse takılmasın: uzun süre emir yoksa Alp Ağa kendisi verir
-            if (_ordersEnabled && !_stayed && _cmdTime - _lastOrderTime > 28f
+            if (_ordersEnabled && !_stayed && _cmdTime - _lastOrderTime > 10f
                 && (_es == EnemyState.Crossing || _es == EnemyState.Landing || _es == EnemyState.Engaged))
             {
                 _lastOrderTime = _cmdTime;
@@ -236,8 +238,8 @@ namespace MiniGames.Battlefield
             }
 
             // hattın yarılma anı (her zaman gelir)
-            if (_engageTime > 0f && _breakAt < 0f) _breakAt = _engageTime + 40f;
-            if (!_breakDone && _cmdTime >= 80f && ((_breakAt > 0f && _cmdTime >= _breakAt) || _cmdTime >= 175f)) _breakNow = true;
+            if (_engageTime > 0f && _breakAt < 0f) _breakAt = _engageTime + 10f;
+            if (!_breakDone && _cmdTime >= 20f && ((_breakAt > 0f && _cmdTime >= _breakAt) || _cmdTime >= 60f)) _breakNow = true;
         }
 
         private void RecoverMorale(TroopUnit u, float dt)
@@ -252,7 +254,7 @@ namespace MiniGames.Battlefield
             if (_es == EnemyState.Broken) return;
             if (_es == EnemyState.Waiting)
             {
-                if (_esTime > 30f)
+                if (_esTime > 6f)
                 {
                     Callout(BattlefieldHud.SpeakerAlp, "“Kamptan çıkıyorlar. Bekledikleri bizim sabrımızmış.”", 3.6f, _alp);
                     StartEnemyMarch();
@@ -291,7 +293,7 @@ namespace MiniGames.Battlefield
                         }
                     }
                 }
-                if (_es == EnemyState.Crossing && _esTime > 7f && _plan.Crossing != BattlefieldPlan.Koru && Once("stuck"))
+                if (_es == EnemyState.Crossing && _esTime > 4f && _plan.Crossing != BattlefieldPlan.Koru && Once("stuck"))
                 {
                     Callout(BattlefieldHud.SpeakerAlp, "“Çamura saplandılar! Sipahi için an bu, şehzadem!”", 3.2f, _alp);
                 }
@@ -314,14 +316,14 @@ namespace MiniGames.Battlefield
                     if (Time.time >= _nextEnemyRetarget)
                     {
                         _nextEnemyRetarget = Time.time + 1f;
-                        _enemy.SetTarget(tgt.LiveCenter() + (dist > 0.1f ? d / dist : Vector3.forward) * 5f, 1.9f);
+                        _enemy.SetTarget(tgt.LiveCenter() + (dist > 0.1f ? d / dist : Vector3.forward) * 5f, 3.4f);
                     }
                     if (dist < 11f) Engage(tgt);
                 }
                 else if (Time.time >= _nextEnemyRetarget)
                 {
                     _nextEnemyRetarget = Time.time + 1.5f;
-                    _enemy.SetTarget(_objective, 1.6f);
+                    _enemy.SetTarget(_objective, 3f);
                 }
             }
             else if (_es == EnemyState.Engaged)
@@ -441,7 +443,7 @@ namespace MiniGames.Battlefield
         private void TickFlank(float dt)
         {
             bool shouldSpawn = !_plan.GuessRight && _plan.Actual != BattlefieldPlan.Koru && _plan.Crossing != BattlefieldPlan.Koru;
-            if (shouldSpawn && !_flankSpawned && _engageTime > 0f && _cmdTime > _engageTime + 14f && !_breakDone)
+            if (shouldSpawn && !_flankSpawned && _engageTime > 0f && _cmdTime > _engageTime + 4f && !_breakDone)
             {
                 _flankSpawned = true;
                 _flank.SetAllHidden(false);
@@ -977,7 +979,7 @@ namespace MiniGames.Battlefield
                     if (GameInput.Move.y > 0.5f) { _charged = true; decided = true; }
                     else if (GameInput.InteractPressed) { _stayed = true; decided = true; }
                 }
-                if (!decided && waited >= 20f && !lalaSaid)
+                if (!decided && waited >= 12f && !lalaSaid)
                 {
                     lalaSaid = true;
                     _hud.SetPrompt(null);
@@ -1023,7 +1025,7 @@ namespace MiniGames.Battlefield
 
             float t = 0f;
             bool arrived = false;
-            while (t < 34f)
+            while (t < 14f)
             {
                 if (!MissionBriefing.IsOpen) t += Time.deltaTime;
                 if (!arrived && Flat(_sipahi.LiveCenter(), _bp) < 11f)

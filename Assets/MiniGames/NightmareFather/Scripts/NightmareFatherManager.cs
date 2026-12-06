@@ -249,7 +249,7 @@ namespace MiniGames.NightmareFather
             _eye = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             _player.worldBoundaryRadius = 1000f;
             TeleportPlayer(_world.PlayerStart, YawOf(_world.Forward));
             LockPlayer(true);
@@ -263,6 +263,7 @@ namespace MiniGames.NightmareFather
         {
             _state = GameState.Intro;
             ObjectiveHUD.Hide();
+            ObjectiveMarker.Hide();   // kaçış: kaçılacak fiziksel hedef yok, işaretçi gösterilmez
             _world.SetWallShadow(1f, 0f);
             _audio.SetDroneLevel(0.3f);
             _hud.FadeTo(0f, 2.5f);
@@ -716,7 +717,8 @@ namespace MiniGames.NightmareFather
             }
 
             // Yoklama, durulan basamağın üstünden: basamaklar takılmaz, taht ve sütunlar takılır.
-            float probeY = cur.y + _world.FloorHeight(cur) + PlayerProbeHeight;
+            // Zıplarken yoklama yükselmesin (minder/sütun dibi zıplayarak aşılmasın): zemin seviyesine sabit.
+            float probeY = _world.GroundY + _world.FloorHeight(cur) + PlayerProbeHeight;
             Vector3 pos = _lastPlayerPos;
             Vector3 remaining = move;
             for (int iter = 0; iter < 3; iter++)
@@ -749,6 +751,8 @@ namespace MiniGames.NightmareFather
             }
 
             Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);
+            // Son güvence: salon dışına (duvar/kapı aralığı/zıplayarak) sızılamaz.
+            resolved = _world.ClampInside(resolved, 0.45f);
             Vector3 delta = resolved - cur;
             if (delta.sqrMagnitude > 0.0000001f)
             {

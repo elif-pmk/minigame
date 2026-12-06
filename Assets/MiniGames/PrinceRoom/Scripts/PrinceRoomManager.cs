@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
 using Game.Story;
@@ -110,6 +111,7 @@ namespace MiniGames.PrinceRoom
 
             SetupCamera();
             SetupPlayer();
+            BuildDoorwayBarrier();
 
             _audio = new PrinceRoomAudio();
             _audio.Build(transform, _env.WindowCenter, _env.CenterLampPos);
@@ -198,7 +200,8 @@ namespace MiniGames.PrinceRoom
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            // Serbest odada zıplanır; yatarken / ara sahnede girdi zaten kilitli.
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             // Çocuk boyu: adımlar daha kısa ve sık hissettirsin.
             _player.headBobAmount = 0.035f;
             _player.headSwayAmount = 0.03f;
@@ -371,6 +374,41 @@ namespace MiniGames.PrinceRoom
             {
                 UpdateInteraction();
             }
+            UpdateObjectiveMarker();
+        }
+
+        /// <summary>Görev işaretçisi: yalnızca serbest gezinirken ve fiziksel hedef varken (duvar arkasında da görünür).</summary>
+        private void UpdateObjectiveMarker()
+        {
+            Vector3 p;
+            if (_state == State.Free && !_toyBusy && TryGetObjectivePoint(out p)) ObjectiveMarker.Show(p);
+            else if (ObjectiveMarker.Visible) ObjectiveMarker.Hide();
+        }
+
+        private bool TryGetObjectivePoint(out Vector3 p)
+        {
+            p = Vector3.zero;
+            if (_env == null || !_lalaDone) return false;
+            if (_mode == Mode.Ch2Dawn) { p = _env.WindowCenter + Vector3.up * 0.5f; return true; }
+            if (_mode == Mode.Ch2Morning) { p = _env.DoorClosedCenter + Vector3.up * 1.0f; return true; }
+            if (_mode == Mode.Ch2Night && !_bowTaken && _bow != null) { p = ObjectCenter(_bow) + Vector3.up * 0.45f; return true; }
+            p = _env.BedCenter + Vector3.up * 0.6f;
+            return true;
+        }
+
+        /// <summary>Kapı boşluğuna görünmez bir engel: oyuncu açık kapıdan koridora / haritanın dışına çıkamasın.</summary>
+        private void BuildDoorwayBarrier()
+        {
+            Vector3 inward = PrinceRoomEnvironment.Flat(_env.BedApproach - _env.DoorClosedCenter);
+            Vector3 axis = Mathf.Abs(inward.x) > Mathf.Abs(inward.z)
+                ? new Vector3(Mathf.Sign(inward.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(inward.z));
+            if (Vector3.Angle(inward, axis) < 25f) inward = axis;
+            GameObject go = new GameObject("PR_DoorwayBarrier");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(_env.DoorClosedCenter.x, 1.5f, _env.DoorClosedCenter.z) - inward * 0.05f;
+            go.transform.rotation = Quaternion.LookRotation(inward, Vector3.up);
+            BoxCollider box = go.AddComponent<BoxCollider>();
+            box.size = new Vector3(1.7f, 3f, 0.2f);
         }
 
         private void LateUpdate()
@@ -705,12 +743,24 @@ namespace MiniGames.PrinceRoom
             _hud.SetGameplayUiVisible(false);
             ObjectiveHUD.Hide();
 
-            yield return TurnPlayerTowards(_env.WindowCenter, 0.9f);
+            // Ordu pencerenin dışındaki yoldan geçer; kamera pencere çerçevesinin hemen arkasına, dışarıya doğru süzülür.
+            Vector3 outward = _env.WindowOutward;
+            Vector3 right = Vector3.Cross(Vector3.up, outward);
+            List<Transform> army = BuildDawnArmy(outward, right);
+
+            Vector3 camTo = _env.WindowCenter - outward * 0.8f;
+            camTo.y = Mathf.Max(1.2f, _env.WindowCenter.y);
+            Vector3 lookAt = _env.WindowCenter + outward * 8.5f;
+            lookAt.y = 1.5f;
+            Quaternion rotTo = Quaternion.LookRotation((lookAt - camTo).normalized, Vector3.up);
+            Coroutine march = StartCoroutine(MarchDawnArmy(army, right, 0.7f));
+            yield return MoveCamera(mainCamera.transform.position, mainCamera.transform.rotation, camTo, rotTo, 1.4f);
             _audio.SetMehterVolume(0.32f);
 
             yield return Say(PrinceRoomHud.SpeakerThought + "<i>Gidiyorlar.</i>", 2.8f, 3.4f);
             yield return Say(PrinceRoomHud.SpeakerThought + "<i>Babam önde. Ağabeyim… dönüp bakmadı.</i>", 4.4f, 5.0f);
             yield return Say(PrinceRoomHud.SpeakerThought + "<i>Bu ev artık bana emanet. Ben istemedim ki.</i>", 4.6f, 5.2f);
+            if (march != null) StopCoroutine(march);
 
             // Yavaş kararma; davul uzaklaşıp söner.
             _hud.HideSubtitle();
@@ -738,6 +788,112 @@ namespace MiniGames.PrinceRoom
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             GoToChapterThree();
+        }
+
+        // ------------------------------------------------------------------
+        // Şafak: pencerenin dışından geçen ordu (baba + ağabey atlı, arkalarında sancak ve yürüyen askerler)
+        // ------------------------------------------------------------------
+
+        private List<Transform> BuildDawnArmy(Vector3 outward, Vector3 right)
+        {
+            Vector3 origin = _env.WindowCenter;
+            float depth = 8.5f;
+            // Dışarıda görüşü kapatan bir şey varsa (dış duvar vb.) ordu onun önünde geçsin.
+            RaycastHit hit;
+            if (Physics.Raycast(origin, outward, out hit, depth + 2f, ~0, QueryTriggerInteraction.Ignore) && hit.distance > 2.5f)
+            {
+                depth = Mathf.Max(3.5f, hit.distance - 1.5f);
+            }
+            Vector3 center = origin + outward * depth;
+            center.y = _env.Spawn.y;
+
+            GameObject rootGo = new GameObject("PR_DawnArmy");
+            rootGo.transform.SetParent(transform, false);
+            var hosts = new List<Transform>();
+
+            // Zemin / yol: pencerenin dışında boş kalmasın (çarpışmasız, hafif kendi ışığı: şafakta da seçilsin).
+            Material road = TrainingVisualUtils.CreateMaterial(new Color(0.46f, 0.40f, 0.31f), 0.05f, 0f, new Color(0.20f, 0.17f, 0.13f));
+            Material verge = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.34f, 0.24f), 0.05f, 0f, new Color(0.08f, 0.10f, 0.07f));
+            Vector3 groundCenter = origin + outward * 22f;
+            groundCenter.y = _env.Spawn.y - 0.06f;
+            GameObject ground = TrainingVisualUtils.CreatePart("DawnGround", PrimitiveType.Cube, rootGo.transform,
+                groundCenter, Vector3.zero, new Vector3(70f, 0.1f, 70f), verge);
+            ground.transform.rotation = Quaternion.LookRotation(outward, Vector3.up);
+            GameObject path = TrainingVisualUtils.CreatePart("DawnRoad", PrimitiveType.Cube, rootGo.transform,
+                center + Vector3.up * -0.03f, Vector3.zero, new Vector3(70f, 0.1f, 5.5f), road);
+            path.transform.rotation = Quaternion.LookRotation(outward, Vector3.up);
+            // yol, pencere duvarına paralel uzanır (yürüyüş yönü = right)
+            path.transform.localScale = new Vector3(5.5f, 0.1f, 70f);
+            path.transform.rotation = Quaternion.LookRotation(right, Vector3.up);
+
+            // Baba (önde, atlı) ve ağabey (biraz geride, atlı); sağa doğru ilerliyorlar.
+            AddRider(rootGo.transform, hosts, center, outward, right, -3.4f, 0f, FeltCharacterId.At3, FeltCharacterId.Baba);
+            AddRider(rootGo.transform, hosts, center, outward, right, -6.0f, 0.5f, FeltCharacterId.At4, FeltCharacterId.Abi2Zirh);
+            // Sancak + yürüyen askerler arkada
+            AddFootSoldier(rootGo.transform, hosts, center, outward, right, -8.6f, -0.2f, FeltCharacterId.Genc, true);
+            AddFootSoldier(rootGo.transform, hosts, center, outward, right, -9.9f, 0.9f, FeltCharacterId.Buyuk, false);
+            AddFootSoldier(rootGo.transform, hosts, center, outward, right, -10.8f, -0.8f, FeltCharacterId.Genc, false);
+            AddFootSoldier(rootGo.transform, hosts, center, outward, right, -12.0f, 0.3f, FeltCharacterId.Buyuk, false);
+            return hosts;
+        }
+
+        private static Transform NewHost(Transform parent, string name, Vector3 pos)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            return go.transform;
+        }
+
+        private static void AddRider(Transform root, List<Transform> hosts, Vector3 center, Vector3 outward, Vector3 right,
+            float lateral, float depthOffset, FeltCharacterId horse, FeltCharacterId rider)
+        {
+            Vector3 pos = center + right * lateral + outward * depthOffset;
+            Transform horseHost = NewHost(root, "DawnHorse", pos);
+            horseHost.rotation = Quaternion.LookRotation(right, Vector3.up);
+            FeltCharacterView hv = FeltCharacters.AttachSideways(horseHost, horse, 2.05f, -outward, right, 20f);
+            if (hv != null) hv.SetBrightness(1.1f);
+            hosts.Add(horseHost);
+
+            // Binici: atın sırtında (yarı boy yukarıdan), izleyiciye bakar.
+            Transform riderHost = NewHost(root, "DawnRider", pos - outward * 0.12f);
+            FeltCharacterView rv = FeltCharacters.Attach(riderHost, rider, 2.9f, 1.15f);
+            if (rv != null) rv.SetBrightness(1.1f);
+            hosts.Add(riderHost);
+        }
+
+        private static void AddFootSoldier(Transform root, List<Transform> hosts, Vector3 center, Vector3 outward, Vector3 right,
+            float lateral, float depthOffset, FeltCharacterId id, bool banner)
+        {
+            Vector3 pos = center + right * lateral + outward * depthOffset;
+            Transform host = NewHost(root, "DawnSoldier", pos);
+            FeltCharacterView v = FeltCharacters.Attach(host, id, 1.8f);
+            if (v != null) v.SetBrightness(1.1f);
+            if (banner)
+            {
+                Material pole = TrainingVisualUtils.CreateMaterial(new Color(0.30f, 0.20f, 0.10f), 0.2f);
+                Material cloth = TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.10f, 0.10f), 0.1f, 0f, new Color(0.28f, 0.03f, 0.03f));
+                TrainingVisualUtils.CreatePart("BannerPole", PrimitiveType.Cylinder, host, right * 0.45f + Vector3.up * 1.6f,
+                    Vector3.zero, new Vector3(0.05f, 1.6f, 0.05f), pole);
+                GameObject flag = TrainingVisualUtils.CreatePart("BannerCloth", PrimitiveType.Cube, host,
+                    right * 0.45f - right * 0.0f + Vector3.up * 2.65f - outward * 0.0f, Vector3.zero, new Vector3(0.9f, 0.7f, 0.03f), cloth);
+                flag.transform.rotation = Quaternion.LookRotation(outward, Vector3.up);
+                flag.transform.position = host.position + right * 0.9f + Vector3.up * 2.65f;
+            }
+            hosts.Add(host);
+        }
+
+        private IEnumerator MarchDawnArmy(List<Transform> army, Vector3 right, float speed)
+        {
+            while (true)
+            {
+                Vector3 step = right * (speed * Time.deltaTime);
+                for (int i = 0; i < army.Count; i++)
+                {
+                    if (army[i] != null) army[i].position += step;
+                }
+                yield return null;
+            }
         }
 
         // Chapter III'ün şu an var olan ilk sahnesi: Otağ — Savaş Masası (WarCouncil; anahtar beklemez).
@@ -1094,7 +1250,8 @@ namespace MiniGames.PrinceRoom
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                // Zıplarken de alçak eşyalar (yatak, sandık) geçilmesin: yoklama hep zemin hizasından.
+                Vector3 origin = new Vector3(pos.x, _env.Spawn.y + PlayerProbeHeight, pos.z);
 
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))

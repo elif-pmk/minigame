@@ -796,7 +796,8 @@ namespace MiniGames.TamburGazel
             _player.eyeHeight = exitEyeHeight;
             _player.walkSpeed = exitWalkSpeed;
             _player.sprintSpeed = exitSprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;   // oturma bitti: serbest yürüme, zıplama açık
+            _player.worldBoundaryRadius = 14f;                                 // oda dışına sızma emniyeti
             _player.Initialize(mainCamera, stand, yaw);
             _lastPlayerPos = _player.transform.position;
             Cursor.lockState = CursorLockMode.Locked;
@@ -805,6 +806,7 @@ namespace MiniGames.TamburGazel
             _phase = Phase.ExitRoom;
             _exitDetail = ExitDetail();
             ObjectiveHUD.Set(ExitObjective, _exitDetail);
+            ObjectiveMarker.Show(_env.ExitPoint + Vector3.up * 1.6f);
             _hud.ControlsHintText.text = GameInput.Hint(
                 "WASD: Yürü  •  Fare: Bak  •  Shift: Koş  •  Tab: Ana Dünyaya Dön",
                 "Sol Çubuk: Yürü  •  Sağ Çubuk: Bak  •  L3 / B: Koş  •  View: Ana Dünyaya Dön");
@@ -867,6 +869,7 @@ namespace MiniGames.TamburGazel
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
             ObjectiveHUD.Hide();
+            ObjectiveMarker.Hide();
             if (_drone != null) _drone.volume = droneVolume * 0.5f;
 
             EnsureFadeOverlay();

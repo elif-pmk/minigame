@@ -121,7 +121,7 @@ namespace MiniGames.WarCouncil
             FeltWorld.BeginScene();
             _frameMat = TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.78f, 0.32f), 0.5f, 0f, new Color(0.9f, 0.62f, 0.18f));
             _frameBadMat = TrainingVisualUtils.CreateMaterial(new Color(0.35f, 0.32f, 0.30f), 0.2f);
-            _noteMat = TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.91f, 0.80f), 0.1f, 0f, new Color(0.10f, 0.08f, 0.05f));
+            _noteMat = TrainingVisualUtils.CreateMaterial(new Color(0.98f, 0.96f, 0.88f), 0.1f, 0f, new Color(0.22f, 0.19f, 0.12f));
             _noteReadMat = TrainingVisualUtils.CreateMaterial(new Color(0.70f, 0.64f, 0.50f), 0.1f);
 
             BuildLighting();
@@ -888,21 +888,31 @@ namespace MiniGames.WarCouncil
         {
             MapRegion r = Regions[regionId];
             int k = r.Notes.Count;
-            Vector3 pos = r.Center + new Vector3((-0.55f + k * 0.18f) * r.Half.x, 0.004f + k * 0.002f, (0.45f - k * 0.3f) * r.Half.y);
+            Vector3 pos = r.Center + new Vector3((-0.55f + k * 0.18f) * r.Half.x, 0.008f + k * 0.002f, (0.45f - k * 0.3f) * r.Half.y);
+            // Varsayılan köşe, Tepe'de tepe kabartmasının (tabak gibi basık kürelerin) içinde, Kamp/Köy/Koru'da çadır, ev ve
+            // ağaçların altında kalıyordu: bu bölgelerde kâğıt haritanın boş, açık bir yerine konur.
+            Vector2 open;
+            if (r.Id == WarRegions.Tepe) open = new Vector2(0.60f + k * 0.12f, 0.29f);
+            else if (r.Id == WarRegions.Kamp) open = new Vector2(-0.10f + k * 0.16f, 0.675f);
+            else if (r.Id == WarRegions.Koy) open = new Vector2(-0.04f, -0.33f + k * 0.1f);
+            else if (r.Id == WarRegions.Koru) open = new Vector2(-0.42f, -0.33f + k * 0.1f);
+            else open = new Vector2(float.NaN, 0f);
+            if (!float.IsNaN(open.x)) pos = MapPoint(open.x, open.y, 0.008f + k * 0.002f);
             Transform n = new GameObject("Note_" + _notes.Count).transform;
             n.SetParent(transform, false);
             n.position = pos;
             n.rotation = Quaternion.Euler(0f, Random.Range(-14f, 14f), 0f);
-            GameObject paper = Part("Paper", PrimitiveType.Cube, n, Vector3.zero, Vector3.zero, new Vector3(0.1f, 0.003f, 0.075f), _noteMat);
-            Part("Wax", PrimitiveType.Cylinder, n, new Vector3(0.03f, 0.003f, -0.02f), Vector3.zero, new Vector3(0.016f, 0.002f, 0.016f), M(0.55f, 0.08f, 0.07f, 0.4f));
-            Part("Fold", PrimitiveType.Cube, n, new Vector3(0f, 0.0018f, 0f), Vector3.zero, new Vector3(0.1f, 0.0005f, 0.003f), M(0.70f, 0.64f, 0.50f, 0.1f));
+            // Okunması kolay: daha büyük, parlak kâğıt + kalın kırmızı mühür
+            GameObject paper = Part("Paper", PrimitiveType.Cube, n, Vector3.zero, Vector3.zero, new Vector3(0.14f, 0.004f, 0.10f), _noteMat);
+            Part("Wax", PrimitiveType.Cylinder, n, new Vector3(0.04f, 0.004f, -0.025f), Vector3.zero, new Vector3(0.024f, 0.002f, 0.024f), M(0.70f, 0.08f, 0.07f, 0.4f));
+            Part("Fold", PrimitiveType.Cube, n, new Vector3(0f, 0.0023f, 0f), Vector3.zero, new Vector3(0.14f, 0.0005f, 0.004f), M(0.70f, 0.64f, 0.50f, 0.1f));
             int index = _notes.Count;
             GameObject ig = new GameObject("Interact_Note");
             ig.transform.SetParent(n, false);
             ig.transform.localPosition = new Vector3(0f, 0.015f, 0f);
             BoxCollider bc = ig.AddComponent<BoxCollider>();
             bc.isTrigger = true;
-            bc.size = new Vector3(0.12f, 0.04f, 0.095f);
+            bc.size = new Vector3(0.17f, 0.05f, 0.13f);
             WarInteractable wi = ig.AddComponent<WarInteractable>();
             wi.Kind = WarInteractKind.Note;
             wi.Id = regionId;

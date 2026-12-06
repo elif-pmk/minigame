@@ -58,6 +58,7 @@ namespace MiniGames.HideAndSeek
         // Oyuncu
         private FirstPersonController _player;
         private Vector3 _lastPlayerPos;
+        private WindowVault _vault;
         private const float PlayerRadius = 0.3f;
         private const float PlayerProbeHeight = 0.9f;
 
@@ -341,13 +342,18 @@ namespace MiniGames.HideAndSeek
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
 
             Vector3 toSibling = _siblingStart - _spawn;
             toSibling.y = 0f;
             float yaw = toSibling.sqrMagnitude > 0.01f ? Mathf.Atan2(toSibling.x, toSibling.z) * Mathf.Rad2Deg : 0f;
             _player.Initialize(mainCamera, _spawn, yaw);
             _lastPlayerPos = _player.transform.position;
+            if (_hasLocation)
+            {
+                _vault = WindowVault.Setup(_loc, _player, LocationName);
+                if (_vault != null) _vault.canVault = CanVaultNow;
+            }
             // Açılış (kart + kardeşin çağrısı) yerleşme kilidi: sol tıkla geri alınabilir (yumuşak).
             // Sayım başlarken CountdownRoutine bunu sert kilide çevirir.
             _player.SetInputLocked(true, true);
@@ -1103,6 +1109,7 @@ namespace MiniGames.HideAndSeek
             yield return new WaitForSeconds(1.2f);
 
             LockPlayer(false);
+            _routeWalking = true;
             ObjectiveHUD.Set("Annenin odasına git", "Kardeşini takip et — annenin kapısı koridorun doğu ucunda.");
 
             // Kapıdaki ışık ipucu (nabız gibi atan sıcak lamba).
@@ -1116,6 +1123,7 @@ namespace MiniGames.HideAndSeek
             hintLight.shadows = LightShadows.None;
 
             float waitTimer = 0f;
+            ObjectiveMarker.Follow(_sibling.transform, Vector3.up * 1.9f);
             bool nagged = false;
             bool arrived = false;
             while (true)
@@ -1152,6 +1160,7 @@ namespace MiniGames.HideAndSeek
                     if (sSib >= total)
                     {
                         arrived = true;
+                        ObjectiveMarker.Show(_doorPos + Vector3.up * 2.2f);
                         _sibling.SetJoy(false);
                         _sibling.FacePoint(_doorPos);
                     }
@@ -1171,6 +1180,8 @@ namespace MiniGames.HideAndSeek
             }
 
             _hud.SetPromptVisible(false);
+            _routeWalking = false;
+            ObjectiveMarker.Hide();
             LockPlayer(true);
             ObjectiveHUD.Set("Annenin odasına giriyorsun", "");
             _hud.FadeTo(1f, 1.0f);
@@ -1230,6 +1241,11 @@ namespace MiniGames.HideAndSeek
 
             UpdateConcubines();
             UpdateFreeSubtitleSkip();
+            if (_hud != null)
+            {
+                bool canVault = _vault != null && _vault.CanVaultNow && !_leaving;
+                _hud.SetVaultPrompt(GameInput.Hint("[Space] Pencereden atla", "[A] Pencereden atla"), canVault);
+            }
 
             if (_hud != null) _hud.Tick(dt);
         }
@@ -1407,6 +1423,11 @@ namespace MiniGames.HideAndSeek
             if (_player == null) return;
 
             Vector3 cur = _player.transform.position;
+            if (WindowVault.IsVaulting)
+            {
+                _lastPlayerPos = cur;
+                return;
+            }
             Vector3 move = cur - _lastPlayerPos;
             move.y = 0f;
             if (move.sqrMagnitude < 0.0000001f)
@@ -1422,7 +1443,7 @@ namespace MiniGames.HideAndSeek
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                Vector3 origin = new Vector3(pos.x, _spawn.y + PlayerProbeHeight, pos.z);
 
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
@@ -1483,6 +1504,17 @@ namespace MiniGames.HideAndSeek
             if (_lineWaits > 0 || _hud == null || !_hud.SubtitleVisible) return;
             if (DialogueInput.TryConsumeAdvance()) _hud.HideSubtitle();
         }
+
+        /// <summary>Pencereden atlamaya yalnızca serbest dolaşırken izin: açılış / sayım / çözümleme / altyazı satırı sırasında hayır.</summary>
+        private bool CanVaultNow()
+        {
+            if (_leaving || _checkingSpot || _lineWaits > 0) return false;
+            if (MissionBriefing.BlocksInput) return false;
+            if (_state == GameState.Searching) return true;
+            return _state == GameState.Outro && _routeWalking;
+        }
+
+        private bool _routeWalking;
 
         private void LockPlayer(bool locked)
         {

@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/MainMenu/Scenes/MainMenu_Scene.unity
+    guid: 3c51ef1f2efc4ef5989129844ab5f5c0
+  - enabled: 1
     path: Assets/MainGame/Scenes/MainWorld_Scene.unity
     guid: b100000400014b108b20000000000031
   - enabled: 1
@@ -71,5 +74,17 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/MiniGames/MabeynWalk/Scenes/MabeynWalk_Scene.unity
     guid: d046904c5b394135a9c0bee70deda270
+  - enabled: 1
+    path: Assets/MiniGames/Battlefield/Scenes/Battlefield_Scene.unity
+    guid: 70bbe805dc6844a2add8b6ed8babc433
+  - enabled: 1
+    path: Assets/MiniGames/Harita/Scene/Harita_Scene.unity
+    guid: 3f4ca3d5918449345bac5d755b6d9576
+  - enabled: 1
+    path: Assets/MiniGames/NightmareFather/Scenes/NightmareFather_Scene.unity
+    guid: 69dc05e970264b1eb53f05a57fe772cd
+  - enabled: 1
+    path: Assets/MiniGames/WarCouncil/Scenes/WarCouncil_Scene.unity
+    guid: 5a0ff9f0ec1b4513b2761085b8eedd54
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

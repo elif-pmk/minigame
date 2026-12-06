@@ -626,6 +626,36 @@ namespace MiniGames.MabeynWalk
 
             _fromDoor = _doors[_req.From];
             _goalDoor = _doors[_req.To];
+            BuildGateBarriers();
+        }
+
+        /// <summary>Her kapının eşiğine görünmez, yüksek bir engel (açık/aralık kanat, zıplama ya da collider aralığıyla
+        /// dışarı çıkılmasın) ve kapı açılınca arkada gök/mavi yüzey yerine loş, sıva tonlu bir derinlik perdesi koyar.</summary>
+        private void BuildGateBarriers()
+        {
+            Transform root = new GameObject("MW_GateBarriers").transform;
+            root.SetParent(transform, false);
+            Material dim = TrainingVisualUtils.CreateMaterial(new Color(0.16f, 0.12f, 0.09f), 0.02f);
+            foreach (string g in AllGates)
+            {
+                GatePlan p = Plan(g);
+                GateDoor d = _doors[g];
+                Quaternion rot = Quaternion.LookRotation(d.Inward, Vector3.up);
+
+                GameObject barrier = new GameObject("MW_Barrier_" + g);
+                barrier.transform.SetParent(root, false);
+                barrier.transform.SetPositionAndRotation(d.Threshold - d.Inward * 0.3f + Vector3.up * 2.5f, rot);
+                BoxCollider bc = barrier.AddComponent<BoxCollider>();
+                bc.size = new Vector3(p.Width + 0.6f, 5f, 0.2f);
+
+                if (_hasLocation)
+                {
+                    float depth = p.Width * 0.55f + 0.5f;
+                    TrainingVisualUtils.CreatePart("MW_Backdrop_" + g, PrimitiveType.Cube, root,
+                        d.Threshold - d.Inward * depth + Vector3.up * 3f, rot.eulerAngles,
+                        new Vector3(p.Width + 2f, 6f, 0.1f), dim);
+                }
+            }
         }
 
         private static Vector3 LeafCenter(Transform leaf)
@@ -695,7 +725,7 @@ namespace MiniGames.MabeynWalk
             _player.eyeHeight = EyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
 
             // Kapıdan yeni girdin: kapı arkanda, avluya bakıyorsun.
             Vector3 spawn = _fromDoor.Spawn;
@@ -779,6 +809,13 @@ namespace MiniGames.MabeynWalk
                 Vector3.zero, new Vector3(45f, 0f, 45f), new Vector3(0.13f, 0.13f, 0.13f), gm);
             _guide = g.transform;
             _guide.gameObject.SetActive(false);
+            Destroy(g);
+            _guide = null;
+        }
+
+        private Vector3 GoalMarkerPos()
+        {
+            return _goalDoor.Threshold + _goalDoor.Inward * 0.6f + Vector3.up * (_goalDoor.Height + 0.5f);
         }
 
         private void UpdateGoalMarkers()
@@ -788,13 +825,6 @@ namespace MiniGames.MabeynWalk
                 float target = _finishing ? 0f : Mathf.Lerp(1.3f, 1.9f, _tod.Lamps) + Mathf.Sin(Time.time * 2.2f) * 0.35f;
                 _goalLight.intensity = Mathf.MoveTowards(_goalLight.intensity, target, Time.deltaTime * 3f);
             }
-            if (_guide == null) return;
-            bool show = !_finishing && _walkTime > stallHintSeconds;
-            if (_guide.gameObject.activeSelf != show) _guide.gameObject.SetActive(show);
-            if (!show) return;
-            float bob = Mathf.Sin(Time.time * 2.6f) * 0.06f;
-            _guide.position = _goalDoor.Threshold + _goalDoor.Inward * 0.9f + Vector3.up * (_goalDoor.Height + 0.6f + bob);
-            _guide.rotation = Quaternion.Euler(45f, Time.time * 70f, 45f);
         }
 
         // ------------------------------------------------------------------
@@ -1035,8 +1065,14 @@ namespace MiniGames.MabeynWalk
             if (to != MabeynRoute.Divan && from != MabeynRoute.Divan)
             {
                 AddNearPoint(_doors[MabeynRoute.Divan].Spawn, 2.4f,
-                    () => Say(SpeakerGuard + "“Divan toplantıda, şehzadem. Kimse girmez.”", 2.8f, null));
+                    () => Say(SpeakerGuard + "“Divan toplantıda, şehzadem. Kimse girmez.”", 2.8f, FindFigure("MW_Guard_01")));
             }
+        }
+
+        private HaremWalkFigure FindFigure(string objName)
+        {
+            Transform t = transform.Find(objName);
+            return t != null ? t.GetComponent<HaremWalkFigure>() : null;
         }
 
         private void AddTimed(float after, System.Action run)
@@ -1148,6 +1184,7 @@ namespace MiniGames.MabeynWalk
             PlayAt(HaremWalkAudio.DoorThud, _fromDoor.Center, 0.9f);
             LockPlayer(false);
             _started = true;
+            ObjectiveMarker.Show(GoalMarkerPos());
         }
 
         private void Update()
@@ -1313,7 +1350,7 @@ namespace MiniGames.MabeynWalk
             _finishing = true;
             _hud.SetPrompt(null);
             _hud.SetCrosshairVisible(false);
-            if (_guide != null) _guide.gameObject.SetActive(false);
+            ObjectiveMarker.Hide();
             LockPlayer(true);
             ObjectiveHUD.Set(MabeynRoute.GateTitle(_req.To), "");
 
@@ -1389,6 +1426,7 @@ namespace MiniGames.MabeynWalk
         {
             if (_leaving) return;
             _leaving = true;
+            ObjectiveMarker.Hide();
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             MiniGameSession.ReturnToHub();
@@ -1461,7 +1499,7 @@ namespace MiniGames.MabeynWalk
                 float len = remaining.magnitude;
                 if (len < 0.0001f) break;
                 Vector3 dir = remaining / len;
-                Vector3 origin = new Vector3(pos.x, cur.y + PlayerProbeHeight, pos.z);
+                Vector3 origin = new Vector3(pos.x, _groundY + PlayerProbeHeight, pos.z);
 
                 RaycastHit hit;
                 if (Physics.SphereCast(origin, PlayerRadius, dir, out hit, len + 0.02f, ~0, QueryTriggerInteraction.Ignore))
@@ -1483,6 +1521,16 @@ namespace MiniGames.MabeynWalk
                     remaining = Vector3.zero;
                     break;
                 }
+            }
+
+            // Avlu sınırı: kapı boşluğu / collider aralığından taşma olursa Blender planındaki avlu dikdörtgenine kısıtla.
+            Vector2 rb = ToB(pos);
+            Vector2 cb = new Vector2(Mathf.Clamp(rb.x, -11.8f, 11.8f), Mathf.Clamp(rb.y, -8.8f, 8.8f));
+            if ((cb - rb).sqrMagnitude > 0.000001f)
+            {
+                float y = pos.y;
+                pos = W(cb);
+                pos.y = y;
             }
 
             Vector3 resolved = new Vector3(pos.x, cur.y, pos.z);

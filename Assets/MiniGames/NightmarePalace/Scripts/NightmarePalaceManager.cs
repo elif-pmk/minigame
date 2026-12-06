@@ -53,8 +53,8 @@ namespace MiniGames.NightmarePalace
 
         [Header("Atmosfer")]
         public Color fogColor = new Color(0.035f, 0.015f, 0.05f, 1f);
-        public float fogStart = 1.5f;
-        public float fogEnd = 12f;
+        public float fogStart = 2.5f;
+        public float fogEnd = 17f;
 
         [Header("Sahne Referansları (Boşsa Otomatik Kurulur)")]
         public Camera mainCamera;
@@ -116,22 +116,12 @@ namespace MiniGames.NightmarePalace
         private float _time;
         private bool _objectiveHunted;
 
-        // Kolaylaşan zorluk: her yakalanışta bir kademe (en fazla 3) kolaylaşır.
-        private const int MaxAssist = 3;
-        private static readonly float[] PatrolSpeedMul = { 1f, 0.85f, 0.7f, 0.55f };
-        private static readonly float[] ChaseSpeedMul = { 1f, 0.82f, 0.66f, 0.5f };   // 5.0 → 4.1 → 3.3 → 2.5 (yürüyüşten yavaş)
-        private static readonly float[] ViewDistanceMul = { 1f, 0.8f, 0.62f, 0.45f };
-        private static readonly float[] HearDistanceMul = { 1f, 0.8f, 0.6f, 0.4f };
-        private static readonly float[] LoseSightMul = { 1f, 0.75f, 0.5f, 0.35f };
-        private static readonly float[] CatchDistanceMul = { 1f, 0.88f, 0.75f, 0.62f };
-        private static readonly float[] RipHoldMul = { 1f, 0.75f, 0.55f, 0.35f };
-        private static readonly float[] RespawnGrace = { 3f, 5f, 7f, 9f };
+        // Zorluk sabit: yakalanma hiçbir şeyi kolaylaştırmaz.
+        private const float RespawnGraceSeconds = 3f;
         private float _baseLoseSight;
         private float _baseHear;
         private float _catchDistanceNow;
         private float _ripHoldNow;
-
-        private int AssistLevel => Mathf.Clamp(_caughtCount, 0, MaxAssist);
 
         private const string SpeakerBrother = "<color=#C8504A><b>Ağabey</b></color>\n";
         private const string SpeakerChild = "<color=#F2C46B><b>Kardeş</b></color>\n";
@@ -312,7 +302,7 @@ namespace MiniGames.NightmarePalace
             RenderSettings.fogStartDistance = fogStart;
             RenderSettings.fogEndDistance = fogEnd;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.035f, 0.028f, 0.045f, 1f);
+            RenderSettings.ambientLight = new Color(0.056f, 0.045f, 0.072f, 1f);
             RenderSettings.reflectionIntensity = 0.15f;
 
             // Sahnedeki yönlü ışık: çok sönük, soğuk ay ışığı (gölgeli; sadece avludan sızar).
@@ -331,7 +321,7 @@ namespace MiniGames.NightmarePalace
                 moon.type = LightType.Directional;
             }
             moon.color = new Color(0.45f, 0.48f, 0.75f, 1f);
-            moon.intensity = 0.08f;
+            moon.intensity = 0.13f;
             moon.shadows = LightShadows.Soft;
             moon.transform.rotation = Quaternion.Euler(62f, 140f, 0f);
             RenderSettings.sun = moon;
@@ -362,7 +352,7 @@ namespace MiniGames.NightmarePalace
             _player.eyeHeight = eyeHeight;
             _player.walkSpeed = walkSpeed;
             _player.sprintSpeed = sprintSpeed;
-            _player.jumpVelocity = 0f;
+            _player.jumpVelocity = FirstPersonController.StoryJumpVelocity;
             TeleportPlayer(_spawn, YawOf(_corr.DirA));
             LockPlayer(true);
         }
@@ -381,8 +371,8 @@ namespace MiniGames.NightmarePalace
                 Light l = go.AddComponent<Light>();
                 l.type = LightType.Point;
                 l.color = new Color(0.45f, 0.95f, 0.55f, 1f);
-                l.intensity = 0.9f;
-                l.range = 4.2f;
+                l.intensity = 1.4f;
+                l.range = 5f;
                 l.shadows = LightShadows.None;
                 _lamps.Add(l);
                 _lampBase.Add(l.intensity);
@@ -509,18 +499,17 @@ namespace MiniGames.NightmarePalace
             ApplyDifficulty();
         }
 
-        /// <summary>Yakalanma sayısına göre yaratığı yavaşlatır, algısını köreltir, kozaları kolaylaştırır.</summary>
+        /// <summary>Zorluk sabit: temel değerler her zaman uygulanır (yakalanma kolaylaştırmaz).</summary>
         private void ApplyDifficulty()
         {
-            int a = AssistLevel;
-            _catchDistanceNow = catchDistance * CatchDistanceMul[a];
-            _ripHoldNow = ripHoldSeconds * RipHoldMul[a];
+            _catchDistanceNow = catchDistance;
+            _ripHoldNow = ripHoldSeconds;
             if (_spider == null) return;
-            _spider.patrolSpeed = spiderPatrolSpeed * PatrolSpeedMul[a];
-            _spider.chaseSpeed = spiderChaseSpeed * ChaseSpeedMul[a];
-            _spider.viewDistance = spiderViewDistance * ViewDistanceMul[a];
-            _spider.hearDistance = _baseHear * HearDistanceMul[a];
-            _spider.loseSightSeconds = _baseLoseSight * LoseSightMul[a];
+            _spider.patrolSpeed = spiderPatrolSpeed;
+            _spider.chaseSpeed = spiderChaseSpeed;
+            _spider.viewDistance = spiderViewDistance;
+            _spider.hearDistance = _baseHear;
+            _spider.loseSightSeconds = _baseLoseSight;
         }
 
         // ------------------------------------------------------------------
@@ -543,7 +532,7 @@ namespace MiniGames.NightmarePalace
                     "Kardeşe bakıp " + GameInput.Hint("<b>E</b>", "<b>X</b>") + " ile elinden tut (aynı anda en fazla 2). Kozaya sarılmış olanlarda " + GameInput.Hint("<b>E</b>", "<b>X</b>") + " tuşunu basılı tutup kozayı yırt.",
                     "Kardeşlerini girişteki turuncu <b>ışıklı daireye</b> götür. Işık güvenlidir: içine girdiğin an elindeki kardeşler kurtulur. Elin doluyken çubuk ışığı gösterir.",
                     "Ağabey koridorda avlanır ama <b>odalara sığmaz</b>. Seni görürse bir odaya ya da ışığa kaç. Yakalanırsan elindeki kardeşler yeniden saklanır; kurtardıkların kurtulmuş kalır.",
-                    "Her yakalanışta kâbus hafifler: ağabey yavaşlar, seni daha zor görür. Beş kardeşi de ışığa getirince kâbus biter."
+                    "Beş kardeşi de ışığa getirince kâbus biter."
                 },
                 GameInput.Hint(
                     "Yürü: WASD  •  Bak: Fare  •  Koş: Shift  •  Elinden tut / kozayı yırt: E (basılı tut)  •  Çıkış: Tab",
@@ -589,8 +578,6 @@ namespace MiniGames.NightmarePalace
             _ripProgress = 0f;
             _ripTarget = -1;
             _caughtCount++;
-            ApplyDifficulty();
-            int assist = AssistLevel;
             RefreshObjective();
 
             _audio.PlayCaught();
@@ -603,26 +590,14 @@ namespace MiniGames.NightmarePalace
             TeleportPlayer(_safe, YawOf(_corr.DirA));
             _spider.ResetTo(_corr.Corner, -_corr.DirA, 3, 1);
 
-            // Yanındaki çocuklar:
-            //  1. yakalanış: yaratık alır, rastgele boş bir saklanma yerine bırakır (asıl tasarım).
-            //  2. yakalanış: ilk bulunduğu yere geri döner (yeri zaten biliniyor).
-            //  3+ yakalanış: çocuklar elini bırakmaz, oyuncuyla birlikte ışıkta uyanır ve kurtulur (ilerleme garanti).
-            int lostCount = _carried.Count;
-            if (assist >= MaxAssist)
+            // Yanındaki çocuklar: yaratık alır, rastgele boş bir saklanma yerine bırakır.
+            for (int i = 0; i < _carried.Count; i++)
             {
-                for (int i = 0; i < _carried.Count; i++) _carried[i].WarpTo(_safe);
-                DeliverCarried();
+                NightmarePalaceChild c = _carried[i];
+                Vector3 spot = PickFreeHideSpot();
+                c.HideAt(spot, _corr.ProjectCorridor(spot));
             }
-            else
-            {
-                for (int i = 0; i < _carried.Count; i++)
-                {
-                    NightmarePalaceChild c = _carried[i];
-                    Vector3 spot = assist >= 2 ? _siblingSpots[c.Index] : PickFreeHideSpot();
-                    c.HideAt(spot, _corr.ProjectCorridor(spot));
-                }
-                _carried.Clear();
-            }
+            _carried.Clear();
             UpdateCounters();
 
             // Karanlıktaki yakalanma satırı: tıkla geçer. Örümcek AI'ı bu sırada kapalı; geçmek yalnızca
@@ -637,17 +612,11 @@ namespace MiniGames.NightmarePalace
                 yield break;
             }
 
-            if (assist == 1) _hud.ShowSubtitle(Inner("Kâbus biraz hafifledi… Ağabey artık daha yavaş. Görürse bir odaya kaç."), 4.5f);
-            else if (assist == 2) _hud.ShowSubtitle(Inner(lostCount > 0
-                ? "Ağabey yoruldu, beni zor görüyor. Kardeşler ilk saklandıkları yere döndü."
-                : "Ağabey yoruldu, beni zor görüyor."), 4.5f);
-            else _hud.ShowSubtitle(Inner("Ağabey artık bana yetişemiyor. Kardeşler elimi bırakmayacak."), 4.5f);
-
             LockPlayer(false);
             _state = GameState.Playing;
             _objectiveHunted = false;
             RefreshObjective();
-            _spider.SetAIEnabled(true, RespawnGrace[assist]);
+            _spider.SetAIEnabled(true, RespawnGraceSeconds);
         }
 
         private IEnumerator EndingRoutine()
@@ -790,8 +759,6 @@ namespace MiniGames.NightmarePalace
             _hud.SetHeatVisible(true);
             float heat = 1f - Mathf.Clamp01((best - 2f) / 16f);
             string suffix = towardLight ? " (ışık)" : "";
-            // Yakalandıkça ipucu güçlenir: yaklaşık mesafe de gösterilir.
-            if (AssistLevel >= 1) suffix += "  ~" + Mathf.Max(1, Mathf.RoundToInt(best)) + " m";
             if (best < 5f) _hud.SetHeat(heat, "Sıcak!" + suffix, HeatHotColor);
             else if (best < 11f) _hud.SetHeat(heat, "Ilık" + suffix, HeatWarmColor);
             else _hud.SetHeat(heat, "Soğuk" + suffix, HeatColdColor);
@@ -1219,13 +1186,10 @@ namespace MiniGames.NightmarePalace
         {
             string progress = "Kurtarılan: " + _rescued + "/" + SiblingCount
                               + "  •  Elinde: " + _carried.Count + "/" + maxCarried;
-            int assist = AssistLevel;
-            if (assist > 0 && _state != GameState.Ending)
-            {
-                progress += assist >= MaxAssist
-                    ? "\n<color=#9FD49F>Kâbus hafifledi: ağabey sana yetişemez, kardeşler elini bırakmaz.</color>"
-                    : "\n<color=#9FD49F>Kâbus hafifledi: ağabey daha yavaş ve seni daha zor görüyor.</color>";
-            }
+
+            // Işıklı daire işaretçisi yalnızca elde kardeş varken (arama sırasında kardeşlerin yeri gösterilmez).
+            if (_state == GameState.Playing && _carried.Count > 0) ObjectiveMarker.Show(_safe + Vector3.up * 2.2f);
+            else ObjectiveMarker.Hide();
 
             switch (_state)
             {
