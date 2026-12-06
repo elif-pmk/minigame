@@ -17,7 +17,7 @@ namespace MiniGames.Knucklebones
     /// Sonunda Büyük Abin gelir: İmparator gelmiştir; şehzade bahçe kapısından harem üzerinden divana gider.
     /// Her şey çalışma zamanında kurulur; sahne neredeyse boştur.
     /// </summary>
-    public class KnucklebonesManager : MonoBehaviour
+    public partial class KnucklebonesManager : MonoBehaviour
     {
         public const string LocationName = "PalaceGarden";
 
@@ -114,6 +114,8 @@ namespace MiniGames.Knucklebones
 
         private void Start()
         {
+            MiniGames.DivanCall.ChapterOneFelt.BeginScene();   // keçe diorama (bkz. KnucklebonesFelt.cs)
+
             // Chapter II: harem yürüyüşü (sabah) bahçeden geçişi ister — oyun yok, talimhaneye yürünür.
             if (ConsumePassFlag())
             {
@@ -127,6 +129,7 @@ namespace MiniGames.Knucklebones
             SetupAudio();
             SetupBonesAndAim();
             BuildNpcs();
+            ApplyFeltDiorama();
 
             _hud = new KnucklebonesHud();
             _hud.Build();
@@ -147,7 +150,7 @@ namespace MiniGames.Knucklebones
         private StoryTimeOfDay.Preset _tod;
         private float _todNorthYaw;
         private UnityEngine.Rendering.Volume _todVolume;
-        private const float GardenAmbient = 1.1f;      // açık bahçe: oyun alanı okunaklı kalsın
+        private const float GardenAmbient = 1.15f;     // açık bahçe: oyun alanı okunaklı kalsın (keçe ışığı emer)
         private const float GardenShadow = 0.72f;      // duvar/ağaç gölgeleri oyun alanını karartmasın
 
         /// <summary>
@@ -204,7 +207,8 @@ namespace MiniGames.Knucklebones
                 StoryTimeOfDay.ApplyFill(_fill, p, 1.3f);
             }
             if (_todVolume != null) StoryTimeOfDay.UpdatePostFx(_todVolume, p);
-            if (mainCamera != null && mainCamera.clearFlags == CameraClearFlags.SolidColor) mainCamera.backgroundColor = p.SkyColor;
+            if (mainCamera != null && mainCamera.clearFlags == CameraClearFlags.SolidColor) mainCamera.backgroundColor = FeltSkyBackground(p);
+            UpdateFeltSky(p);
         }
 
         private void OnDisable()
@@ -319,8 +323,12 @@ namespace MiniGames.Knucklebones
 
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = _baseFov;
+            // Keçe diorama: skybox yerine düz yün rengi + katmanlı keçe gökyüzü silindiri (KnucklebonesFelt.cs)
+            mainCamera.clearFlags = CameraClearFlags.SolidColor;
             StoryTimeOfDay.ApplyBackground(mainCamera, _tod);
+            mainCamera.backgroundColor = FeltSkyBackground(_tod);
             _todVolume = StoryTimeOfDay.ApplyPostFx(mainCamera, _tod);
+            MiniGames.DivanCall.ChapterOneFelt.TunePostFx(_todVolume, -5f, 3f, 0.24f, 0.22f);
             ApplyCameraTransform();
         }
 
@@ -1679,6 +1687,7 @@ namespace MiniGames.Knucklebones
             _hud.SetFade01(1f);
 
             BuildPassProps();
+            ApplyFeltDiorama();
 
             // Oyuncu harem (güney) kapısının hemen içinde, kuzeye — abinin kapısına — bakarak başlar.
             Vector3 fbSpawn = _passGate + _passNorth * (1.4f * _passScale);

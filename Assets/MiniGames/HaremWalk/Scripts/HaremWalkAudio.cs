@@ -13,8 +13,20 @@ namespace MiniGames.HaremWalk
         private const int Rate = 44100;
         private static readonly Dictionary<string, AudioClip> Cache = new Dictionary<string, AudioClip>();
 
-        public static AudioClip StepStone => Get("step_stone", () => MakeStep(0.16f, 0.22f, 31));
-        public static AudioClip StepGrass => Get("step_grass", () => MakeStep(0.22f, 0.07f, 37));
+        // Ayak sesleri: her yüzey için birkaç kısa varyasyon (aynı klip art arda çalınca uğultu gibi duyuluyordu)
+        private const int StepVariants = 4;
+        private static int _lastStepVariant = -1;
+        public static AudioClip StepStone => StepVariant("step_stone", false);
+        public static AudioClip StepGrass => StepVariant("step_grass", true);
+
+        private static AudioClip StepVariant(string key, bool grass)
+        {
+            int v = Random.Range(0, StepVariants);
+            if (v == _lastStepVariant) v = (v + 1) % StepVariants;
+            _lastStepVariant = v;
+            int seed = (grass ? 37 : 31) + v * 101;
+            return Get(key + v, () => grass ? MakeStep(0.11f, true, seed) : MakeStep(0.075f, false, seed));
+        }
         public static AudioClip DoorCreak => Get("creak", () => MakeCreak(0.9f));
         public static AudioClip DoorThud => Get("thud", () => MakeThud(0.5f));
         public static AudioClip Chirp => Get("chirp", () => MakeChirp(0.5f));
@@ -51,22 +63,33 @@ namespace MiniGames.HaremWalk
             }
         }
 
-        /// <summary>Ayak sesi: düşük geçiren gürültü + kısa tok vuruş. lpK büyüdükçe ses parlaklaşır (taş), küçükse yumuşak (çim).</summary>
-        private static AudioClip MakeStep(float dur, float lpK, int seed)
+        /// <summary>
+        /// Ayak sesi: alçak frekanslar kesilmiş (uğultu yapmasın) kısa gürültü patlaması.
+        /// Taş: tek, kuru "tık" + çok kısa topuk vuruşu. Çim: iki küçük hışırtı (topuk + parmak ucu), daha yumuşak.
+        /// Sonu sıfıra iner, böylece art arda çalınca ses birikip sürekli bir vınlamaya dönüşmez.
+        /// </summary>
+        private static AudioClip MakeStep(float dur, bool grass, int seed)
         {
             int n = Mathf.FloorToInt(Rate * dur);
             float[] d = new float[n];
             System.Random r = new System.Random(seed);
-            float lp = 0f;
+            float lowK = grass ? 0.06f : 0.04f;    // bunun altı (≈300-400 Hz) atılır: uğultu kaynağı
+            float highK = grass ? 0.45f : 0.6f;   // üstü yumuşatılır: çim daha boğuk
+            float low = 0f, lp = 0f;
+            float heelHz = 150f + (float)r.NextDouble() * 40f;
+            float second = grass ? 0.38f + (float)r.NextDouble() * 0.12f : 2f;   // çimde ikinci hışırtının yeri (0..1)
             for (int i = 0; i < n; i++)
             {
                 float t = (float)i / Rate;
                 float u = (float)i / n;
                 float raw = (float)r.NextDouble() * 2f - 1f;
-                lp += lpK * (raw - lp);
-                float env = Mathf.Exp(-u * 9f) * Mathf.Min(1f, u * 60f);
-                float thump = Mathf.Sin(2f * Mathf.PI * 95f * t) * Mathf.Exp(-u * 16f);
-                d[i] = (lp * 1.4f + thump * 0.35f) * env * 0.5f;
+                low += lowK * (raw - low);
+                lp += highK * ((raw - low) - lp);
+                float env = Mathf.Min(1f, t / 0.002f) * Mathf.Exp(-u * (grass ? 7f : 10f));
+                if (u > second) env += 0.55f * Mathf.Min(1f, (u - second) * 80f) * Mathf.Exp(-(u - second) * 14f);
+                float heel = grass ? 0f : Mathf.Sin(2f * Mathf.PI * heelHz * t) * Mathf.Exp(-t * 90f) * 0.25f;
+                float fade = Mathf.Clamp01((1f - u) * 12f);   // son %8'de sıfıra in
+                d[i] = (lp * (grass ? 0.55f : 0.7f) + heel) * env * fade;
             }
             return Build("SFX_HW_Step", d);
         }

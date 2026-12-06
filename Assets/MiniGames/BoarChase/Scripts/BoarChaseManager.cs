@@ -147,12 +147,16 @@ namespace MiniGames.BoarChase
         private IEnumerator Start()
         {
             _storyMode = ConsumeStoryFlag();
+            BoarChaseFelt.Begin();   // keçe diorama: önceki sahnenin keçe önbellekleri boşalır
             BuildSceneHierarchyIfNeeded();
             SetupFpsCamera();
             ConfigureForestAtmosphere();
             SetupAudio();
             BuildChaseHUD();
             SetupBrotherArcher();
+            // Sahne kuruldu: keçe malzeme, ışık, sis, post-process ve kule flaması. Tehlike vinyeti yeni tabandan büyür.
+            BoarChaseFelt.Apply(this, mainCamera, forestTrack);
+            if (_vignette != null) _baseVignette = _vignette.intensity.value;
             if (_hud != null)
             {
                 _hud.BuildFade(); // ağabeyin altyazı şeridinin de üstünde

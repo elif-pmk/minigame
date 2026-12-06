@@ -181,6 +181,7 @@ namespace MiniGames.NightmarePalace
 
         private void Start()
         {
+            NightmarePalaceFelt.Begin();   // keçe diorama: önceki sahnenin keçe önbellekleri boşalır
             LoadWorld();
             BuildCorridor();
             ConfigureAtmosphere();
@@ -190,6 +191,8 @@ namespace MiniGames.NightmarePalace
             SetupProps();
             BuildChildren();
             BuildSpider();
+            // Sahne kuruldu: keçe malzeme, karanlık keçe ışığı / sisi, post-process, "ev" dairesinin dikişi
+            NightmarePalaceFelt.Apply(mainCamera, _loc != null ? _loc.Root : null, _safe, safeRadius);
 
             _audio = gameObject.AddComponent<NightmarePalaceAudio>();
             _audio.Build();

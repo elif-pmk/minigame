@@ -193,6 +193,7 @@ namespace MiniGames.HaremWalk
             // Anahtarı yalnızca okuruz; PrinceRoom açılınca kendisi okuyup siler.
             _ch2Evening = Evening && !ToEntrance && PlayerPrefs.GetString(PrinceRoomModeKey, string.Empty) == "ch2_night";
 
+            HaremWalkFelt.BeginScene();
             LoadWorld();
             ConfigureAtmosphere();
             SetupCamera();
@@ -205,6 +206,7 @@ namespace MiniGames.HaremWalk
             else if (Morning) BuildMorningScene();
             else BuildDayScene();
             BuildLegs();
+            ApplyFeltLook();
 
             _hud = new HaremWalkHud();
             _hud.Build();
@@ -420,6 +422,8 @@ namespace MiniGames.HaremWalk
             StoryTimeOfDay.ApplyAmbient(_tod, CorridorAmbient);
             StoryTimeOfDay.ApplyFog(_tod, 0.6f);
             if (!Evening) sun.intensity = _tod.SunIntensity * 0.8f;
+            _sun = sun;
+            RenderSettings.reflectionIntensity = 0.08f;
 
             if (_tod.Warmth < 0.6f)
             {
@@ -464,7 +468,50 @@ namespace MiniGames.HaremWalk
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = 70f;
             StoryTimeOfDay.ApplyBackground(mainCamera, _tod);
-            StoryTimeOfDay.ApplyPostFx(mainCamera, _tod);
+            _postFx = StoryTimeOfDay.ApplyPostFx(mainCamera, _tod);
+        }
+
+        private UnityEngine.Rendering.Volume _postFx;
+        private Light _sun;
+
+        /// <summary>
+        /// KEÇE DİORAMA: koridor, avlu, figür ve sahne nesneleri mat keçe; avlunun göğü (skybox yerine) gün saatine göre
+        /// katmanlı keçe davul (gece: krem keçe yıldızlar); yumuşak gölge; keçe post-process; sandık kapaklarına dikiş.
+        /// Kapı kanatlarının dikişi HaremWalkDoor'da.
+        /// </summary>
+        private void ApplyFeltLook()
+        {
+            bool late = _tod.Warmth >= 0.5f || _tod.BelowHorizon;
+            FeltWorld.Options opt = new FeltWorld.Options
+            {
+                tint = _tod.BelowHorizon ? new Color(0.97f, 0.97f, 1f, 1f)
+                    : (late ? new Color(1f, 0.97f, 0.94f, 1f) : new Color(1f, 0.99f, 0.97f, 1f))
+            };
+            HaremWalkFelt.FeltifyScene(opt, 0.7f);
+
+            Color amb = _tod.Ambient * CorridorAmbient;
+            HaremWalkFelt.Ambient(new Color(amb.r * 1.02f, amb.g, amb.b * 0.97f, 1f), _tod.SkyBoost * 0.96f, 0.56f);
+            if (RenderSettings.fog) RenderSettings.fogDensity *= 0.75f;
+            FeltWorld.SoftenLights(0.52f, 0.08f);
+            if (_sun != null) _sun.shadowStrength = Mathf.Min(_sun.shadowStrength, 0.52f);
+            if (_tod.BelowHorizon) HaremWalkFelt.TunePostFx(_postFx, -5f, 4f, 0.32f, 0.38f, new Color(1f, 0.96f, 0.9f, 1f));
+            else if (late) HaremWalkFelt.TunePostFx(_postFx, -4f, 4f, 0.3f, 0.35f, new Color(1f, 0.95f, 0.88f, 1f));
+            else HaremWalkFelt.TunePostFx(_postFx, -6f, 3f, 0.26f, 0.25f, new Color(1f, 0.985f, 0.96f, 1f));
+
+            Bounds area = HaremWalkFelt.AreaBounds(_hasLocation ? _loc.Root.transform : transform);
+            HaremWalkFelt.BuildSkyDrum(area, _tod, mainCamera, 200f, 37, 0.8f, late ? 0.9f : 1f);
+
+            if (!_hasLocation) return;
+            Physics.SyncTransforms();
+            Color cream = new Color(0.93f, 0.88f, 0.76f);
+            string[] chests = { "Chest_Concubine_1", "Chest_Concubine_2" };
+            for (int i = 0; i < chests.Length; i++)
+            {
+                Transform c = _loc.Find(chests[i]);
+                HaremWalkFelt.Stitches st = new HaremWalkFelt.Stitches(null);
+                HaremWalkFelt.TopRect(st, c, 0.045f, 0.08f);
+                st.Build("Kece_Dikis_" + chests[i], HaremWalkFelt.ThreadFor(c, cream));
+            }
         }
 
         private void BuildLamps()
@@ -1787,8 +1834,8 @@ namespace MiniGames.HaremWalk
                 bool grass = b.x > 1.9f && b.y < CourtyardMaxY;
                 if (_stepAudio != null)
                 {
-                    _stepAudio.pitch = Random.Range(0.88f, 1.1f);
-                    _stepAudio.PlayOneShot(grass ? HaremWalkAudio.StepGrass : HaremWalkAudio.StepStone, grass ? 0.8f : 0.6f);
+                    _stepAudio.pitch = Random.Range(0.94f, 1.08f);
+                    _stepAudio.PlayOneShot(grass ? HaremWalkAudio.StepGrass : HaremWalkAudio.StepStone, grass ? 0.6f : 0.5f);
                 }
             }
             _lastPlayerPos = resolved;

@@ -118,6 +118,7 @@ namespace MiniGames.WarCouncil
         public void Build(Camera cam)
         {
             _cam = cam;
+            FeltWorld.BeginScene();
             _frameMat = TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.78f, 0.32f), 0.5f, 0f, new Color(0.9f, 0.62f, 0.18f));
             _frameBadMat = TrainingVisualUtils.CreateMaterial(new Color(0.35f, 0.32f, 0.30f), 0.2f);
             _noteMat = TrainingVisualUtils.CreateMaterial(new Color(0.95f, 0.91f, 0.80f), 0.1f, 0f, new Color(0.10f, 0.08f, 0.05f));
@@ -132,6 +133,7 @@ namespace MiniGames.WarCouncil
             BuildPieces();
             BuildCamp();
             BuildCampPrologue();
+            FeltFinish();
         }
 
         private Transform Group(string name)
@@ -908,6 +910,7 @@ namespace MiniGames.WarCouncil
             r.Notes.Add(index);
             _notes.Add(n);
             _noteRenderers.Add(paper.GetComponent<Renderer>());
+            FeltWorld.FeltifyHierarchy(n, FeltOptions());
             return index;
         }
 
@@ -1049,6 +1052,7 @@ namespace MiniGames.WarCouncil
             _flapOpen = 1f;
             SetDoorBlocked(false);
             SetKirVisible(true);
+            FeltLight(2);
         }
 
         // ------------------------------------------------------------------

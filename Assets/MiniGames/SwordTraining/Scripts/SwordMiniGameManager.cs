@@ -90,12 +90,14 @@ namespace MiniGames.SwordTraining
         private IEnumerator Start()
         {
             _storyMode = ConsumeStoryFlag();
-            _stage = SwordTalimhaneStage.Create();          // her iki modda Talimhane (yoksa eski arena)
+            SwordFelt.Begin();                               // keçe diorama: önceki sahnenin keçe önbellekleri boşalır
+            _stage = SwordTalimhaneStage.Create();         // her iki modda Talimhane (yoksa eski arena)
             _stage.SetupLighting(transform);
             if (_storyMode) _storyDuel = SwordTalimhaneStory.Create(this, _stage); // Yalın: hikâyede rakip ağabey
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndSword();
             if (_storyDuel != null) _storyDuel.AfterCameraSetup(mainCamera);
+            SwordFelt.Apply(this, mainCamera, _stage);       // sahne kuruldu: keçe malzeme, ışık, gök, dikişler
             SetupAudio();
             BuildSwordHUD();
             if (_storyDuel != null) _storyDuel.AttachHud(_hud.Root);

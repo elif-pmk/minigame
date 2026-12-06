@@ -64,3 +64,10 @@
     `BattlefieldFelt.cs`, `DivanBazaarFelt.cs`, `PickpocketPlagueFelt.cs` (manager/environment partial'ları).
   - 3D kalanlar (çizimi yok / toplu çizim): örümcek karabasan, ağabey-örümcek, sultan canavarı, kedi, yaban domuzu,
     Cenk Meydanı bölük askerleri (`Graphics.RenderMeshInstanced`), örtülü ölüler, oyuncunun kendi atı.
+
+- **Bütün bölümler keçe diorama** (2026-12-06, Unity'de görsel kontrol bekliyor):
+  - Ortak kütüphane: `Karakterler/Scripts/FeltWorld.cs` (`BeginScene`, `FeltifyHierarchy/FeltifyScene`, `CreateMaterial`, `ConvertMaterial`,
+    `CreateLayeredFeltTexture`, `StitchBuilder`, `SoftenLights`). Her sahnenin kendi klasöründe `<Sahne>Felt.cs` yardımcı dosyası var
+    (palet, ışık, keçe gökyüzü, post-process, dikişler). Blender lokasyonlarının detay dokuları (`*_albedo`) keçe için çıkarılıyor.
+  - Cenk Meydanı atlıları: `FeltRiderSeat` atın arkasında kalan bacağı gizler, kalan bacak eyerin ortasından dizi kırık iner (at aynalanınca taraf değişir, düşünce iki bacak geri gelir).
+  - Kontrol edilecekler: lif ölçeği (lokasyon UV'leri 1 m varsayıldı), gökyüzü silindir/kubbe sınırları, dikişlerin yüzeye oturması, kâbus sahnelerinin parlaklığı, Cenk Meydanı instancing performansı.

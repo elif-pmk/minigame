@@ -149,6 +149,7 @@ namespace MiniGames.Stable
 
         private void Start()
         {
+            StableFelt.BeginScene();
             LoadWorld();
             ConfigureLighting();
             SetupCamera();
@@ -157,6 +158,7 @@ namespace MiniGames.Stable
             SetupAnimals();
             SetupFigures();
             SetupAudio();
+            ApplyFeltLook();
 
             _hud = new StableHud();
             _hud.Build();
@@ -247,7 +249,8 @@ namespace MiniGames.Stable
         private void ConfigureLighting()
         {
             _tod = StoryTimeOfDay.Get(TimeOfDay);
-            RenderSettings.reflectionIntensity = 0.6f;
+            RenderSettings.reflectionIntensity = 0.08f;   // keçe: yansıma yok
+            RenderSettings.skybox = null;                 // gök: katmanlı keçe davul (ApplyFeltLook)
 
             Light sun = null;
             Light[] all = FindObjectsByType<Light>();
@@ -279,6 +282,48 @@ namespace MiniGames.Stable
             fill.type = LightType.Directional;
             StoryTimeOfDay.ApplyFill(fill, _tod);
             fill.shadows = LightShadows.None;
+
+            // Keçe ışığı: sabah güneşi bir tık daha sıcak, dolgu daha az mavi; ortam hafif sıcak, alt yüzler kararmasın.
+            sun.color = Color.Lerp(sun.color, new Color(1f, 0.88f, 0.72f, 1f), 0.25f);
+            fill.color = Color.Lerp(fill.color, new Color(0.92f, 0.92f, 0.95f, 1f), 0.5f);
+            StableFelt.Ambient(new Color(0.48f, 0.465f, 0.44f, 1f), 1.32f, 0.56f);
+            if (RenderSettings.fog) RenderSettings.fogDensity *= 0.7f;
+            _sun = sun;
+        }
+
+        private Light _sun;
+        private UnityEngine.Rendering.Volume _postFx;
+
+        /// <summary>
+        /// KEÇE DİORAMA: mekân ve bütün nesneler mat keçe olur, gök katmanlı keçe davul, yumuşak gölge, keçe post-process,
+        /// yalak/kuyu/çuvallarda dikiş izleri. Sahne kurulduktan sonra (Start sonunda) bir kez çağrılır.
+        /// </summary>
+        private void ApplyFeltLook()
+        {
+            FeltWorld.Options opt = new FeltWorld.Options { tint = new Color(1f, 0.99f, 0.97f, 1f) };
+            StableFelt.FeltifyScene(opt, 0.7f);
+
+            FeltWorld.SoftenLights(0.52f, 0.08f);
+            if (_sun != null) _sun.shadowStrength = 0.52f;
+            StableFelt.TunePostFx(_postFx, -6f, 3f, 0.26f, 0.25f, new Color(1f, 0.985f, 0.96f, 1f));
+
+            Bounds area = StableFelt.AreaBounds(_loc != null && _loc.Root != null ? _loc.Root.transform : transform);
+            StableFelt.BuildSkyDrum(area, _tod, mainCamera, mainCamera != null ? mainCamera.farClipPlane * 0.8f : 170f, 11);
+
+            Physics.SyncTransforms();
+            Color cream = new Color(0.93f, 0.88f, 0.76f);
+            Transform trough = _loc.Find("Trough");
+            StableFelt.Stitches st = new StableFelt.Stitches(null);
+            StableFelt.TopRect(st, trough, 0.05f);
+            st.Build("Kece_Dikis_Yalak", StableFelt.ThreadFor(trough, cream));
+            Transform well = _loc.Find("Well");
+            st = new StableFelt.Stitches(null);
+            StableFelt.TopCircle(st, well, 0.06f);
+            st.Build("Kece_Dikis_Kuyu", StableFelt.ThreadFor(well, cream));
+            Transform sacks = _loc.Find("FeedSacks");
+            st = new StableFelt.Stitches(null);
+            StableFelt.TopRect(st, sacks, 0.07f);
+            st.Build("Kece_Dikis_Cuval", StableFelt.ThreadFor(sacks, cream));
         }
 
         private void SetupCamera()
@@ -303,7 +348,7 @@ namespace MiniGames.Stable
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 220f;
             mainCamera.fieldOfView = 70f;
-            StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
+            _postFx = StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
         }
 
         private void SetupPlayer()
@@ -1051,6 +1096,17 @@ namespace MiniGames.Stable
             TrainingVisualUtils.CreatePart("BandLow", PrimitiveType.Cylinder, _bucket, new Vector3(0f, -0.05f, 0f), Vector3.zero, new Vector3(0.205f, 0.008f, 0.205f), band);
             TrainingVisualUtils.CreatePart("Oats", PrimitiveType.Sphere, _bucket, new Vector3(0f, 0.085f, 0f), Vector3.zero, new Vector3(0.18f, 0.05f, 0.18f), oats);
             TrainingVisualUtils.CreatePart("Handle", PrimitiveType.Cube, _bucket, new Vector3(0f, 0.15f, 0f), Vector3.zero, new Vector3(0.18f, 0.012f, 0.012f), band);
+            // Keçe kova: gövdenin ortasına krem iplikle bir sıra dikiş
+            StableFelt.Feltify(_bucket, null, 0.7f);
+            FeltWorld.StitchBuilder seam = new FeltWorld.StitchBuilder(0.018f, 0.013f, 0.005f);
+            const int seg = 24;
+            for (int i = 0; i < seg; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / seg, a1 = (i + 1) * Mathf.PI * 2f / seg;
+                Vector3 d0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)), d1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
+                seam.Line(d0 * 0.1f, d1 * 0.1f, (d0 + d1).normalized);
+            }
+            seam.Build("Kece_KovaDikis", _bucket, new Color(0.93f, 0.88f, 0.74f));
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

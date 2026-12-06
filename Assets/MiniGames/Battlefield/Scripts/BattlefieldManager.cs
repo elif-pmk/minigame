@@ -89,7 +89,9 @@ namespace MiniGames.Battlefield
                       + " geçiş=" + _plan.Crossing + " kalite=" + _plan.Quality.ToString("0.00") + (_plan.FromCouncil ? "" : " (varsayılan)"));
 
             SetupCamera();
+            BattlefieldMaterials.ResetForFeltScene();   // keçe diorama: bütün malzemeler keçe (BattlefieldMaterials)
             _world = BattlefieldWorld.Build(transform, mainCamera);
+            BattlefieldWorld.FinishFelt(_world);
             ApplyTimeOfDay();
 
             _figRoot = new GameObject("BF_Figures").transform;
@@ -107,6 +109,7 @@ namespace MiniGames.Battlefield
             SetupRider();
             CreateCommandFigures();
             CreateArmies();
+            Karakterler.FeltWorld.FeltifyHierarchy(_bannerRoot, BattlefieldWorld.FeltOptions());
 
             StartCoroutine(Flow());
         }

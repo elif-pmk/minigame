@@ -180,10 +180,13 @@ namespace MiniGames.PrinceRoom
                 camGo.AddComponent<AudioListener>();
             }
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = _env.TimeOfDay.SkyColor;
+            mainCamera.backgroundColor = MiniGames.DivanCall.ChapterOneFelt.Wool(_env.TimeOfDay.SkyColor);
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.fieldOfView = 68f;
-            StoryTimeOfDay.ApplyPostFx(mainCamera, _env.TimeOfDay);
+            UnityEngine.Rendering.Volume vol = StoryTimeOfDay.ApplyPostFx(mainCamera, _env.TimeOfDay);
+            // Keçe: gece kandil ışıltısı için biraz daha bloom ve vinyet; gündüz daha sade.
+            bool night = _env.TimeOfDay.BelowHorizon;
+            MiniGames.DivanCall.ChapterOneFelt.TunePostFx(vol, -6f, night ? 4f : 3f, night ? 0.3f : 0.24f, night ? 0.3f : 0.22f);
         }
 
         private void SetupPlayer()
@@ -838,6 +841,7 @@ namespace MiniGames.PrinceRoom
 
             foreach (Collider c in root.GetComponentsInChildren<Collider>(true)) c.enabled = false;
             _bow = root.transform;
+            _env.FeltifyLate(_bow);   // keçe yay
         }
 
         private IEnumerator BowRoutine()

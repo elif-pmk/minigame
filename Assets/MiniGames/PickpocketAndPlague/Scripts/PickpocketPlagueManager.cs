@@ -733,6 +733,8 @@ namespace MiniGames.PickpocketAndPlague
                     Tint = new Color(0.94f, 0.97f, 0.90f, 1f)
                 });
             }
+            // keçe diorama: katmanlı keçe gök, gökle aynı tonda sis, yumuşak gölge, keçe post-process
+            if (environment != null) environment.ApplyFeltAtmosphere(isPlague, _postFx, _sun);
         }
 
         private void ApplyFill(StoryTimeOfDay.Preset p, float scale)

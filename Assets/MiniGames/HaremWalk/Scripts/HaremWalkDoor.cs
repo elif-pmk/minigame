@@ -86,6 +86,15 @@ namespace MiniGames.HaremWalk
 
             TrainingVisualUtils.CreatePart("Leaf", PrimitiveType.Cube, _hinge,
                 new Vector3(w * 0.5f, 0.08f + (h - 0.06f) * 0.5f, 0f), Vector3.zero, new Vector3(w - 0.02f, h - 0.06f, 0.06f), wood);
+            // Keçe kanat: iki yüzde kenardan içeride krem iplikle çevre dikişi (menteşeyle birlikte döner)
+            MiniGames.Karakterler.FeltWorld.StitchBuilder seam = new MiniGames.Karakterler.FeltWorld.StitchBuilder(0.03f, 0.022f, 0.007f);
+            Vector3 leafC = new Vector3(w * 0.5f, 0.08f + (h - 0.06f) * 0.5f, 0f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 n = new Vector3(0f, 0f, side);
+                seam.Rect(leafC + n * 0.031f, Vector3.right, Vector3.up, n, w - 0.02f, h - 0.06f, 0.07f);
+            }
+            seam.Build("Kece_Dikis_Kanat", _hinge, new Color(0.93f, 0.87f, 0.74f));
             // Çakma demir kuşaklar, çiviler, halka tokmak (kanadın ön yüzünde, 0.6 cm önde)
             for (int i = 0; i < 3; i++)
             {

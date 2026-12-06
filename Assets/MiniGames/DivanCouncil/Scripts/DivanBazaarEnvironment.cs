@@ -24,7 +24,7 @@ namespace MiniGames.DivanCouncil
         public const string DivanLocationName = "DivanRoom";
         private static readonly Color FlameColor = new Color(1f, 0.64f, 0.32f, 1f);
         private static readonly Color LanternColor = new Color(1f, 0.70f, 0.40f, 1f);
-        private const float InteriorAmbient = 0.5f;
+        private const float InteriorAmbient = 0.58f;   // keçe ışığı emer: Divan içi bir parça aydınlık
         private const float ShaftPerSun = 8.2f;
 
         // Dinamik Divan kamerası (Blender DivanRoom işaretçilerinden hesaplanır)
@@ -144,9 +144,67 @@ namespace MiniGames.DivanCouncil
             _shafts.Clear();
             _windowMats.Clear();
 
+            ChapterOneFelt.BeginScene();
             BuildDivanChamber(root);
             BuildBazaarSquare(root);
+            ApplyFeltDiorama(root);
             ApplyDivanLightingMode();
+        }
+
+        // =====================================================================
+        // KEÇE DİORAMA (Final ofisindeki keçe dünyasıyla aynı dil)
+        // =====================================================================
+        private MeshRenderer _feltSky;
+
+        /// <summary>
+        /// Divan + çarşının bütün sahnesini keçeye çevirir: boyalı yün paleti (hafif sıcak), Divan halısı / sedir / kâtip
+        /// minderi / kilim dikişleri ve çarşının batısında katmanlı keçe gün batımı gökyüzü. Güneş huzmeleri (saydam)
+        /// ve gün saatiyle ısınan pencere camları kendi malzemelerinde kalır; camlar yerinde keçe pano yapılır.
+        /// </summary>
+        private void ApplyFeltDiorama(Transform root)
+        {
+            BuildFeltSunsetSky();
+            ChapterOneFelt.Feltify(root, ChapterOneFelt.Options(new Color(1f, 0.98f, 0.95f), 0.03f, new[] { "window" }));
+            for (int i = 0; i < _windowMats.Count; i++) ChapterOneFelt.MakeFeltPane(_windowMats[i]);
+            Transform divan = root.Find("DivanChamber");
+            if (divan != null && divan.Find("Location_" + DivanLocationName) != null)
+                ChapterOneFelt.StitchDivanRoom(divan, B, _right, _fwd, _scale);
+            ChapterOneFelt.KeepLightsSoft(gameObject, 0.55f, 0.08f);
+        }
+
+        /// <summary>
+        /// Çarşının çevresinde içten görülen keçe gökyüzü silindiri: alttan üste uzak tepeler, kızaran ufuk, kayısı ve gül
+        /// rengi bulut bantları, leylak gök. Güneşin karşı (doğu) yanı mavimsi-loş. Yalnızca çarşı modunda görünür.
+        /// </summary>
+        private void BuildFeltSunsetSky()
+        {
+            Color[] layers =
+            {
+                new Color(0.36f, 0.29f, 0.33f),   // uzak şehir / tepeler (erik)
+                new Color(0.52f, 0.39f, 0.41f),   // daha uzak tepeler (gülkurusu)
+                new Color(0.93f, 0.62f, 0.38f),   // kızaran ufuk
+                new Color(0.93f, 0.74f, 0.53f),   // kayısı bant
+                new Color(0.84f, 0.58f, 0.55f),   // gül rengi bulutlar
+                new Color(0.55f, 0.48f, 0.62f),   // leylak gök
+                new Color(0.36f, 0.34f, 0.52f)    // üst gök (koyu leylak-mavi)
+            };
+            float[] starts = { 0f, 0.16f, 0.26f, 0.36f, 0.47f, 0.60f, 0.82f };
+            float[] amps = { 0f, 0.05f, 0.05f, 0.02f, 0.03f, 0.06f, 0.02f };
+            float[] freqs = { 4f, 6f, 8f, 11f, 7f, 9f, 3f };
+            Texture2D tex = FeltWorld.CreateLayeredFeltTexture(layers, starts, amps, freqs, 1024, 256, 41);
+            // u = 0.5 batı (-X): güneş tarafı; doğuya doğru loş ve mavimsi
+            ChapterOneFelt.ShadeAlongU(tex, u =>
+            {
+                float east = (1f + Mathf.Cos(u * Mathf.PI * 2f)) * 0.5f;
+                return Color.Lerp(Color.white, new Color(0.58f, 0.58f, 0.78f), east * 0.75f);
+            });
+            Vector3 c = BazaarCenter + new Vector3(-10f, 0f, 0f);
+            _feltSky = ChapterOneFelt.BuildFeltSky("Bazaar_FeltSky", c, 110f, -15f, 75f, tex);
+            if (_feltSky != null)
+            {
+                _feltSky.transform.SetParent(transform, true);
+                _feltSky.enabled = false;
+            }
         }
 
         // =====================================================================
@@ -438,6 +496,11 @@ namespace MiniGames.DivanCouncil
                 TrainingVisualUtils.CreatePart("Tomar", PrimitiveType.Cylinder, r, new Vector3(-0.42f, 0.04f + i * 0.055f, 0.3f + i * 0.04f) * s,
                     new Vector3(0f, 0f, 90f), new Vector3(0.05f, 0.14f, 0.05f) * s, paper);
             }
+
+            // Keçe minderin üst kenarında altın sarısı el dikişi
+            FeltWorld.StitchBuilder st = new FeltWorld.StitchBuilder();
+            st.Rect(new Vector3(0f, 0.12f, 0f) * s, Vector3.right, Vector3.forward, Vector3.up, 0.8f * s, 0.8f * s, 0.05f * s);
+            st.Build("MinderStitches", r, new Color(0.90f, 0.80f, 0.52f));
         }
 
         private void BuildSultanDeskAndCouncilFigures(Transform parent)
@@ -542,9 +605,11 @@ namespace MiniGames.DivanCouncil
             {
                 if (_postVolume == null) _postVolume = StoryTimeOfDay.ApplyPostFx(_cam, preset);
                 else StoryTimeOfDay.UpdatePostFx(_postVolume, preset);
+                ChapterOneFelt.TunePostFx(_postVolume, -6f, 4f, 0.28f, 0.3f);
                 _cam.clearFlags = CameraClearFlags.SolidColor;
-                _cam.backgroundColor = new Color(0.09f, 0.06f, 0.045f, 1f);
+                _cam.backgroundColor = ChapterOneFelt.Wool(new Color(0.09f, 0.06f, 0.045f, 1f));
             }
+            if (_feltSky != null) _feltSky.enabled = false;
 
             for (int i = 0; i < _flames.Count; i++)
             {
@@ -569,7 +634,7 @@ namespace MiniGames.DivanCouncil
                 }
             }
 
-            Color glass = Color.Lerp(preset.SkyColor, preset.SunColor, 0.55f);
+            Color glass = ChapterOneFelt.Wool(Color.Lerp(preset.SkyColor, preset.SunColor, 0.55f));
             for (int i = 0; i < _windowMats.Count; i++)
             {
                 Material m = _windowMats[i];
@@ -607,15 +672,21 @@ namespace MiniGames.DivanCouncil
             p.Elevation = Mathf.Max(p.Elevation, 8f);
             StoryTimeOfDay.Apply(_sceneDirectionalLight, p, 0f);
             StoryTimeOfDay.ApplyAmbient(p, 1.35f);
-            StoryTimeOfDay.ApplyFog(p, 0.75f);
+            // Keçe diorama: sis biraz hafif (uzak keçe gök ve kubbeler okunsun)
+            StoryTimeOfDay.ApplyFog(p, 0.55f);
             RenderSettings.skybox = null;
-            RenderSettings.reflectionIntensity = 0.35f;
+            RenderSettings.reflectionIntensity = 0.08f;
             if (_cam != null)
             {
                 StoryTimeOfDay.ApplyBackground(_cam, p);
+                // Silindirin üstünde kalan gök: keçe gökyüzünün üst katmanıyla aynı leylak-mavi
+                if (_feltSky != null) _cam.backgroundColor = ChapterOneFelt.Wool(new Color(0.34f, 0.32f, 0.50f));
+                else _cam.backgroundColor = ChapterOneFelt.Wool(p.SkyColor);
                 if (_postVolume == null) _postVolume = StoryTimeOfDay.ApplyPostFx(_cam, p);
                 else StoryTimeOfDay.UpdatePostFx(_postVolume, p);
+                ChapterOneFelt.TunePostFx(_postVolume, -6f, 4f, 0.26f, 0.3f);
             }
+            if (_feltSky != null) _feltSky.enabled = true;
 
             for (int i = 0; i < _flames.Count; i++)
             {
@@ -779,6 +850,13 @@ namespace MiniGames.DivanCouncil
                 }
                 else
                 {
+                    FeltWorld.StitchBuilder kst = new FeltWorld.StitchBuilder();
+                    for (int k = 0; k < 2; k++)
+                    {
+                        // Asılı keçe kilimin ön yüzünde krem kenar dikişi
+                        kst.Rect(new Vector3(x - 0.5f + k * 1f, 1.7f, 0.135f), Vector3.right, Vector3.up, Vector3.forward, 0.85f, 1.5f, 0.05f);
+                    }
+                    kst.Build("KilimStitches", r, new Color(0.92f, 0.87f, 0.74f));
                     for (int k = 0; k < 2; k++)
                     {
                         Color c1 = AwningColors[(k + i) % AwningColors.Length];
@@ -1164,6 +1242,13 @@ namespace MiniGames.DivanCouncil
                 TrainingVisualUtils.CreateMaterial(new Color(0.55f, 0.20f, 0.15f), 0.05f));
             Part("FloorKilimBorder", PrimitiveType.Cube, parent, new Vector3(13.8f, 0.014f, -0.9f), new Vector3(0f, 8f, 0f), new Vector3(1.2f, 0.02f, 2.0f),
                 TrainingVisualUtils.CreateMaterial(new Color(0.24f, 0.28f, 0.42f), 0.05f));
+            // Yer kiliminin iki katında el dikişi (8° dönük)
+            Quaternion kq = Quaternion.Euler(0f, 8f, 0f);
+            Vector3 kc = new Vector3(13.8f, 0f, -0.9f);
+            FeltWorld.StitchBuilder fk = new FeltWorld.StitchBuilder(0.03f, 0.02f, 0.007f);
+            fk.Rect(kc + new Vector3(0f, 0.022f, 0f), kq * Vector3.right, kq * Vector3.forward, Vector3.up, 1.6f, 2.4f, 0.07f);
+            fk.Rect(kc + new Vector3(0f, 0.024f, 0f), kq * Vector3.right, kq * Vector3.forward, Vector3.up, 1.2f, 2.0f, 0.06f);
+            fk.Build("FloorKilimStitches", parent, new Color(0.93f, 0.86f, 0.70f));
         }
 
         private void BuildPigeons(Transform parent)

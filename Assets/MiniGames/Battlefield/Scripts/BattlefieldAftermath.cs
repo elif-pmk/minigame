@@ -477,6 +477,12 @@ namespace MiniGames.Battlefield
                 }
                 _mpb = new MaterialPropertyBlock();
             }
+
+            // keçe: sonradan kurulan kalıntılar (köz, düşmüş sancaklar) da keçe UV'si alsın; askerler (keçe rig) ve duman dışarıda
+            Karakterler.FeltWorld.Options fo = BattlefieldWorld.FeltOptions();
+            System.Func<Renderer, Material, bool> opaque = fo.filter;
+            fo.filter = (r, m) => opaque(r, m) && r.GetComponentInParent<DivanFigure>(true) == null;
+            Karakterler.FeltWorld.FeltifyHierarchy(_afterRoot, fo);
         }
 
         private bool NearAside(float x, float z, float r)

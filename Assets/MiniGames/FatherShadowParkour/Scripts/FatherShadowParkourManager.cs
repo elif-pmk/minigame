@@ -93,9 +93,11 @@ namespace MiniGames.FatherShadowParkour
 
         private void Start()
         {
+            FatherShadowFelt.Begin();   // keçe diorama: önceki sahnenin keçe önbellekleri boşalır
             BuildEnvironmentIfNeeded();
             SetupCameraAndAudio();
             SetupAtmosphere();
+            FatherShadowFelt.Apply(environment);   // rüya + sabah odası keçeye; yumuşak gölgeler, platform kenarı dikişleri
 
             _hud = new FatherShadowParkourHud();
             _hud.Build();
@@ -191,6 +193,7 @@ namespace MiniGames.FatherShadowParkour
                 _moon.type = LightType.Directional;
             }
             _moon.shadows = LightShadows.Soft;
+            _moon.shadowStrength = 0.55f;   // keçe: yumuşak, yarı saydam gölge
             RenderSettings.sun = _moon;
             SetPostFx(false);
         }
@@ -200,6 +203,7 @@ namespace MiniGames.FatherShadowParkour
             if (_postFx != null && _postFxWarm == warm) return;
             if (_postFx != null) Destroy(_postFx.gameObject);
             _postFx = LocationAtmosphere.ApplyPostFx(mainCamera, warm ? LocationAtmosphere.PostFx.Warm : LocationAtmosphere.PostFx.Nightmare);
+            FatherShadowFelt.TunePostFx(_postFx, warm);
             _postFxWarm = warm;
         }
 
@@ -1177,9 +1181,10 @@ namespace MiniGames.FatherShadowParkour
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogColor = fog;
             RenderSettings.fogDensity = Mathf.Lerp(0.032f, 0.05f, voidFactor);
-            RenderSettings.reflectionIntensity = 0.15f;
-            LocationAtmosphere.SetAmbient(Color.Lerp(FatherShadowParkourEnvironment.NightAmbient,
-                FatherShadowParkourEnvironment.NightAmbient * 0.45f, voidFactor), 1.4f, 0.45f);
+            RenderSettings.reflectionIntensity = 0.08f;   // keçe yansıtmaz
+            // Keçe ışığı emer: rüya ortamı biraz açık (lifler seçilsin), alt yüzler çamurlaşmasın diye yer tonu kaldırıldı.
+            LocationAtmosphere.SetAmbient(Color.Lerp(FatherShadowParkourEnvironment.NightAmbient * 1.15f,
+                FatherShadowParkourEnvironment.NightAmbient * 0.5f, voidFactor), 1.4f, 0.52f);
 
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
             mainCamera.backgroundColor = fog;
@@ -1200,8 +1205,8 @@ namespace MiniGames.FatherShadowParkour
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogColor = haze;
             RenderSettings.fogDensity = 0.01f;
-            RenderSettings.reflectionIntensity = 0.4f;
-            LocationAtmosphere.SetAmbient(new Color(0.38f, 0.33f, 0.28f, 1f), 1.35f, 0.5f);
+            RenderSettings.reflectionIntensity = 0.08f;   // keçe yansıtmaz
+            LocationAtmosphere.SetAmbient(new Color(0.41f, 0.36f, 0.30f, 1f), 1.32f, 0.56f);   // keçe sabahı: açık, sıcak
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
             mainCamera.backgroundColor = haze;
             if (_moon != null)

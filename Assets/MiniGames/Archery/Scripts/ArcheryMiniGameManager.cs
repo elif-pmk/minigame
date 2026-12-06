@@ -104,6 +104,7 @@ namespace MiniGames.Archery
         private IEnumerator Start()
         {
             _storyMode = ConsumeStoryFlag();
+            ArcheryFelt.Begin();   // keçe diorama: önceki sahnenin keçe önbellekleri boşalır
             // Talimhane sunumu her iki modda da: hub'da yalnızca mekân + ışık; hikâyede ayrıca ağabey (ArcheryTalimhaneStory.cs).
             _talimhane = ArcheryTalimhaneStory.Create(this, _storyMode);
             if (!_storyMode && !_talimhane.UsesLocation)
@@ -114,6 +115,7 @@ namespace MiniGames.Archery
             BuildArenaHierarchyIfNeeded();
             SetupCameraAndBow();
             if (_talimhane != null) _talimhane.AfterCameraSetup(mainCamera);
+            ArcheryFelt.Apply(this, mainCamera, _talimhane);   // sahne kuruldu: keçe malzeme, ışık, gök, dikişler
             SetupAudio();
             BuildArcheryHUD();
             if (_talimhane != null) _talimhane.AttachHud(_hudRoot);
@@ -906,6 +908,7 @@ namespace MiniGames.Archery
                     _activeFlyingArrow = null;
                     OnArrowLanded(arrow, decision, isMiss);
                 });
+            if (_activeFlyingArrow != null) ArcheryFelt.FeltifyLate(_activeFlyingArrow.transform);   // keçe ok
         }
 
         private void OnArrowLanded(ArcheryArrow arrow, DeliberateMissDecision decision, bool isMiss)

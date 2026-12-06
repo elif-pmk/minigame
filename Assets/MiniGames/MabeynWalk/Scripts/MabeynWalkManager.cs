@@ -198,6 +198,7 @@ namespace MiniGames.MabeynWalk
         {
             _req = MabeynRoute.Consume();
 
+            MabeynFelt.BeginScene();
             LoadWorld();
             ConfigureAtmosphere();
             SetupCamera();
@@ -208,6 +209,7 @@ namespace MiniGames.MabeynWalk
             BuildGoalMarkers();
             BuildPeople();
             BuildMoments();
+            ApplyFeltLook();
 
             _hud = new HaremWalkHud();
             _hud.Build();
@@ -384,6 +386,8 @@ namespace MiniGames.MabeynWalk
             // Akşam güneşi divanın (batının) ardında batar; avluya uzun kızıl gölgeler.
             _tod = StoryTimeOfDay.Get(TimeOfDayStage(_req));
             StoryTimeOfDay.Apply(sun, _tod, YawOf(Dir(new Vector2(0f, 1f))));
+            _sun = sun;
+            RenderSettings.reflectionIntensity = 0.08f;
             if (!Evening)
             {
                 if (daySkybox != null) RenderSettings.skybox = daySkybox;
@@ -429,7 +433,85 @@ namespace MiniGames.MabeynWalk
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = 70f;
             StoryTimeOfDay.ApplyBackground(mainCamera, _tod);
-            StoryTimeOfDay.ApplyPostFx(mainCamera, _tod);
+            _postFx = StoryTimeOfDay.ApplyPostFx(mainCamera, _tod);
+        }
+
+        private UnityEngine.Rendering.Volume _postFx;
+        private Light _sun;
+
+        /// <summary>
+        /// KEÇE DİORAMA: avlu ve her şey mat keçe; gök (skybox yerine) gün saatine göre katmanlı keçe davul; yumuşak gölge,
+        /// keçe post-process; şadırvan kenarına ve kapı kanatlarına dikiş izleri (dikişler kanatla birlikte döner).
+        /// </summary>
+        private void ApplyFeltLook()
+        {
+            bool late = _tod.Warmth >= 0.5f || _tod.BelowHorizon;
+            FeltWorld.Options opt = new FeltWorld.Options
+            {
+                tint = late ? new Color(1f, 0.97f, 0.94f, 1f) : new Color(1f, 0.99f, 0.97f, 1f)
+            };
+            MabeynFelt.FeltifyScene(opt, 0.7f);
+
+            // Taş avlu keçede biraz daha açık ve sıcak okunsun; alt yüzler (revak altı) kapkara olmasın.
+            Color amb = _tod.Ambient;
+            MabeynFelt.Ambient(new Color(amb.r * 1.02f, amb.g, amb.b * 0.96f, 1f), _tod.SkyBoost * 0.96f, 0.56f);
+            if (RenderSettings.fog) RenderSettings.fogDensity *= 0.7f;
+            FeltWorld.SoftenLights(0.52f, 0.08f);
+            if (_sun != null) _sun.shadowStrength = Mathf.Min(_sun.shadowStrength, 0.52f);
+            if (late) MabeynFelt.TunePostFx(_postFx, -4f, 4f, 0.3f, 0.35f, new Color(1f, 0.95f, 0.88f, 1f));
+            else MabeynFelt.TunePostFx(_postFx, -6f, 3f, 0.26f, 0.25f, new Color(1f, 0.985f, 0.96f, 1f));
+
+            Bounds area = MabeynFelt.AreaBounds(_hasLocation ? _loc.Root.transform : transform);
+            MabeynFelt.BuildSkyDrum(area, _tod, mainCamera, 220f, 23, 0.8f, late ? 0.9f : 1f);
+
+            Physics.SyncTransforms();
+            Color cream = new Color(0.93f, 0.88f, 0.76f);
+            if (_hasLocation)
+            {
+                Transform fountain = _loc.Find("Fountain");
+                MabeynFelt.Stitches st = new MabeynFelt.Stitches(null);
+                MabeynFelt.TopCircle(st, fountain, 0.07f, 64);
+                st.Build("Kece_Dikis_Sadirvan", MabeynFelt.ThreadFor(fountain, cream));
+            }
+            foreach (KeyValuePair<string, GateDoor> kv in _doors)
+            {
+                for (int i = 0; i < kv.Value.Leaves.Count; i++) StitchLeaf(kv.Value.Leaves[i], cream);
+            }
+        }
+
+        /// <summary>Kapı kanadının iki geniş yüzüne kenardan içeride çevre dikişi (kanadın altına bağlı; açılınca birlikte döner).</summary>
+        private static void StitchLeaf(Transform leaf, Color fallback)
+        {
+            if (leaf == null) return;
+            Renderer r = leaf.GetComponent<Renderer>();
+            if (r == null) r = leaf.GetComponentInChildren<Renderer>();
+            MeshFilter mf = r != null ? r.GetComponent<MeshFilter>() : null;
+            if (mf == null || mf.sharedMesh == null) return;
+            Transform t = mf.transform;
+            Bounds lb = mf.sharedMesh.bounds;
+            Vector3 c = t.TransformPoint(lb.center);
+            Vector3[] ax =
+            {
+                t.TransformVector(new Vector3(lb.size.x, 0f, 0f)),
+                t.TransformVector(new Vector3(0f, lb.size.y, 0f)),
+                t.TransformVector(new Vector3(0f, 0f, lb.size.z))
+            };
+            int thin = 0;
+            for (int i = 1; i < 3; i++) if (ax[i].sqrMagnitude < ax[thin].sqrMagnitude) thin = i;
+            Vector3 a = ax[(thin + 1) % 3], b = ax[(thin + 2) % 3];
+            float wa = a.magnitude, wb = b.magnitude;
+            if (wa < 0.3f || wb < 0.3f) return;
+            const float inset = 0.09f;
+            MabeynFelt.Stitches st = new MabeynFelt.Stitches(t);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 n = ax[thin].normalized * side;
+                Vector3 face = c + ax[thin] * (0.5f * side) + n * 0.003f;
+                Vector3 ha = a / wa * (wa * 0.5f - inset), hb = b / wb * (wb * 0.5f - inset);
+                Vector3 p0 = face - ha - hb, p1 = face + ha - hb, p2 = face + ha + hb, p3 = face - ha + hb;
+                st.Line(p0, p1, n); st.Line(p1, p2, n); st.Line(p2, p3, n); st.Line(p3, p0, n);
+            }
+            st.Build("Kece_Dikis_Kanat", MabeynFelt.ThreadFor(t, fallback));
         }
 
         private void BuildLamps()

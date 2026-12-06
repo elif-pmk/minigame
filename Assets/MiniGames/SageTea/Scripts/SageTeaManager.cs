@@ -182,6 +182,7 @@ namespace MiniGames.SageTea
 
         private void Start()
         {
+            SageTeaFelt.BeginScene();
             LoadWorld();
             SetupCamera();
             ConfigureAtmosphere();
@@ -191,6 +192,7 @@ namespace MiniGames.SageTea
             BuildFigures();
             SetupPlayer();
             BuildMarker();
+            ApplyFeltLook();
 
             _hud = new SageTeaHud();
             _hud.Build();
@@ -254,11 +256,11 @@ namespace MiniGames.SageTea
                 camGo.AddComponent<AudioListener>();
             }
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = new Color(0.05f, 0.04f, 0.035f, 1f);
+            mainCamera.backgroundColor = SageTeaFelt.FlatTone(new Color(0.05f, 0.04f, 0.035f, 1f)); // koyu kahve yün, saf siyah değil
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 120f;
             mainCamera.fieldOfView = 68f;
-            StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
+            _postFx = StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
         }
 
         /// <summary>Hikâye gün saati: Saklambaç'tan (öğle) sonra, öğleden sonranın başı.</summary>
@@ -267,7 +269,7 @@ namespace MiniGames.SageTea
         private void ConfigureAtmosphere()
         {
             RenderSettings.skybox = null;
-            RenderSettings.reflectionIntensity = 0.3f;
+            RenderSettings.reflectionIntensity = 0.08f;   // keçe: yansıma yok
             // Kepenkleri yarı kapalı, loş bir oda: dış ortam ışığının küçük bir payı (StoryTimeOfDay), sis yok.
             StoryTimeOfDay.ApplyInterior(StoryTimeOfDay.Get(TimeOfDay), 0.45f);
 
@@ -276,6 +278,36 @@ namespace MiniGames.SageTea
             for (int i = 0; i < lights.Length; i++)
             {
                 if (lights[i].type == LightType.Directional) lights[i].enabled = false;
+            }
+        }
+
+        private UnityEngine.Rendering.Volume _postFx;
+
+        /// <summary>
+        /// KEÇE DİORAMA: annenin loş odası ve bütün eşyalar mat keçe (köz malzemesi nabız attığı için olduğu gibi kalır);
+        /// ortam bir tık açılır ki koyu keçe okunsun, gölgeler yumuşak; keçe post-process; sedir, sehpa, sandık ve kilime dikiş.
+        /// </summary>
+        private void ApplyFeltLook()
+        {
+            FeltWorld.Options opt = new FeltWorld.Options { tint = new Color(1f, 0.98f, 0.95f, 1f) };
+            opt.skipMaterialNames.Add("ember");
+            SageTeaFelt.FeltifyScene(opt, 0.6f);
+
+            StoryTimeOfDay.Preset tod = StoryTimeOfDay.Get(TimeOfDay);
+            Color amb = tod.Ambient * 0.5f;
+            SageTeaFelt.Ambient(new Color(amb.r * 1.04f, amb.g, amb.b * 0.94f, 1f), tod.SkyBoost * 0.95f, 0.58f);
+            FeltWorld.SoftenLights(0.5f, 0.08f);
+            SageTeaFelt.TunePostFx(_postFx, -5f, 4f, 0.3f, 0.3f, new Color(1f, 0.96f, 0.9f, 1f));
+
+            Physics.SyncTransforms();
+            Color cream = new Color(0.93f, 0.88f, 0.76f);
+            string[] heroes = { "Sedir", "LowTable", "Chest", "NC_Rug" };
+            for (int i = 0; i < heroes.Length; i++)
+            {
+                Transform t = _loc.Find(heroes[i]);
+                SageTeaFelt.Stitches st = new SageTeaFelt.Stitches(null);
+                SageTeaFelt.TopRect(st, t, heroes[i] == "NC_Rug" ? 0.09f : 0.05f, 0.08f);
+                st.Build("Kece_Dikis_" + heroes[i], SageTeaFelt.ThreadFor(t, cream));
             }
         }
 

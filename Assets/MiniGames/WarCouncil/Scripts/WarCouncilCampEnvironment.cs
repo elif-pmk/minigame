@@ -327,6 +327,7 @@ namespace MiniGames.WarCouncil
             CloseFlap(true);
             SetDoorBlocked(true);
             SetKirVisible(false);
+            FeltLight(0);
         }
 
         /// <summary>Otağın içi, gece (meclis): BuildLighting'in kurduğu hâle döner.</summary>
@@ -343,6 +344,7 @@ namespace MiniGames.WarCouncil
             SetCampLights(false);
             CloseFlap(true);
             SetDoorBlocked(true);
+            FeltLight(1);
         }
     }
 }

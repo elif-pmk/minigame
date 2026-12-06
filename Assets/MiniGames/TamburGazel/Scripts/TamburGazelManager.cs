@@ -119,8 +119,10 @@ namespace MiniGames.TamburGazel
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
+            TamburFelt.BeginScene();
             BuildEnvironment();
             SetupCamera();
+            ApplyFeltLook();
             SetupAudio();
             BuildUI();
 
@@ -184,7 +186,48 @@ namespace MiniGames.TamburGazel
             mainCamera.farClipPlane = 200f;
             mainCamera.fieldOfView = musicFov;
             mainCamera.transform.SetPositionAndRotation(_musicEye, _musicLookRot);
-            Game.Locations.StoryTimeOfDay.ApplyPostFx(mainCamera, LalaStudyEnvironment.TimeOfDayPreset);
+            _postFx = Game.Locations.StoryTimeOfDay.ApplyPostFx(mainCamera, LalaStudyEnvironment.TimeOfDayPreset);
+        }
+
+        private UnityEngine.Rendering.Volume _postFx;
+
+        /// <summary>
+        /// KEÇE DİORAMA: Lala'nın dershanesi ve eşyaları mat keçe; cumbadan görünen dışarısı katmanlı keçe tepeler ve gök;
+        /// yumuşak gölge, keçe post-process; yazı rahlesi ve yazı minderine dikiş izleri.
+        /// </summary>
+        private void ApplyFeltLook()
+        {
+            Transform root = _env != null ? _env.transform : transform;
+            FeltWorld.Options opt = new FeltWorld.Options { tint = new Color(1f, 0.99f, 0.96f, 1f) };
+            TamburFelt.FeltifyScene(opt, 0.6f);
+
+            Game.Locations.StoryTimeOfDay.Preset p = LalaStudyEnvironment.TimeOfDayPreset;
+            Color amb = p.Ambient * 0.56f;
+            TamburFelt.Ambient(new Color(amb.r * 1.03f, amb.g, amb.b * 0.95f, 1f), p.SkyBoost * 0.95f, 0.58f);
+            FeltWorld.SoftenLights(0.52f, 0.08f);
+            TamburFelt.TunePostFx(_postFx, -6f, 3f, 0.28f, 0.25f, new Color(1f, 0.98f, 0.95f, 1f));
+
+            Bounds area = TamburFelt.AreaBounds(root);
+            TamburFelt.BuildSkyDrum(area, p, mainCamera, 150f, 5, 1.2f);
+
+            Physics.SyncTransforms();
+            Color cream = new Color(0.93f, 0.88f, 0.76f);
+            string[] heroes = { "WritingDesk", "WritingCushion" };
+            for (int i = 0; i < heroes.Length; i++)
+            {
+                Transform t = FindDeep(root, heroes[i]);
+                TamburFelt.Stitches st = new TamburFelt.Stitches(null);
+                TamburFelt.TopRect(st, t, 0.035f, 0.06f);
+                st.Build("Kece_Dikis_" + heroes[i], TamburFelt.ThreadFor(t, cream));
+            }
+        }
+
+        private static Transform FindDeep(Transform root, string name)
+        {
+            if (root == null) return null;
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == name) return t;
+            return null;
         }
 
         private void SetupAudio()

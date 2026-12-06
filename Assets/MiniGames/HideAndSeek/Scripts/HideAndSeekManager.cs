@@ -122,6 +122,7 @@ namespace MiniGames.HideAndSeek
 
         private void Start()
         {
+            HideAndSeekFelt.BeginScene();
             LoadWorld();
             ConfigureAtmosphere();
             SetupCamera();
@@ -129,6 +130,7 @@ namespace MiniGames.HideAndSeek
             BuildLamps();
             BuildFigures();
             BuildCovers();
+            ApplyFeltLook();
             _currentFindDistance = findDistance;
 
             _hud = new HideAndSeekHud();
@@ -277,6 +279,44 @@ namespace MiniGames.HideAndSeek
             StoryTimeOfDay.ApplyAmbient(tod, 0.85f);
             StoryTimeOfDay.ApplyFog(tod, 0.6f);
             sun.intensity = tod.SunIntensity * 0.8f;
+            _sun = sun;
+            RenderSettings.reflectionIntensity = 0.08f;
+        }
+
+        private Light _sun;
+        private UnityEngine.Rendering.Volume _postFx;
+
+        /// <summary>
+        /// KEÇE DİORAMA: harem koridoru, odalar, kapaklar ve figürler mat keçe; avlunun göğü katmanlı keçe davul (öğle);
+        /// yumuşak gölge; keçe post-process; cariye sandıklarının kapağına dikiş izi.
+        /// </summary>
+        private void ApplyFeltLook()
+        {
+            StoryTimeOfDay.Preset tod = StoryTimeOfDay.Get(TimeOfDay);
+            FeltWorld.Options opt = new FeltWorld.Options { tint = new Color(1f, 0.99f, 0.97f, 1f) };
+            HideAndSeekFelt.FeltifyScene(opt, 0.7f);
+
+            Color amb = tod.Ambient * 0.85f;
+            HideAndSeekFelt.Ambient(new Color(amb.r * 1.02f, amb.g, amb.b * 0.97f, 1f), tod.SkyBoost * 0.96f, 0.56f);
+            if (RenderSettings.fog) RenderSettings.fogDensity *= 0.75f;
+            FeltWorld.SoftenLights(0.52f, 0.08f);
+            if (_sun != null) _sun.shadowStrength = Mathf.Min(_sun.shadowStrength, 0.52f);
+            HideAndSeekFelt.TunePostFx(_postFx, -6f, 3f, 0.26f, 0.25f, new Color(1f, 0.985f, 0.96f, 1f));
+
+            Bounds area = HideAndSeekFelt.AreaBounds(_hasLocation ? _loc.Root.transform : transform);
+            HideAndSeekFelt.BuildSkyDrum(area, tod, mainCamera, 200f, 37, 0.8f);
+
+            if (!_hasLocation) return;
+            Physics.SyncTransforms();
+            Color cream = new Color(0.93f, 0.88f, 0.76f);
+            string[] chests = { "Chest_Concubine_1", "Chest_Concubine_2" };
+            for (int i = 0; i < chests.Length; i++)
+            {
+                Transform c = _loc.Find(chests[i]);
+                HideAndSeekFelt.Stitches st = new HideAndSeekFelt.Stitches(null);
+                HideAndSeekFelt.TopRect(st, c, 0.045f, 0.08f);
+                st.Build("Kece_Dikis_" + chests[i], HideAndSeekFelt.ThreadFor(c, cream));
+            }
         }
 
         private void SetupCamera()
@@ -291,7 +331,7 @@ namespace MiniGames.HideAndSeek
             }
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.fieldOfView = 70f;
-            StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
+            _postFx = StoryTimeOfDay.ApplyPostFx(mainCamera, StoryTimeOfDay.Get(TimeOfDay));
         }
 
         private void SetupPlayer()

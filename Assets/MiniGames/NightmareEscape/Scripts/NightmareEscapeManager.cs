@@ -1,6 +1,7 @@
 using System.Collections;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -269,6 +270,7 @@ namespace MiniGames.NightmareEscape
             mainCamera.farClipPlane = 70f;
             if (_volume != null) Destroy(_volume.gameObject);
             _volume = LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Nightmare);
+            if (environment != null) environment.ApplyFeltAtmosphere(false, _volume);
         }
 
         /// <summary>Sabah: hikâyenin erken sabah ışığı (StoryTimeOfDay), sis yok, pencereden güneş.</summary>
@@ -291,6 +293,7 @@ namespace MiniGames.NightmareEscape
                 mainCamera.clearFlags = CameraClearFlags.SolidColor;
                 mainCamera.backgroundColor = p.SkyColor;
             }
+            if (environment != null) environment.ApplyFeltAtmosphere(true, _volume);
         }
 
         // ==================================================================

@@ -56,6 +56,13 @@ namespace MiniGames.Battlefield
             b._tail = t.GetComponent<Renderer>();
             TrainingVisualUtils.CreatePart("Band", PrimitiveType.Cube, b._clothPivot, new Vector3(0f, -0.08f, -0.78f),
                 Vector3.zero, new Vector3(0.035f, 0.12f, 1.5f), BattlefieldMaterials.Get(accent, 0.3f));
+
+            // keçe: bezin iki yüzünde kenar dikişi (uzaktan da seçilsin diye kalın iplik; bezle birlikte dalgalanır)
+            Karakterler.FeltWorld.StitchBuilder st = new Karakterler.FeltWorld.StitchBuilder(0.06f, 0.045f, 0.013f);
+            Vector3 cc = new Vector3(0f, -0.55f, -0.78f);
+            st.Rect(cc + Vector3.right * 0.0152f, Vector3.forward, Vector3.up, Vector3.right, 1.5f, 1.1f, 0.08f);
+            st.Rect(cc + Vector3.left * 0.0152f, Vector3.forward, Vector3.up, Vector3.left, 1.5f, 1.1f, 0.08f);
+            st.Build("Stitch_Banner", b._clothPivot, Color.Lerp(accent, new Color(0.92f, 0.86f, 0.70f), 0.5f));
             return b;
         }
 

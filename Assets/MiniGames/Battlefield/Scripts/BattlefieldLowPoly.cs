@@ -144,6 +144,19 @@ namespace MiniGames.Battlefield
             m.SetNormals(_n);
             m.subMeshCount = _sub.Length;
             for (int i = 0; i < _sub.Length; i++) m.SetTriangles(_sub[i], i, false);
+            // Keçe lif dokusu için kutu-izdüşümlü UV (dünya ölçekli; GPU instancing ile çizilen askerler de lifli görünsün)
+            Vector2[] uv = new Vector2[_v.Count];
+            float inv = 1f / Karakterler.FeltWorld.TileWorldSize;
+            for (int i = 0; i < _v.Count; i++)
+            {
+                Vector3 p = _v[i];
+                Vector3 n = _n[i];
+                float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+                Vector2 t = ax >= ay && ax >= az ? new Vector2(p.z, p.y) : (ay >= az ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y));
+                uv[i] = t * inv;
+            }
+            m.uv = uv;
+            m.RecalculateTangents();
             m.RecalculateBounds();
             return m;
         }
@@ -162,17 +175,33 @@ namespace MiniGames.Battlefield
                        | ((long)Mathf.RoundToInt(smoothness * 100f) << 8) | (long)Mathf.RoundToInt(metallic * 100f);
             Material m;
             if (Cache.TryGetValue(key, out m) && m != null) return m;
-            m = TrainingVisualUtils.CreateMaterial(c, smoothness, metallic);
-            m.enableInstancing = true;
+            m = Felt(TrainingVisualUtils.CreateMaterial(c, smoothness, metallic));
             Cache[key] = m;
             return m;
         }
 
         public static Material Emissive(Color c, Color emission)
         {
-            Material m = TrainingVisualUtils.CreateMaterial(c, 0.2f, 0f, emission);
-            m.enableInstancing = true;
-            return m;
+            return Felt(TrainingVisualUtils.CreateMaterial(c, 0.2f, 0f, emission));
+        }
+
+        /// <summary>
+        /// Keçe diorama: her opak malzeme keçe kopyasıyla döner (mat, lifli, boyalı yün rengi). Instanced çizim (asker,
+        /// ok, örtülü ölü) de aynı malzemeyi kullandığı için ek iş yok; instancing açık kalır.
+        /// </summary>
+        private static Material Felt(Material src)
+        {
+            Material f = Karakterler.FeltWorld.ConvertMaterial(src);
+            if (f == null) f = src;
+            f.enableInstancing = true;
+            return f;
+        }
+
+        /// <summary>Sahne başında: önceki oturumun malzemelerini bırak, keçe önbelleğini sıfırla.</summary>
+        public static void ResetForFeltScene()
+        {
+            Cache.Clear();
+            Karakterler.FeltWorld.BeginScene();
         }
 
         /// <summary>Saydam, ışıksız malzeme (sis, duman): yumuşak yuvarlak doku ile.</summary>

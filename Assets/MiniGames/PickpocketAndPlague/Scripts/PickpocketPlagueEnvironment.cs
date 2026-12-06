@@ -100,6 +100,7 @@ namespace MiniGames.PickpocketAndPlague
         public void BuildIfNeeded()
         {
             if (transform.Find("PickpocketPlague_Root") != null) return;
+            FeltWorld.BeginScene();
 
             GameObject rootGo = new GameObject("PickpocketPlague_Root");
             rootGo.transform.SetParent(transform, false);
@@ -108,6 +109,7 @@ namespace MiniGames.PickpocketAndPlague
             BuildCrowdedMarket(root);
             BuildPlagueCourtyard(root);
             BuildAmbience(root);
+            FeltFinish(root);
         }
 
         private Material M(Color c, float smooth = 0.12f, float metal = 0f)
@@ -661,6 +663,7 @@ namespace MiniGames.PickpocketAndPlague
             }
             Box("Awning", st, new Vector3(0f, 2.75f, 0.05f), new Vector3(-12f, 0f, 0f), new Vector3(4.5f, 0.05f, 1.9f), canvas);
             Box("AwningValance", st, new Vector3(0f, 2.48f, 0.98f), new Vector3(4.5f, 0.32f, 0.03f), canvasEdge);
+            StitchStall(st, canopyColor);
 
             // Mallar
             for (int i = 0; i < 6; i++)
@@ -763,6 +766,7 @@ namespace MiniGames.PickpocketAndPlague
             {
                 Transform lean = Group("LeanTo", plague, new Vector3(s * 9f, 0f, 14.2f));
                 Box("Canvas", lean, new Vector3(0f, 2.3f, -0.3f), new Vector3(-18f, 0f, 0f), new Vector3(7f, 0.05f, 2.8f), canvas);
+                StitchPanel(lean, new Vector3(0f, 2.3f, -0.3f), new Vector3(-18f, 0f, 0f), 7f, 2.8f, 0.05f, 0.12f, new Color(0.36f, 0.30f, 0.24f));
                 for (int p = -1; p <= 1; p += 2)
                 {
                     Cyl("Pole", lean, new Vector3(p * 3.3f, 1.0f, -1.5f), Vector3.zero, new Vector3(0.09f, 1.0f, 0.09f), wood);
@@ -1087,6 +1091,7 @@ namespace MiniGames.PickpocketAndPlague
                             Cyl("TentPostB", st, new Vector3(s * 1.9f, 1.4f, -0.9f), Vector3.zero, new Vector3(0.08f, 1.4f, 0.08f), wood);
                         }
                         Box("TentCloth", st, new Vector3(0f, 2.45f, 0f), new Vector3(-9f, 0f, 0f), new Vector3(4.3f, 0.05f, 2.4f), tent);
+                        StitchPanel(st, new Vector3(0f, 2.45f, 0f), new Vector3(-9f, 0f, 0f), 4.3f, 2.4f, 0.05f, 0.1f, new Color(0.40f, 0.30f, 0.20f));
                         Box("TentBack", st, new Vector3(0f, 1.3f, -1.0f), new Vector3(4.2f, 2.5f, 0.04f), tent);
                         Box("Beam", st, new Vector3(0f, 2.15f, 0.6f), new Vector3(3.8f, 0.06f, 0.06f), wood);
                         for (int k = 0; k < 6; k++)

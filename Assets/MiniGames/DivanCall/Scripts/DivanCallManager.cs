@@ -111,6 +111,8 @@ namespace MiniGames.DivanCall
 
             _shadow = DivanShadowLegs.Create(transform);
             CreateFigures();
+            // Keçe diorama: salon, eşyalar, kedi ve figürlerin taşıdığı eşyalar keçeye çevrilir (gölge bacakları hariç).
+            _env.ApplyFelt(_shadow != null ? _shadow.transform : null);
 
             StartCoroutine(_ch1 ? FlowRoutineCh1() : FlowRoutine());
         }

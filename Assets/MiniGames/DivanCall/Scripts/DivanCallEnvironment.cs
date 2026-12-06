@@ -22,7 +22,7 @@ namespace MiniGames.DivanCall
 
         public static readonly Color DuskColor = new Color(0.06f, 0.04f, 0.035f, 1f);
         private static readonly Color FlameColor = new Color(1f, 0.64f, 0.32f, 1f);
-        private const float InteriorAmbient = 0.5f;    // dış ortam ışığının salona düşen payı
+        private const float InteriorAmbient = 0.58f;   // dış ortam ışığının salona düşen payı (keçe ışığı emer: biraz yüksek)
         private const float ShaftPerSun = 8.2f;        // huzme spot şiddeti = güneş şiddeti × bu
 
         // Salon ekseni (Blender: x sağ, y kapıdan tahta, z yukarı) → Unity
@@ -87,6 +87,7 @@ namespace MiniGames.DivanCall
         {
             _cam = cam;
             _keys[0] = start;
+            ChapterOneFelt.BeginScene();   // keçe diorama: önbellekler temiz başlasın (dönüşüm ApplyFelt'te)
             if (!TryLoadLocation())
             {
                 BuildFallbackHall();
@@ -98,6 +99,26 @@ namespace MiniGames.DivanCall
             BuildDoorBarrier();
             BuildTargetRing();
             _volume = StoryTimeOfDay.ApplyPostFx(_cam, CurrentPreset());
+            // Keçe: doygunluk hafif kırık, kontrast düşük (lif dokusu sertleşmesin), "kutudaki diorama" vinyeti;
+            // pencere ışıltısı için bloom ölçülü.
+            ChapterOneFelt.TunePostFx(_volume, -6f, 4f, 0.28f, 0.3f);
+            ApplyTimeOfDay();
+        }
+
+        /// <summary>
+        /// Salonu keçe dioramaya çevirir (figürler ve kedi kurulduktan SONRA çağrılır). Pencere camları gün saatiyle
+        /// renk değiştirdiği için yerinde keçe pano yapılır; hedef halkası (ipucu) ve skip altındakiler olduğu gibi kalır.
+        /// </summary>
+        public void ApplyFelt(params Transform[] skip)
+        {
+            System.Collections.Generic.List<Transform> s = new System.Collections.Generic.List<Transform>(skip ?? new Transform[0]);
+            s.Add(_ring);
+            MiniGames.Karakterler.FeltWorld.Options opt = ChapterOneFelt.Options(new Color(1f, 0.98f, 0.95f), 0.03f,
+                new[] { "window" }, s.ToArray());
+            ChapterOneFelt.Feltify(transform, opt);
+            for (int i = 0; i < _windowMats.Count; i++) ChapterOneFelt.MakeFeltPane(_windowMats[i]);
+            if (!UsingFallback) ChapterOneFelt.StitchDivanRoom(transform, B, _right, _fwd, _scale);
+            ChapterOneFelt.KeepLightsSoft(gameObject, 0.55f, 0.08f);
             ApplyTimeOfDay();
         }
 
@@ -476,7 +497,7 @@ namespace MiniGames.DivanCall
             float night = Mathf.Clamp01(_tod - 1f);   // 0 gün batımına kadar, 1 alacakaranlık
             StoryTimeOfDay.ApplyAmbient(p, InteriorAmbient);
             StoryTimeOfDay.UpdatePostFx(_volume, p);
-            if (_cam != null) _cam.backgroundColor = Color.Lerp(new Color(0.09f, 0.06f, 0.045f), DuskColor, night);
+            if (_cam != null) _cam.backgroundColor = ChapterOneFelt.Wool(Color.Lerp(new Color(0.09f, 0.06f, 0.045f), DuskColor, night));
 
             Color sun = p.SunColor;
             float beamA = Mathf.Lerp(0.012f, 0.085f, Mathf.InverseLerp(0.12f, 0.85f, p.SunIntensity));
@@ -495,7 +516,8 @@ namespace MiniGames.DivanCall
                 }
             }
 
-            Color glass = Color.Lerp(p.SkyColor, p.SunColor, 0.55f);
+            // Keçe pano: boyalı yün tonunda, ışıması bir parça kısık (cam parlaklığı değil, aydınlık keçe)
+            Color glass = ChapterOneFelt.Wool(Color.Lerp(p.SkyColor, p.SunColor, 0.55f));
             for (int i = 0; i < _windowMats.Count; i++)
             {
                 Material m = _windowMats[i];
@@ -575,6 +597,11 @@ namespace MiniGames.DivanCall
                 TrainingVisualUtils.CreatePart("Tomar", PrimitiveType.Cylinder, r, new Vector3(-0.42f, 0.04f + i * 0.055f, 0.3f + i * 0.04f) * s,
                     new Vector3(0f, 0f, 90f), new Vector3(0.05f, 0.14f, 0.05f) * s, paper);
             }
+
+            // Keçe minderin üst kenarında altın sarısı el dikişi
+            MiniGames.Karakterler.FeltWorld.StitchBuilder st = new MiniGames.Karakterler.FeltWorld.StitchBuilder();
+            st.Rect(new Vector3(0f, 0.12f, 0f) * s, Vector3.right, Vector3.forward, Vector3.up, 0.8f * s, 0.8f * s, 0.05f * s);
+            st.Build("MinderStitches", r, new Color(0.90f, 0.80f, 0.52f));
         }
 
         private void BuildDoorBarrier()

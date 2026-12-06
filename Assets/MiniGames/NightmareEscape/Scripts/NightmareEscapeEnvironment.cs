@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.NightmareEscape
@@ -202,6 +203,7 @@ namespace MiniGames.NightmareEscape
                 new Vector3(38f, 0f, 84f)
             };
 
+            FeltWorld.BeginScene();
             CreateMaterials();
             BuildCorridors();
             BuildThroneRoom();
@@ -209,6 +211,64 @@ namespace MiniGames.NightmareEscape
             BuildMonster();
             BuildMorningRoom();
             BuildDustPool();
+            FinishFelt();
+        }
+
+        // ==================================================================
+        // Keçe diorama
+        // ==================================================================
+
+        private static readonly Color MorningHaze = new Color(0.86f, 0.85f, 0.80f);
+
+        /// <summary>
+        /// Saray koridorları, taht salonu ve sabah odası keçeye çevrilir. Kâbusun kapkara boşlukları (kapı / yarık ardı) ve
+        /// saydam toz lekeleri olduğu gibi kalır; yaratık, toz havuzu ve eldeki kılıç bu çevirmenin dışında.
+        /// Sabah penceresinin ardına katmanlı keçe gök (yalnızca sabah odası açıkken görünür).
+        /// </summary>
+        private void FinishFelt()
+        {
+            FeltWorld.Options night = new FeltWorld.Options();
+            night.extraDesaturate = 0.04f;
+            night.filter = (r, m) =>
+            {
+                if (m.renderQueue >= 2900 || (m.HasProperty("_Surface") && m.GetFloat("_Surface") > 0.5f)) return false;
+                Color c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white;
+                return c.grayscale > 0.015f;   // kâbusun boşlukları kapkara kalsın
+            };
+            FeltWorld.FeltifyHierarchy(_nightRoot, night);
+
+            FeltWorld.Options morning = new FeltWorld.Options();
+            morning.filter = (r, m) => m.renderQueue < 2900 && !(m.HasProperty("_Surface") && m.GetFloat("_Surface") > 0.5f);
+            FeltWorld.FeltifyHierarchy(_morningRoot, morning);
+
+            Texture2D sky = NightmareEscapeFeltSky.Layers(
+                new[]
+                {
+                    MorningHaze, new Color(0.56f, 0.62f, 0.52f), new Color(0.70f, 0.72f, 0.78f), new Color(0.96f, 0.84f, 0.66f),
+                    new Color(0.86f, 0.84f, 0.80f), new Color(0.95f, 0.93f, 0.88f), new Color(0.62f, 0.76f, 0.90f),
+                    new Color(0.90f, 0.91f, 0.92f), new Color(0.54f, 0.70f, 0.88f), new Color(0.46f, 0.62f, 0.84f)
+                },
+                new[] { 0f, 0.47f, 0.512f, 0.535f, 0.565f, 0.60f, 0.625f, 0.69f, 0.72f, 0.84f },
+                new[] { 0f, 0f, 0.022f, 0.035f, 0.012f, 0.025f, 0.02f, 0.03f, 0.02f, 0.015f },
+                new[] { 1f, 1f, 6f, 3f, 9f, 5f, 6f, 4f, 5f, 8f }, 220);
+            NightmareEscapeFeltSky.Create(_morningRoot, sky);   // sabah kökü kapalıyken gök de kapalı
+        }
+
+        /// <summary>Yönetici atmosferi kurduktan sonra: keçeye uygun ışık, ortam ve post-process.</summary>
+        public void ApplyFeltAtmosphere(bool morning, UnityEngine.Rendering.Volume post)
+        {
+            if (morning)
+            {
+                NightmareEscapeFeltSky.WarmAmbient(0.2f, 1.05f);
+                NightmareEscapeFeltSky.TunePost(post, -6f, 3f, 0.26f, 0.25f, 1.0f);
+            }
+            else
+            {
+                // kâbus: koyu ama lifler seçilsin; kontrast düşük, doygunluk kısık, kalın vinyet, kandiller hafif parlar
+                NightmareEscapeFeltSky.WarmAmbient(0.05f, 1.3f);
+                NightmareEscapeFeltSky.TunePost(post, -10f, 5f, 0.32f, 0.55f, 0.85f);
+            }
+            FeltWorld.SoftenLights(0.55f, 0.08f);
         }
 
         // ==================================================================
@@ -404,6 +464,15 @@ namespace MiniGames.NightmareEscape
                 GameObject e = Box("RunnerEdge", parent, center + right * (s * 1.5f) + Vector3.up * 0.032f, new Vector3(0.1f, 0.01f, length), _carpetEdge);
                 e.transform.rotation = rot;
             }
+            // keçe: halının iki kenarında koşu dikişi (kenar şeridinin içinde)
+            FeltWorld.StitchBuilder sb = new FeltWorld.StitchBuilder(0.04f, 0.03f, 0.009f);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Vector3 a = center + right * (s * 1.3f) + Vector3.up * 0.0302f - fwd * (length * 0.5f - 0.1f);
+                Vector3 c = center + right * (s * 1.3f) + Vector3.up * 0.0302f + fwd * (length * 0.5f - 0.1f);
+                sb.Line(a, c, Vector3.up);   // Box ile aynı: parent yerel uzayı
+            }
+            sb.Build("Stitch_Runner", parent, new Color(0.52f, 0.40f, 0.20f));
             // halıda kırışıklar (kâbusta yerinden oynamış)
             System.Random rng = new System.Random(Mathf.RoundToInt(center.x * 7f + center.z * 13f));
             for (int i = 0; i < 4; i++)
@@ -632,6 +701,14 @@ namespace MiniGames.NightmareEscape
             GameObject go = b.Spawn("TornBanner", parent, _cloth, _carpetEdge);
             go.transform.position = wallFacePos + inward * 0.02f;
             go.transform.rotation = rot;
+
+            // keçe: bezin üst kenarında ve iki yanında soluk sırma dikiş
+            FeltWorld.StitchBuilder sb = new FeltWorld.StitchBuilder(0.035f, 0.026f, 0.008f);
+            float z = 0.0526f;
+            sb.Line(new Vector3(-w * 0.5f + 0.07f, top - 0.12f, z), new Vector3(w * 0.5f - 0.07f, top - 0.12f, z), Vector3.forward);
+            sb.Line(new Vector3(-w * 0.5f + 0.07f, top - 0.12f, z), new Vector3(-w * 0.5f + 0.07f, bottom + 0.1f, z), Vector3.forward);
+            sb.Line(new Vector3(w * 0.5f - 0.07f, top - 0.12f, z), new Vector3(w * 0.5f - 0.07f, bottom + 0.1f, z), Vector3.forward);
+            sb.Build("Stitch_Banner", go.transform, new Color(0.46f, 0.38f, 0.22f));
         }
 
         private void Debris(Transform parent, Vector3 center, Vector3 fwd, float length, int seed)

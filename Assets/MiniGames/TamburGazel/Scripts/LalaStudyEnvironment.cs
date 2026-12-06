@@ -206,7 +206,7 @@ namespace MiniGames.TamburGazel
         {
             StoryTimeOfDay.Preset p = TimeOfDayPreset;
             RenderSettings.skybox = null;
-            RenderSettings.reflectionIntensity = 0.35f;
+            RenderSettings.reflectionIntensity = 0.08f;   // keçe: yansıma yok
 
             Light sun = null;
             Light[] existing = FindObjectsByType<Light>();

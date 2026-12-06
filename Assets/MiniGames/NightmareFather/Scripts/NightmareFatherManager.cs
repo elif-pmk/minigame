@@ -209,6 +209,12 @@ namespace MiniGames.NightmareFather
             moon.shadows = LightShadows.None;
             moon.transform.rotation = Quaternion.LookRotation((-_world.Right * 0.8f + Vector3.down * 0.6f).normalized, Vector3.up);
             RenderSettings.sun = moon;
+
+            // Keçe: lifler karanlıkta da seçilsin diye ortam biraz kalkar (mor-lacivert kâbus tonu korunur), gölgeler yumuşak,
+            // yansıma neredeyse yok; sis keçe kömür-mor (saf siyah değil).
+            NightmareFatherFeltSky.WarmAmbient(0.04f, 1.22f);
+            RenderSettings.fogColor = new Color(0.095f, 0.085f, 0.15f, 1f);
+            FeltWorld.SoftenLights(0.5f, 0.08f);
         }
 
         private void SetupCamera()
@@ -224,13 +230,15 @@ namespace MiniGames.NightmareFather
             mainCamera.nearClipPlane = 0.05f;
             mainCamera.farClipPlane = 80f;
             mainCamera.fieldOfView = 70f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, new LocationAtmosphere.PostFx
+            UnityEngine.Rendering.Volume post = LocationAtmosphere.ApplyPostFx(mainCamera, new LocationAtmosphere.PostFx
             {
                 Bloom = 0.65f, BloomThreshold = 0.95f, Vignette = 0.22f, Exposure = 0.45f,
                 Contrast = 8f, Saturation = -12f, Tint = new Color(0.9f, 0.92f, 1f, 1f)
             });
+            // keçe kâbus: kontrast düşük (lifler sertleşmesin), doygunluk kısık, kalın vinyet, kandil/ruh ışığı hafif parlar
+            NightmareFatherFeltSky.TunePost(post, -10f, 4f, 0.32f, 0.42f, 0.95f);
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = new Color(0.06f, 0.055f, 0.11f, 1f);
+            mainCamera.backgroundColor = new Color(0.075f, 0.068f, 0.125f, 1f);
         }
 
         private void SetupPlayer()

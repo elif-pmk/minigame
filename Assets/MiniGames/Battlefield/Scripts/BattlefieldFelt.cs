@@ -21,6 +21,7 @@ namespace MiniGames.Battlefield
             public BattlefieldRider Rider;
             public FeltCharacterView Human;
             public FeltCharacterView Horse;
+            public FeltRiderSeat Seat;
             public float TalkUntil;
             public bool FallHandled;
         }
@@ -67,6 +68,8 @@ namespace MiniGames.Battlefield
                     e.Human.autoWalk = false;   // at yürürken binici adım atmasın
                     SortingGroup sg = e.Human.GetComponent<SortingGroup>();
                     if (sg != null) sg.sortingOrder += 1;
+                    // ata binmiş görünsün: atın arkasında kalan bacak gizlenir, kalan bacak eyerin ortasından üzengiye iner
+                    e.Seat = FeltRiderSeat.Seat(e.Human, e.Horse);
                 }
             }
             if (_feltBrightness > 0f)
@@ -136,6 +139,7 @@ namespace MiniGames.Battlefield
                     // düşen gövdeyle birlikte yere yatar (kameraya dönmez)
                     e.FallHandled = true;
                     e.TalkUntil = 0f;
+                    if (e.Seat != null) e.Seat.enabled = false;   // yere düşen binici iki bacağıyla yatar
                     e.Human.billboard = false;
                     e.Human.transform.localRotation = Quaternion.identity;
                 }

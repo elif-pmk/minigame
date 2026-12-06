@@ -2,6 +2,8 @@ using System.Collections;
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.DivanCall;
+using MiniGames.Karakterler;
 using UnityEngine;
 
 namespace MiniGames.PrinceRoom
@@ -56,6 +58,7 @@ namespace MiniGames.PrinceRoom
 
         public void Build()
         {
+            ChapterOneFelt.BeginScene();
             if (!TryLoadLocation())
             {
                 BuildFallbackRoom();
@@ -63,6 +66,45 @@ namespace MiniGames.PrinceRoom
 
             SetupNightAmbience();
             CreateLights();
+            ApplyFelt();
+        }
+
+        // ------------------------------------------------------------------
+        // Keçe diorama (Final ofisindeki keçe dünyasıyla aynı dil)
+        // ------------------------------------------------------------------
+        private Transform _rug;
+
+        /// <summary>
+        /// Odayı keçeye çevirir: boyalı yün paleti (hafif sıcak, kandil ışığında tatlı), halının üç katına el dikişi,
+        /// yumuşak gölgeler ve düşük yansıma. Sonradan eklenen eşyalar için <see cref="FeltifyLate"/>.
+        /// </summary>
+        private void ApplyFelt()
+        {
+            ChapterOneFelt.Feltify(transform, FeltOptions());
+            if (_rug != null)
+            {
+                Renderer r = _rug.GetComponent<Renderer>();
+                if (r == null) r = _rug.GetComponentInChildren<Renderer>();
+                FeltWorld.StitchBuilder st = new FeltWorld.StitchBuilder(0.03f, 0.02f, 0.007f);
+                // PrinceRoom.py: 3.0x2.6 kırmızı, 2.6x2.2 mavi, 2.2x1.8 kırmızı katlar (üst kotlar tabandan 0.020/0.032/0.044)
+                if (ChapterOneFelt.StitchLayeredRug(st, r, new[] { 3.0f, 2.6f, 2.2f }, new[] { 2.6f, 2.2f, 1.8f },
+                        new[] { 0.020f, 0.032f, 0.044f }, 0.07f))
+                {
+                    st.Build("RugStitches", ChapterOneFelt.WorldHolder("PR_FeltStitches", transform), new Color(0.94f, 0.86f, 0.62f));
+                }
+            }
+            ChapterOneFelt.KeepLightsSoft(gameObject, 0.55f, 0.08f);
+        }
+
+        private static FeltWorld.Options FeltOptions()
+        {
+            return ChapterOneFelt.Options(new Color(1f, 0.98f, 0.96f), 0.04f);
+        }
+
+        /// <summary>Sonradan sahneye eklenen eşyayı (ör. ağabeyin yayı) keçeye çevirir.</summary>
+        public void FeltifyLate(Transform t)
+        {
+            ChapterOneFelt.Feltify(t, FeltOptions());
         }
 
         // ------------------------------------------------------------------
@@ -110,6 +152,7 @@ namespace MiniGames.PrinceRoom
                 _lampNames.Add(lamps[i].name.Substring("MK_Lamp_".Length));
             }
 
+            _rug = loc.Find("NC_Rug");
             Door = loc.Find("Door");
             ToyHorse = loc.Find("ToyHorse");
             WoodenSword = loc.Find("WoodenSword");
@@ -319,7 +362,7 @@ namespace MiniGames.PrinceRoom
         private readonly List<Light> _windowLights = new List<Light>();
         private readonly List<Vector2> _windowBase = new List<Vector2>();   // (şiddet, menzil) — gece / ay ışığı
 
-        private const float InteriorAmbient = 0.75f;   // dış ortam ışığının odaya düşen payı
+        private const float InteriorAmbient = 0.82f;   // dış ortam ışığının odaya düşen payı (keçe ışığı emer)
 
         /// <summary>Uygulanan hikâye gün saati (varsayılan: gece).</summary>
         public StoryTimeOfDay.Preset TimeOfDay { get; private set; } = StoryTimeOfDay.Get(StoryTimeOfDay.Stage.Night);
@@ -364,7 +407,8 @@ namespace MiniGames.PrinceRoom
             }
 
             StoryTimeOfDay.ApplyInterior(p, InteriorAmbient);
-            RenderSettings.reflectionIntensity = Mathf.Lerp(0.2f, 0.5f, Mathf.InverseLerp(0.1f, 1.15f, p.SunIntensity));
+            // Keçe parlamaz: yansıma her gün saatinde düşük
+            RenderSettings.reflectionIntensity = 0.08f;
         }
 
         public static readonly Color MorningColor = new Color(0.62f, 0.74f, 0.88f, 1f);

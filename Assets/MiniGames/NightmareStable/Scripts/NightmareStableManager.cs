@@ -190,6 +190,7 @@ namespace MiniGames.NightmareStable
 
         private void Start()
         {
+            MiniGames.DivanCall.ChapterOneFelt.BeginScene();
             LoadWorld();
             ConfigureAtmosphere();
             SetupCamera();
@@ -198,6 +199,7 @@ namespace MiniGames.NightmareStable
             SetupTools();
             SetupHorses();
             SetupCreature();
+            ApplyFeltDiorama();
             SetupAudio();
 
             string[] labels = new string[_horses.Count];
@@ -327,7 +329,22 @@ namespace MiniGames.NightmareStable
             mainCamera.nearClipPlane = 0.03f;
             mainCamera.farClipPlane = 80f;
             mainCamera.fieldOfView = 70f;
-            LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Nightmare);
+            UnityEngine.Rendering.Volume vol = LocationAtmosphere.ApplyPostFx(mainCamera, LocationAtmosphere.PostFx.Nightmare);
+            // Keçe kâbus: karanlık ve soğuk kalır, ama lif dokusu sertleşmesin (kontrast ılımlı), bloom yalnızca fener/ışık
+            // halesi kadar; vinyet kapanan bir rüya hissi verir.
+            MiniGames.DivanCall.ChapterOneFelt.TunePostFx(vol, -10f, 8f, 0.32f, 0.45f);
+        }
+
+        /// <summary>
+        /// Kâbus ahırını keçe dioramaya çevirir: bütün mekân, ağlar, örümcek, fener ve yaba soğuk-soluk yüne döner (renk
+        /// çarpanı hafif mavi-mor, belirgin soldurma: kâbus solgun ve karanlık kalır). Gölgeler korkuyu taşısın diye
+        /// diğer sahnelerden biraz daha koyu (0.7) ama yine yumuşak; yansıma yok denecek kadar az.
+        /// </summary>
+        private void ApplyFeltDiorama()
+        {
+            MiniGames.DivanCall.ChapterOneFelt.FeltifyScene(
+                MiniGames.DivanCall.ChapterOneFelt.Options(new Color(0.86f, 0.86f, 0.94f), 0.12f));
+            MiniGames.DivanCall.ChapterOneFelt.KeepLightsSoft(gameObject, 0.7f, 0.08f);
         }
 
         private void SetupPlayer()

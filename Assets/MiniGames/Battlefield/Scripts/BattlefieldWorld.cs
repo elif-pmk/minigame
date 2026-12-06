@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -129,6 +130,61 @@ namespace MiniGames.Battlefield
             public readonly List<Transform> Mist = new List<Transform>();
             public Material MistMat;
             public readonly List<Transform> FarBanners = new List<Transform>();
+            public BattlefieldFeltSky Sky;
+        }
+
+        // ------------------------------------------------------------------
+        // Keçe diorama
+        // ------------------------------------------------------------------
+
+        /// <summary>Gök dokusunun ufuk pusu (erken sabah tonunda; gün saatine göre SetTint ile koyulaşır).</summary>
+        private static readonly Color FeltHaze = new Color(0.80f, 0.84f, 0.86f);
+        private static readonly Color FeltSkyRef = new Color(0.62f, 0.76f, 0.90f);   // EarlyMorning gök rengi
+
+        /// <summary>Opak malzemeler (sis/duman gibi saydamlar olduğu gibi kalır).</summary>
+        public static FeltWorld.Options FeltOptions()
+        {
+            FeltWorld.Options o = new FeltWorld.Options();
+            o.filter = (r, m) => m.renderQueue < 2900 && !(m.HasProperty("_Surface") && m.GetFloat("_Surface") > 0.5f);
+            return o;
+        }
+
+        /// <summary>Dünya kurulduktan sonra: keçe UV'leri, katmanlı keçe gök (ova pusu, uzak tepeler, bulut şeritleri).</summary>
+        public static void FinishFelt(Built w)
+        {
+            FeltWorld.FeltifyHierarchy(w.Root, FeltOptions());
+            Texture2D sky = BattlefieldFeltSky.Layers(
+                new[]
+                {
+                    FeltHaze, new Color(0.50f, 0.60f, 0.53f), new Color(0.66f, 0.72f, 0.78f), new Color(0.90f, 0.88f, 0.80f),
+                    new Color(0.76f, 0.84f, 0.90f), new Color(0.92f, 0.92f, 0.90f), new Color(0.62f, 0.76f, 0.90f),
+                    new Color(0.88f, 0.90f, 0.92f), new Color(0.54f, 0.70f, 0.88f), new Color(0.46f, 0.62f, 0.84f)
+                },
+                new[] { 0f, 0.47f, 0.512f, 0.54f, 0.565f, 0.60f, 0.625f, 0.69f, 0.72f, 0.84f },
+                new[] { 0f, 0f, 0.022f, 0.035f, 0.012f, 0.025f, 0.02f, 0.03f, 0.02f, 0.015f },
+                new[] { 1f, 1f, 6f, 3f, 9f, 5f, 6f, 4f, 5f, 8f }, 1453);
+            w.Sky = BattlefieldFeltSky.Create(w.Root, sky);
+            FeltWorld.SoftenLights(0.55f, 0.08f);
+        }
+
+        /// <summary>Gün saati her uygulandığında keçe ince ayarı (her karede çağrılabilir: hafif).</summary>
+        private static void ApplyFeltTime(Built w, StoryTimeOfDay.Preset p)
+        {
+            if (w.Sun != null) w.Sun.shadowStrength = Mathf.Min(p.ShadowStrength, 0.55f);
+            RenderSettings.reflectionIntensity = 0.08f;
+            BattlefieldFeltSky.WarmAmbient(0.18f, 1.06f);
+            if (RenderSettings.fog) RenderSettings.fogDensity *= 0.85f;   // ApplyFog her çağrıda yoğunluğu baştan kurar
+
+            // Gök tonu: ön ayarın gök rengi / erken sabah gök rengi (şafakta koyu-mavimsi, sonra açılır), biraz grileştirilmiş
+            Color t = new Color(Mathf.Clamp(p.SkyColor.r / FeltSkyRef.r, 0.3f, 1.1f), Mathf.Clamp(p.SkyColor.g / FeltSkyRef.g, 0.3f, 1.1f),
+                Mathf.Clamp(p.SkyColor.b / FeltSkyRef.b, 0.3f, 1.1f), 1f);
+            float g = t.grayscale;
+            t = Color.Lerp(t, new Color(g, g, g, 1f), 0.3f);
+            t.a = 1f;
+            if (w.Sky != null) w.Sky.SetTint(t);
+            // Sis = gök dokusunun ufuk pusu: uzaktaki ova keçe göğe dikişsiz karışır
+            Color haze = FeltWorld.Tone(FeltHaze);
+            RenderSettings.fogColor = new Color(haze.r * t.r, haze.g * t.g, haze.b * t.b, 1f);
         }
 
         public static Built Build(Transform parent, Camera cam)
@@ -430,8 +486,14 @@ namespace MiniGames.Battlefield
             StoryTimeOfDay.ApplyAmbient(p, 1f);
             StoryTimeOfDay.ApplyFog(p, fogScale);
             StoryTimeOfDay.ApplyBackground(cam, p);
-            if (w.PostFx == null) w.PostFx = StoryTimeOfDay.ApplyPostFx(cam, p);
+            if (w.PostFx == null)
+            {
+                w.PostFx = StoryTimeOfDay.ApplyPostFx(cam, p);
+                // keçe: doygunluk hafif kısık, kontrast düşük, kutudaki diorama vinyeti, yumuşak bloom
+                BattlefieldFeltSky.TunePost(w.PostFx, -6f, 3f, 0.24f, 0.25f, 1.05f);
+            }
             else StoryTimeOfDay.UpdatePostFx(w.PostFx, p);
+            ApplyFeltTime(w, p);
         }
     }
 }

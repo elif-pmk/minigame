@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Game.Core;
 using Game.Locations;
+using MiniGames.Karakterler;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -76,6 +77,7 @@ namespace MiniGames.NightmareFather
         public static NightmareFatherWorld Build(Transform parent)
         {
             NightmareFatherWorld w = new NightmareFatherWorld();
+            FeltWorld.BeginScene();
             GameObject rootGo = new GameObject("NF_Divan");
             rootGo.transform.SetParent(parent, false);
             w._root = rootGo.transform;
@@ -85,7 +87,50 @@ namespace MiniGames.NightmareFather
             w.BuildBarrier();
             w.BuildLights();
             w.DefinePoints();
+            w.FinishFelt();
             return w;
+        }
+
+        // ------------------------------------------------------------------
+        // Keçe diorama
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Divanı keçeye çevirir (kâbus koyuluğu korunur): saydam ay huzmeleri / duvar gölgesi ve kapkara boşluk
+        /// (kapı ardı) olduğu gibi kalır. Perdelere ve minderlere loş altın sırma dikiş.
+        /// </summary>
+        private void FinishFelt()
+        {
+            FeltWorld.StitchBuilder sb = new FeltWorld.StitchBuilder(0.035f, 0.026f, 0.008f);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                float[] ys = { 16.35f, 17.45f };
+                foreach (float y in ys)
+                {
+                    StitchW(sb, B(s * 6.12f - s * 0.0412f, y, 2.3f), _fwd, Vector3.up, -s * _right, 0.62f * _scale, 4.6f * _scale, 0.05f);
+                }
+                StitchW(sb, B(s * 5.95f, 9.55f, 0.4804f), _right, _fwd, Vector3.up, 0.62f * _scale, 0.82f * _scale, 0.045f);
+                StitchW(sb, B(s * 5.95f, 10.45f, 0.4804f), _right, _fwd, Vector3.up, 0.62f * _scale, 0.82f * _scale, 0.045f);
+            }
+            sb.Build("NF_Stitches", _root, new Color(0.62f, 0.50f, 0.28f));
+
+            FeltWorld.Options o = new FeltWorld.Options();
+            o.extraDesaturate = 0.04f;
+            o.filter = (r, m) =>
+            {
+                if (m.renderQueue >= 2900 || (m.HasProperty("_Surface") && m.GetFloat("_Surface") > 0.5f)) return false;
+                Color c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.white;
+                return c.grayscale > 0.015f;   // kapkara boşluk kalsın
+            };
+            FeltWorld.FeltifyHierarchy(_root, o);
+        }
+
+        private void StitchW(FeltWorld.StitchBuilder sb, Vector3 worldCenter, Vector3 right, Vector3 up, Vector3 normal,
+            float w, float h, float inset)
+        {
+            Vector3 c = _root.InverseTransformPoint(worldCenter);
+            sb.Rect(c, _root.InverseTransformDirection(right), _root.InverseTransformDirection(up), _root.InverseTransformDirection(normal),
+                w, h, inset);
         }
 
         /// <summary>Blender koordinatı (x sağ, y kapıdan tahta, z yukarı; metre) → Unity dünya konumu.</summary>
